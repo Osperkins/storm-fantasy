@@ -1,136 +1,106 @@
 // Frontend/src/pages/Auth/AuthPage.tsx
 //
-// Поток входа в три шага — как было задумано:
-//   1. nickname            — ввели никнейм, сервер сказал есть/нет в форме
-//                            и нужно ли создавать пароль
-//   2a. create-password    — первый вход, создаём пароль
-//   2b. enter-password     — повторный вход, вводим существующий пароль
-//
-// Принципиальное отличие от прежней версии:
-//   - localStorage с паролями больше не используется (Finding 3).
-//   - Никаких запросов к Google Sheets с фронта для проверки никнейма —
-//     это делает бэкенд через /api/auth/check.
-//   - Минимальная длина пароля поднята с 4 до 8 символов.
+// Шаги авторизации:
+//   1. nickname         — вводим никнейм, сервер говорит есть/нет пароль
+//   2a. create-password — первый вход: создаём пароль + код доступа
+//   2b. enter-password  — повторный вход: вводим пароль
+//   2c. reset-password  — забыли пароль: новый пароль + мастер-токен
 
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, Lock, ExternalLink, Eye, EyeOff } from 'lucide-react'
+import { Swords, Lock, ExternalLink, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
 
 const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
-type Step = 'nickname' | 'create-password' | 'enter-password'
+type Step = 'nickname' | 'create-password' | 'enter-password' | 'reset-password'
 
 export default function AuthPage() {
-  const [step, setStep]         = useState<Step>('nickname')
-  const [login, setLogin]       = useState('')        // то, что ввёл пользователь
-  const [displayLogin, setDisplayLogin] = useState('') // правильный регистр из формы
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm]   = useState('')
-  const [regCode, setRegCode]   = useState('')
-  const [showPwd, setShowPwd]   = useState(false)
-  const [error, setError]       = useState('')
-  const [loading, setLoading]   = useState(false)
+  const [step, setStep]               = useState<Step>('nickname')
+  const [login, setLogin]             = useState('')
+  const [displayLogin, setDisplayLogin] = useState('')
+  const [password, setPassword]       = useState('')
+  const [confirm, setConfirm]         = useState('')
+  const [regCode, setRegCode]         = useState('')
+  const [resetToken, setResetToken]   = useState('')
+  const [showPwd, setShowPwd]         = useState(false)
+  const [error, setError]             = useState('')
+  const [loading, setLoading]         = useState(false)
 
   const loginWithPassword    = useUserStore((s) => s.loginWithPassword)
   const registerWithPassword = useUserStore((s) => s.registerWithPassword)
   const navigate             = useNavigate()
 
-  // ── Шаг 1: ввели никнейм ──────────────────────────────────
+  // ── Шаг 1 ─────────────────────────────────────────────────
   const handleNicknameSubmit = async () => {
     const trimmed = login.trim()
-    if (trimmed.length < 2) {
-      setError('Никнейм слишком короткий')
-      return
-    }
-
-    setLoading(true)
-    setError('')
-
+    if (trimmed.length < 2) { setError('Никнейм слишком короткий'); return }
+    setLoading(true); setError('')
     try {
-      // Сервер сходит в Google Sheets и в нашу БД и скажет, что делать дальше.
       const result = await authApi.checkNickname(trimmed)
-
-      if (!result.exists) {
-        setError('Никнейм не найден. Зарегистрируйся через форму ниже.')
-        setLoading(false)
-        return
-      }
-
-      // Запоминаем красивый регистр для отображения в шапке следующего шага.
       setDisplayLogin(result.display_nickname || trimmed)
-
-      // Развилка: есть ли уже пароль для этого никнейма?
-      if (result.has_password) {
-        setStep('enter-password')
-      } else {
-        setStep('create-password')
-      }
-      setLoading(false)
+      setStep(result.has_password ? 'enter-password' : 'create-password')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка проверки. Попробуй ещё раз.')
-      setLoading(false)
-    }
+      setError(err instanceof Error ? err.message : 'Ошибка проверки')
+    } finally { setLoading(false) }
   }
 
-  // ── Шаг 2a: создаём пароль (первый вход) ──────────────────
+  // ── Шаг 2a ────────────────────────────────────────────────
   const handleCreatePassword = async () => {
-    // Валидация на фронте — для быстрой обратной связи. Сервер
-    // продублирует проверку через min_length в Pydantic-схеме.
-    if (password.length < 8) {
-      setError('Минимум 8 символов')
-      return
-    }
-    if (password !== confirm) {
-      setError('Пароли не совпадают')
-      return
-    }
-
-    setLoading(true)
-    setError('')
-
+    if (password.length < 8) { setError('Минимум 8 символов'); return }
+    if (password !== confirm) { setError('Пароли не совпадают'); return }
+    setLoading(true); setError('')
     try {
       await registerWithPassword(login.trim(), password, regCode.trim() || undefined)
-      const isAdmin = useUserStore.getState().isAdmin()
-      navigate(isAdmin ? '/admin' : '/fantasy')
+      navigate(useUserStore.getState().isAdmin() ? '/admin' : '/fantasy')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось создать пароль')
       setLoading(false)
     }
   }
 
-  // ── Шаг 2b: вводим существующий пароль ────────────────────
+  // ── Шаг 2b ────────────────────────────────────────────────
   const handleEnterPassword = async () => {
-    if (!password) {
-      setError('Введи пароль')
-      return
-    }
-
-    setLoading(true)
-    setError('')
-
+    if (!password) { setError('Введи пароль'); return }
+    setLoading(true); setError('')
     try {
       await loginWithPassword(login.trim(), password)
-      const isAdmin = useUserStore.getState().isAdmin()
-      navigate(isAdmin ? '/admin' : '/fantasy')
+      navigate(useUserStore.getState().isAdmin() ? '/admin' : '/fantasy')
     } catch (err) {
-      // Сервер намеренно возвращает одинаковое сообщение для
-      // 'нет такого никнейма' и 'неверный пароль' — мы его просто
-      // показываем как есть.
       setError(err instanceof Error ? err.message : 'Неверный никнейм или пароль')
+      setLoading(false)
+    }
+  }
+
+  // ── Шаг 2c ────────────────────────────────────────────────
+  const handleResetPassword = async () => {
+    if (password.length < 8) { setError('Минимум 8 символов'); return }
+    if (password !== confirm) { setError('Пароли не совпадают'); return }
+    if (!resetToken.trim())  { setError('Введи токен сброса'); return }
+    setLoading(true); setError('')
+    try {
+      const res = await authApi.resetPassword(login.trim(), password, resetToken.trim())
+      // сервер уже создал сессию — обновляем стор вручную
+      useUserStore.setState({
+        user: {
+          login: res.nickname,
+          avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(res.nickname)}`,
+          role: res.role as 'player' | 'admin',
+        },
+      })
+      navigate(res.role === 'admin' ? '/admin' : '/fantasy')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сбросить пароль')
       setLoading(false)
     }
   }
 
   const back = () => {
     setStep('nickname')
-    setError('')
-    setPassword('')
-    setConfirm('')
-    setRegCode('')
+    setError(''); setPassword(''); setConfirm(''); setRegCode(''); setResetToken('')
   }
 
   return (
@@ -145,6 +115,7 @@ export default function AuthPage() {
         transition={{ duration: 0.4 }}
         className="relative w-full max-w-sm"
       >
+        {/* Логотип */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-cyan/10 border border-cyan/20 mb-4">
             <Swords size={28} className="text-cyan" />
@@ -153,23 +124,25 @@ export default function AuthPage() {
           <p className="text-orange font-bold tracking-widest text-sm">FANTASY</p>
         </div>
 
+        {/* Плашка "регистрация открыта" — только на шаге никнейма */}
         {step === 'nickname' && (
-          <div className="mb-4 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-3 flex items-start gap-3">
-            <Lock size={15} className="text-orange flex-shrink-0 mt-0.5" />
+          <div className="mb-4 rounded-2xl border border-cyan/20 bg-cyan/5 px-4 py-3 flex items-start gap-3">
+            <Lock size={15} className="text-cyan flex-shrink-0 mt-0.5" />
             <div>
-              <div className="text-sm font-bold text-orange">Регистрация закрыта</div>
-              <div className="text-xs text-orange/70 mt-0.5">Только участники из формы могут войти</div>
+              <div className="text-sm font-bold text-cyan">Регистрация открыта</div>
+              <div className="text-xs text-white/40 mt-0.5">Введи никнейм чтобы войти или создать аккаунт</div>
             </div>
           </div>
         )}
 
         <div className="rounded-3xl border border-white/10 bg-black/40 backdrop-blur-xl p-6 space-y-4">
 
+          {/* ── Шаг 1: никнейм ────────────────────────────── */}
           {step === 'nickname' && (
             <>
               <div>
                 <h2 className="text-xl font-black">Войти</h2>
-                <p className="text-sm text-white/40 mt-1">Введи никнейм из формы регистрации</p>
+                <p className="text-sm text-white/40 mt-1">Введи свой никнейм</p>
               </div>
               <Field
                 label="Никнейм"
@@ -198,6 +171,7 @@ export default function AuthPage() {
             </>
           )}
 
+          {/* ── Шаг 2a: создать пароль ────────────────────── */}
           {step === 'create-password' && (
             <>
               <div>
@@ -206,32 +180,18 @@ export default function AuthPage() {
                   Привет, <span className="text-cyan font-semibold">{displayLogin}</span>!
                 </p>
               </div>
-              <PwdField
-                label="Пароль"
-                value={password}
+              <PwdField label="Пароль" value={password}
                 onChange={(v) => { setPassword(v); setError('') }}
-                show={showPwd}
-                toggle={() => setShowPwd(!showPwd)}
-                placeholder="Минимум 8 символов"
-                onEnter={() => {}}
-              />
-              <PwdField
-                label="Подтверждение"
-                value={confirm}
+                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                placeholder="Минимум 8 символов" onEnter={() => {}} />
+              <PwdField label="Подтверждение" value={confirm}
                 onChange={(v) => { setConfirm(v); setError('') }}
-                show={showPwd}
-                toggle={() => setShowPwd(!showPwd)}
-                placeholder="Повтори пароль"
-                onEnter={() => {}}
-              />
-              <Field
-                label="Код доступа"
-                value={regCode}
+                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                placeholder="Повтори пароль" onEnter={() => {}} />
+              <Field label="Код доступа" value={regCode}
                 onChange={(v) => { setRegCode(v); setError('') }}
-                placeholder="Введи код из формы регистрации"
-                onEnter={handleCreatePassword}
-                disabled={loading}
-              />
+                placeholder="Код из формы регистрации"
+                onEnter={handleCreatePassword} disabled={loading} />
               {error && <Err text={error} />}
               <button
                 onClick={handleCreatePassword}
@@ -244,6 +204,7 @@ export default function AuthPage() {
             </>
           )}
 
+          {/* ── Шаг 2b: ввести пароль ─────────────────────── */}
           {step === 'enter-password' && (
             <>
               <div>
@@ -252,15 +213,10 @@ export default function AuthPage() {
                   Аккаунт <span className="text-cyan font-semibold">{displayLogin}</span>
                 </p>
               </div>
-              <PwdField
-                label="Пароль"
-                value={password}
+              <PwdField label="Пароль" value={password}
                 onChange={(v) => { setPassword(v); setError('') }}
-                show={showPwd}
-                toggle={() => setShowPwd(!showPwd)}
-                placeholder="Твой пароль"
-                onEnter={handleEnterPassword}
-              />
+                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                placeholder="Твой пароль" onEnter={handleEnterPassword} />
               {error && <Err text={error} />}
               <button
                 onClick={handleEnterPassword}
@@ -269,9 +225,50 @@ export default function AuthPage() {
               >
                 {loading ? 'Входим...' : 'Войти'}
               </button>
+              {/* Забыл пароль */}
+              <button
+                onClick={() => { setError(''); setPassword(''); setStep('reset-password') }}
+                className="w-full text-xs text-white/30 hover:text-orange transition-colors py-1 flex items-center justify-center gap-1"
+              >
+                <KeyRound size={11} />Забыл пароль
+              </button>
               <Back onClick={back} />
             </>
           )}
+
+          {/* ── Шаг 2c: сброс пароля ──────────────────────── */}
+          {step === 'reset-password' && (
+            <>
+              <div>
+                <h2 className="text-xl font-black">Сброс пароля</h2>
+                <p className="text-sm text-white/40 mt-1">
+                  Аккаунт <span className="text-cyan font-semibold">{displayLogin}</span>
+                </p>
+              </div>
+              <PwdField label="Новый пароль" value={password}
+                onChange={(v) => { setPassword(v); setError('') }}
+                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                placeholder="Минимум 8 символов" onEnter={() => {}} />
+              <PwdField label="Подтверждение" value={confirm}
+                onChange={(v) => { setConfirm(v); setError('') }}
+                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                placeholder="Повтори пароль" onEnter={() => {}} />
+              <Field label="Токен сброса" value={resetToken}
+                onChange={(v) => { setResetToken(v); setError('') }}
+                placeholder="Код из Vercel env REGISTRATION_CODE"
+                onEnter={handleResetPassword} disabled={loading} />
+              {error && <Err text={error} />}
+              <button
+                onClick={handleResetPassword}
+                disabled={loading || password.length < 8 || !confirm || !resetToken.trim()}
+                className="w-full py-3 rounded-2xl bg-orange text-black font-black text-sm hover:bg-orange/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+              >
+                {loading ? 'Сбрасываем...' : 'Сбросить пароль и войти'}
+              </button>
+              <Back onClick={back} />
+            </>
+          )}
+
         </div>
 
         <div className="mt-6 flex justify-center">
@@ -282,7 +279,7 @@ export default function AuthPage() {
   )
 }
 
-// ── Маленькие вспомогательные компоненты, как было ──────────
+// ── Вспомогательные компоненты ───────────────────────────────
 
 function Err({ text }: { text: string }) {
   return (
@@ -295,12 +292,8 @@ function Err({ text }: { text: string }) {
 function Field({
   label, value, onChange, placeholder, onEnter, disabled,
 }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  placeholder: string
-  onEnter: () => void
-  disabled?: boolean
+  label: string; value: string; onChange: (v: string) => void
+  placeholder: string; onEnter: () => void; disabled?: boolean
 }) {
   return (
     <div>
@@ -308,13 +301,10 @@ function Field({
         {label}
       </label>
       <input
-        type="text"
-        value={value}
+        type="text" value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && onEnter()}
-        placeholder={placeholder}
-        disabled={disabled}
-        maxLength={32}
+        placeholder={placeholder} disabled={disabled} maxLength={64}
         className="w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/10 text-white placeholder-white/20 focus:outline-none focus:border-cyan/40 transition-all text-sm disabled:opacity-50"
       />
     </div>
@@ -324,13 +314,8 @@ function Field({
 function PwdField({
   label, value, onChange, show, toggle, placeholder, onEnter,
 }: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  show: boolean
-  toggle: () => void
-  placeholder: string
-  onEnter: () => void
+  label: string; value: string; onChange: (v: string) => void
+  show: boolean; toggle: () => void; placeholder: string; onEnter: () => void
 }) {
   return (
     <div>
@@ -339,18 +324,14 @@ function PwdField({
       </label>
       <div className="relative">
         <input
-          type={show ? 'text' : 'password'}
-          value={value}
+          type={show ? 'text' : 'password'} value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onEnter()}
           placeholder={placeholder}
           className="w-full px-4 py-3 pr-11 rounded-2xl bg-white/5 border border-white/10 text-white placeholder-white/20 focus:outline-none focus:border-cyan/40 transition-all text-sm"
         />
-        <button
-          type="button"
-          onClick={toggle}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60"
-        >
+        <button type="button" onClick={toggle}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60">
           {show ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
       </div>

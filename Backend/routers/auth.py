@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException, Cookie, Response, Depends, Request
 from Schemas import (
     NicknameCheckRequest, NicknameCheckResponse,
     AuthRegisterRequest, AuthLoginRequest, AuthResponse,
+    PasswordResetRequest,
 )
 from database import get_pool
 from services.redis_cache import get_redis
@@ -224,4 +225,36 @@ async def logout(
         await r.delete(f"session:{session_id}")
     response.delete_cookie(key=COOKIE_NAME, path="/")
     return {"ok": True}
+
+
+@router.post("/reset", response_model=AuthResponse)
+@limiter.limit("5/minute")
+async def reset_password(request: Request, body: PasswordResetRequest, response: Response):
+    """
+    Reset any user's password using the REGISTRATION_CODE as a master token.
+    No active session required — used when the admin is locked out.
+    """
+    if not REGISTRATION_CODE or body.token != REGISTRATION_CODE:
+        raise HTTPException(status_code=403, detail="Неверный токен")
+
+    pool = await get_pool()
+    nick_lower = body.nickname.lower()
+
+    row = await pool.fetchrow(
+        "SELECT nickname, role FROM users WHERE nickname_lower = $1",
+        nick_lower,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+
+    pw_hash = _hash_password(body.new_password)
+    await pool.execute(
+        "UPDATE users SET password_hash = $1 WHERE nickname_lower = $2",
+        pw_hash, nick_lower,
+    )
+
+    # Auto-login after reset
+    session_id = await _create_session(row["nickname"], row["role"])
+    _set_cookie(response, session_id)
+    return AuthResponse(nickname=row["nickname"], role=row["role"])
 

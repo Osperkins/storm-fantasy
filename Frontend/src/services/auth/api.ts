@@ -113,3 +113,19 @@ export async function getCurrentUser(): Promise<AuthResponse | null> {
 export async function logout(): Promise<void> {
   await apiCall<void>('/api/auth/logout', { method: 'POST' })
 }
+
+/**
+ * Сброс пароля по мастер-токену (REGISTRATION_CODE).
+ * Не требует активной сессии — используется когда пользователь
+ * забыл пароль и не может войти.
+ */
+export async function resetPassword(
+  nickname: string,
+  new_password: string,
+  token: string,
+): Promise<AuthResponse> {
+  return apiCall<AuthResponse>('/api/auth/reset', {
+    method: 'POST',
+    body: JSON.stringify({ nickname, new_password, token }),
+  })
+}

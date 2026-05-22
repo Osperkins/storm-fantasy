@@ -63,6 +63,11 @@ class AuthLoginRequest(BaseModel):
     nickname: str
     password: str
 
+class PasswordResetRequest(BaseModel):
+    nickname:     str = Field(min_length=2, max_length=50)
+    new_password: str = Field(min_length=8)
+    token:        str
+
 class AuthResponse(BaseModel):
     nickname: str
     role: str
