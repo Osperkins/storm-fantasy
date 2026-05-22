@@ -155,8 +155,10 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
     pool = await get_pool()
     nick_lower = body.nickname.lower()
 
-    # Validate registration code (if the server has one configured)
-    if REGISTRATION_CODE and body.reg_code != REGISTRATION_CODE:
+    # Validate registration code (if the server has one configured).
+    # Admin nicknames always bypass this check so the first admin account
+    # can be created without distributing the code to themselves.
+    if REGISTRATION_CODE and nick_lower not in ADMIN_NICKS and body.reg_code != REGISTRATION_CODE:
         raise HTTPException(status_code=403, detail="Неверный код регистрации")
 
     # Check duplicate

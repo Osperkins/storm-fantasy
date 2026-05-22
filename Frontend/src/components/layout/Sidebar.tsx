@@ -1,6 +1,7 @@
 import { Home, Trophy, Shield, Target, Settings, LogOut } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
+import SocialLinks from './SocialLinks'
 
 const NAV_LINKS = [
   { name: 'Главная',      icon: Home,   path: '/'            },
@@ -59,7 +60,11 @@ export default function Sidebar() {
         )}
       </nav>
 
-      <div className="pt-5 border-t border-white/10 mt-5">
+      <div className="py-4 border-t border-white/5 mt-2">
+        <SocialLinks direction="col" />
+      </div>
+
+      <div className="pt-4 border-t border-white/10">
         {user ? (
           <div className="space-y-2">
             <button

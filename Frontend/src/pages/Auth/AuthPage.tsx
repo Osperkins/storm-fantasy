@@ -18,6 +18,7 @@ import { motion } from 'framer-motion'
 import { Swords, Lock, ExternalLink, Eye, EyeOff } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
+import SocialLinks from '../../components/layout/SocialLinks'
 
 const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
@@ -271,6 +272,10 @@ export default function AuthPage() {
               <Back onClick={back} />
             </>
           )}
+        </div>
+
+        <div className="mt-6 flex justify-center">
+          <SocialLinks direction="row" size="md" />
         </div>
       </motion.div>
     </div>

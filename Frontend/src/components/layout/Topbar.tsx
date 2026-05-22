@@ -1,5 +1,6 @@
 import { LogOut, User } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import SocialLinks from './SocialLinks'
 
 const PAGE_TITLES: Record<string, string> = {
   '/':            'Главная',
@@ -26,7 +27,10 @@ export default function Topbar() {
 
   return (
     <header className="h-16 border-b border-white/5 bg-white/5 backdrop-blur-xl px-6 flex items-center justify-between gap-4">
-      <span className="text-sm font-bold text-white/60 tracking-wide">{title}</span>
+      <div className="flex items-center gap-3 min-w-0">
+        <span className="text-sm font-bold text-white/60 tracking-wide shrink-0">{title}</span>
+        <SocialLinks direction="row" size="sm" />
+      </div>
       {user ? (
         <div className="flex items-center gap-2">
           <button
