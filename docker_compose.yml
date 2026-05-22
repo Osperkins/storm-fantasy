@@ -1,0 +1,68 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB:       stormfantasy
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      # FIX 7: was ./backend (lowercase) — folder is Backend (uppercase)
+      context: ./Backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./Backend/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/stormfantasy
+      REDIS_URL:    redis://redis:6379
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      # FIX 11: was Dockerfile.frontend — actual file is dockerfile.frontend (lowercase)
+      dockerfile: dockerfile.frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    environment:
+      VITE_TWITCH_CLIENT_ID: ${VITE_TWITCH_CLIENT_ID}
+      VITE_TWITCH_REDIRECT:  http://localhost:3000/auth/callback
+      # FIX 14: removed VITE_API_URL — nginx proxies /api/ to api:8000 internally
+      # Frontend uses relative /api/ paths via nginx, not direct Docker host
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

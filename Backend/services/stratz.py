@@ -1,0 +1,92 @@
+"""
+STRATZ GraphQL service — async, no hardcoded keys.
+"""
+import os
+import aiohttp
+from functools import lru_cache
+
+STRATZ_API = "https://api.stratz.com/graphql"
+
+@lru_cache(maxsize=1)
+def get_api_key() -> str:
+    key = os.environ.get("STRATZ_API_KEY", "")
+    if not key:
+        raise EnvironmentError("STRATZ_API_KEY is not set in environment")
+    return key
+
+FANTASY_WEIGHTS = {
+    "kills": 3.0, "deaths": -1.0, "assists": 1.5,
+    "numLastHits": 0.003, "numDenies": 0.3,
+    "goldPerMinute": 0.002, "experiencePerMinute": 0.001,
+    "heroDamage": 0.00005, "towerDamage": 0.0001, "heroHealing": 0.0001,
+}
+
+MATCH_QUERY = """
+query GetMatch($matchId: Long!) {
+  match(id: $matchId) {
+    id durationSeconds didRadiantWin
+    players {
+      steamAccountId steamAccount { name }
+      heroId isRadiant
+      kills deaths assists numLastHits numDenies
+      goldPerMinute experiencePerMinute
+      heroDamage towerDamage heroHealing
+    }
+  }
+}
+"""
+
+def calculate_fantasy_points(player: dict) -> float:
+    return round(sum((player.get(s) or 0) * w for s, w in FANTASY_WEIGHTS.items()), 2)
+
+async def fetch_and_score_match(match_id: int) -> dict:
+    payload = {"query": MATCH_QUERY, "variables": {"matchId": match_id}}
+    headers = {
+        "Authorization": f"Bearer {get_api_key()}",
+        "Content-Type": "application/json",
+        "User-Agent": "StormFantasy/1.0",
+    }
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            STRATZ_API, json=payload, headers=headers,
+            timeout=aiohttp.ClientTimeout(total=15)
+        ) as resp:
+            if resp.status != 200:
+                raise ValueError(f"STRATZ HTTP {resp.status}: {await resp.text()}")
+            data = await resp.json()
+
+    if "errors" in data:
+        raise ValueError("; ".join(e["message"] for e in data["errors"]))
+
+    # FIX #3: match can be None when match_id doesn't exist in STRATZ
+    match = (data.get("data") or {}).get("match")
+    if match is None:
+        raise ValueError(f"Match {match_id} not found in STRATZ")
+
+    players_scored = []
+    for p in (match.get("players") or []):
+        steam = p.get("steamAccount") or {}
+        players_scored.append({
+            "steam_id": p.get("steamAccountId"),
+            "name": steam.get("name", "Unknown"),
+            "hero_id": p.get("heroId"),
+            "is_radiant": p.get("isRadiant"),
+            "kills": p.get("kills", 0),
+            "deaths": p.get("deaths", 0),
+            "assists": p.get("assists", 0),
+            "last_hits": p.get("numLastHits", 0),
+            "denies": p.get("numDenies", 0),
+            "gpm": p.get("goldPerMinute", 0),
+            "xpm": p.get("experiencePerMinute", 0),
+            "hero_damage": p.get("heroDamage", 0),
+            "tower_damage": p.get("towerDamage", 0),
+            "healing": p.get("heroHealing", 0),
+            "fantasy_pts": calculate_fantasy_points(p),
+        })
+
+    return {
+        "match_id": match["id"],
+        "duration": match["durationSeconds"],
+        "radiant_win": match["didRadiantWin"],
+        "players": players_scored,
+    }

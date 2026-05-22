@@ -1,0 +1,92 @@
+import os
+import asyncpg
+
+_pool: asyncpg.Pool | None = None
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/stormfantasy")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS players (
+    id               BIGINT PRIMARY KEY,
+    nickname         TEXT NOT NULL,
+    team             TEXT NOT NULL DEFAULT 'Free Agent',
+    role             TEXT NOT NULL DEFAULT 'Support',
+    country          TEXT NOT NULL DEFAULT 'Unknown',
+    mmr              INTEGER NOT NULL DEFAULT 0,
+    fantasy_pts_day1 FLOAT NOT NULL DEFAULT 0,
+    fantasy_pts_day2 FLOAT NOT NULL DEFAULT 0,
+    avatar           TEXT,
+    twitch           TEXT,
+    updated_at       TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS matches (
+    id          BIGINT PRIMARY KEY,
+    duration    INTEGER,
+    radiant_win BOOLEAN,
+    raw_data    JSONB,
+    synced_at   TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS player_match_stats (
+    id           SERIAL PRIMARY KEY,
+    player_id    BIGINT REFERENCES players(id) ON DELETE CASCADE,
+    match_id     BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+    day          SMALLINT NOT NULL,
+    kills        INTEGER DEFAULT 0,
+    deaths       INTEGER DEFAULT 0,
+    assists      INTEGER DEFAULT 0,
+    last_hits    INTEGER DEFAULT 0,
+    denies       INTEGER DEFAULT 0,
+    gpm          INTEGER DEFAULT 0,
+    xpm          INTEGER DEFAULT 0,
+    hero_damage  BIGINT DEFAULT 0,
+    tower_damage BIGINT DEFAULT 0,
+    healing      BIGINT DEFAULT 0,
+    fantasy_pts  FLOAT DEFAULT 0,
+    UNIQUE(player_id, match_id)
+);
+CREATE TABLE IF NOT EXISTS rosters (
+    id           SERIAL PRIMARY KEY,
+    user_id      TEXT NOT NULL,
+    day          SMALLINT NOT NULL,
+    player_ids   BIGINT[] NOT NULL,
+    captain_id   BIGINT,
+    total_pts    FLOAT DEFAULT 0,
+    submitted_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(user_id, day)
+);
+CREATE TABLE IF NOT EXISTS users (
+    id           SERIAL PRIMARY KEY,
+    nickname     TEXT NOT NULL UNIQUE,
+    nickname_lower TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role         TEXT NOT NULL DEFAULT 'player',
+    created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_pms_player  ON player_match_stats(player_id);
+CREATE INDEX IF NOT EXISTS idx_pms_match   ON player_match_stats(match_id);
+CREATE INDEX IF NOT EXISTS idx_rosters_user ON rosters(user_id);
+CREATE INDEX IF NOT EXISTS idx_rosters_day  ON rosters(day);
+CREATE INDEX IF NOT EXISTS idx_players_nick ON players(nickname);
+"""
+
+async def init_db():
+    global _pool
+    try:
+        # min_size=1 / max_size=3: conserves connections on Neon free tier
+        # (max 100 connections total; serverless functions scale horizontally)
+        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=3)
+    except Exception as e:
+        raise RuntimeError(
+            f"Cannot connect to PostgreSQL at {DATABASE_URL!r}.\n"
+            f"Make sure DATABASE_URL is set and the DB is reachable.\n"
+            f"Original error: {e}"
+        ) from e
+    async with _pool.acquire() as conn:
+        await conn.execute(SCHEMA)
+
+async def get_pool() -> asyncpg.Pool:
+    global _pool
+    # Lazy init for serverless (Vercel): the lifespan hook runs on cold starts,
+    # but if it hasn't run yet (e.g. direct function call), auto-init here.
+    if _pool is None:
+        await init_db()
+    return _pool

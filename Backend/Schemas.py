@@ -1,0 +1,77 @@
+from pydantic import BaseModel, Field
+from typing import Optional
+
+class PlayerOut(BaseModel):
+    id: int
+    nickname: str
+    team: str
+    role: str
+    country: str
+    mmr: int
+    fantasyPoints: float = Field(alias="fantasy_pts_day1")
+    avatar: Optional[str]
+    twitch: Optional[str]
+
+    model_config = {"populate_by_name": True}
+
+class MatchSyncRequest(BaseModel):
+    match_id: int
+    day: int = Field(ge=1, le=2)
+
+class MatchSyncResponse(BaseModel):
+    match_id: int
+    players_updated: int
+    duration: int
+    radiant_win: bool
+
+class RosterSubmitRequest(BaseModel):
+    user_id: str
+    day: int = Field(ge=1, le=2)
+    player_ids: list[int] = Field(min_length=5, max_length=5)
+    captain_id: int
+
+# Used by POST /api/leaderboard/roster (user submitting their roster).
+# total_pts is intentionally absent — the server always stores 0 to prevent
+# clients from injecting inflated scores.
+class RosterSubmitBody(BaseModel):
+    day: int = Field(ge=1, le=2)
+    player_ids: list[int] = Field(min_length=5, max_length=5)
+    captain_id: Optional[int] = None
+
+# Used by POST /api/leaderboard/admin/scores (admin updating points after a day).
+class AdminScoreUpdate(BaseModel):
+    user_id: str
+    day: int = Field(ge=1, le=2)
+    total_pts: float = Field(ge=0)
+
+# ── Password-based auth ───────────────────────────────────────────
+
+class NicknameCheckRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=50)
+
+class NicknameCheckResponse(BaseModel):
+    exists: bool
+    has_password: bool
+    display_nickname: Optional[str] = None
+
+class AuthRegisterRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=50)
+    password: str = Field(min_length=8)
+
+class AuthLoginRequest(BaseModel):
+    nickname: str
+    password: str
+
+class AuthResponse(BaseModel):
+    nickname: str
+    role: str
+
+class LeaderboardEntry(BaseModel):
+    id: str
+    rank: int
+    twitchLogin: str
+    twitchAvatar: str
+    day1Points: float
+    day2Points: float
+    totalPoints: float
+    captainNickname: Optional[str]

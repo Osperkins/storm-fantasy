@@ -1,0 +1,92 @@
+import { useEffect, useMemo, useState, memo } from 'react'
+import type { Player } from '../../types/player'
+import { fetchPlayers } from '../../api/playersApi'
+import { useFantasyStore } from '../../store/fantasyStore'
+import PlayerCard from './PlayerCard'
+import PlayerFilters from './PlayerFilters'
+import Loader from '../ui/Loader'
+import ErrorState from '../ui/ErrorState'
+
+interface Props {
+  onPlayersLoaded?: (count: number) => void
+}
+
+export default memo(function PlayerGrid({ onPlayersLoaded }: Props) {
+  const [players, setPlayers] = useState<Player[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError]     = useState<string | null>(null)
+  const [search, setSearch]   = useState('')
+  const [role, setRole]       = useState('All')
+  const [sort, setSort]       = useState('mmr')
+
+  const currentDay    = useFantasyStore((s) => s.currentDay)
+  const refreshPoints = useFantasyStore((s) => s.refreshPoints)
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        setError(null)
+        setLoading(true)
+        const data = await fetchPlayers(currentDay)
+        if (!cancelled) {
+          setPlayers(data)
+          onPlayersLoaded?.(data.length)
+          refreshPoints(data, currentDay)
+        }
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    const interval = setInterval(load, 60_000)
+    return () => { cancelled = true; clearInterval(interval) }
+  }, [currentDay])
+
+  const filtered = useMemo(() => {
+    let result = [...players]
+
+    if (search) {
+      const q = search.toLowerCase()
+      result = result.filter(
+        (p) => p.nickname.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)
+      )
+    }
+
+    if (role !== 'All') result = result.filter((p) => p.role === role)
+
+    switch (sort) {
+      case 'mmr':     result.sort((a, b) => b.mmr - a.mmr); break
+      case 'mmr_asc': result.sort((a, b) => a.mmr - b.mmr); break
+      case 'points':  result.sort((a, b) => b.fantasyPoints - a.fantasyPoints); break
+      case 'name':    result.sort((a, b) => a.nickname.localeCompare(b.nickname)); break
+      case 'team':    result.sort((a, b) => a.team.localeCompare(b.team) || a.nickname.localeCompare(b.nickname)); break
+    }
+
+    return result
+  }, [players, search, role, sort])
+
+  if (loading) return <div className="p-10"><Loader /></div>
+  if (error)   return <ErrorState title="Ошибка загрузки" description={error} />
+
+  return (
+    <div className="w-full overflow-hidden">
+      <PlayerFilters
+        search={search} setSearch={setSearch}
+        role={role}     setRole={setRole}
+        sort={sort}     setSort={setSort}
+      />
+      {filtered.length === 0 ? (
+        <div className="p-10 text-center text-white/40 text-sm">Игроки не найдены</div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 p-2">
+          {filtered.map((player) => (
+            <PlayerCard key={player.id} player={player} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+})

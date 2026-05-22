@@ -1,0 +1,372 @@
+import { useState, useEffect } from 'react'
+import { motion } from 'framer-motion'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save } from 'lucide-react'
+import { useUserStore } from '../../store/userStore'
+import { useLeaderboardStore } from '../../store/leaderboardStore'
+import type { LeaderboardEntry, RosterSnapshot } from '../../store/leaderboardStore'
+import { usePredictionsStore } from '../../store/predictionsStore'
+import { useTournamentStore } from '../../store/tournamentStore'
+import { generateGroups } from '../../services/predictions/generateGroups'
+import { getQualifiedTeams } from '../../services/predictions/getQualifiedTeams'
+import { teams } from '../../data/teams'
+import { Navigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
+
+// ── Roster detail ─────────────────────────────────────────
+
+function RosterCard({ snapshot, label }: { snapshot: RosterSnapshot; label: string }) {
+  return (
+    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3 space-y-1">
+      <div className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">{label}</div>
+      {snapshot.playerNicknames.map((nick) => (
+        <div key={nick} className="flex items-center gap-2 text-xs">
+          {nick === snapshot.captainNickname && (
+            <Crown size={10} className="text-yellow-400 flex-shrink-0" />
+          )}
+          <span className={nick === snapshot.captainNickname ? 'text-yellow-300 font-semibold' : 'text-white/70'}>
+            {nick}
+          </span>
+          {nick === snapshot.captainNickname && (
+            <span className="text-yellow-300/40 text-[10px]">капитан</span>
+          )}
+        </div>
+      ))}
+      <div className="pt-1 border-t border-white/5 text-xs text-yellow-300 font-bold flex items-center gap-1">
+        <Star size={10} />{snapshot.totalPoints.toFixed(1)} pts
+      </div>
+    </div>
+  )
+}
+
+// ── Participant row ───────────────────────────────────────
+
+function ParticipantRow({ entry, rank }: { entry: LeaderboardEntry; rank: number }) {
+  const [expanded, setExpanded] = useState(false)
+
+  return (
+    <div className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center gap-3 p-3 hover:bg-white/5 transition-all text-left"
+      >
+        <span className="text-white/30 text-sm w-6 flex-shrink-0">#{rank}</span>
+        <img src={entry.avatar} alt={entry.login}
+          className="w-8 h-8 rounded-full border border-white/10 flex-shrink-0"
+          onError={(e) => { e.currentTarget.style.display='none' }} />
+        <span className="font-semibold flex-1 text-sm">{entry.login}</span>
+        <div className="hidden sm:flex gap-4 text-xs text-white/50 flex-shrink-0">
+          <span>Д1: <span className="text-white font-semibold">{entry.day1Points.toFixed(1)}</span></span>
+          <span>Д2: <span className="text-white font-semibold">{entry.day2Points.toFixed(1)}</span></span>
+        </div>
+        <span className="text-cyan font-black flex-shrink-0">{entry.totalPoints.toFixed(1)}</span>
+        {expanded ? <ChevronUp size={14} className="text-white/30 flex-shrink-0" /> : <ChevronDown size={14} className="text-white/30 flex-shrink-0" />}
+      </button>
+
+      {expanded && (
+        <div className="px-3 pb-3 grid sm:grid-cols-2 gap-2">
+          {entry.day1 ? (
+            <RosterCard snapshot={entry.day1} label="Состав День 1" />
+          ) : (
+            <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
+              День 1 — состав не сохранён
+            </div>
+          )}
+          {entry.day2 ? (
+            <RosterCard snapshot={entry.day2} label="Состав День 2" />
+          ) : (
+            <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
+              День 2 — состав не сохранён
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Actual Results Editor ─────────────────────────────────
+
+// seeds: qualified-team slot names for QFs; prevMatches: source matches for SF/GF
+const BRACKET_MATCHES = [
+  { id: 'qf1', label: 'QF 1 (A1 vs B2)', seeds: ['A1', 'B2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf2', label: 'QF 2 (B1 vs A2)', seeds: ['B1', 'A2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf3', label: 'QF 3 (C1 vs D2)', seeds: ['C1', 'D2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf4', label: 'QF 4 (D1 vs C2)', seeds: ['D1', 'C2']   as string[], prevMatches: [] as string[] },
+  { id: 'sf1', label: 'SF 1',             seeds: []              as string[], prevMatches: ['qf1', 'qf2'] },
+  { id: 'sf2', label: 'SF 2',             seeds: []              as string[], prevMatches: ['qf3', 'qf4'] },
+  { id: 'gf1', label: 'Grand Final',      seeds: []              as string[], prevMatches: ['sf1', 'sf2'] },
+]
+
+function ActualResultsEditor() {
+  const setActualResults  = usePredictionsStore((s) => s.setActualResults)
+  const savedActual       = usePredictionsStore((s) => s.actualResults)
+
+  const [groupPlacements, setGroupPlacements] = useState<Record<number, number>>(
+    savedActual.actualGroupPlacements
+  )
+  const [bracketResults, setBracketResults] = useState<Record<string, number>>(
+    savedActual.actualBracketResults
+  )
+
+  const groups = generateGroups()
+
+  const toggleGroupPlace = (teamId: number, place: number) => {
+    setGroupPlacements((prev) => {
+      // Swap if another team in same group already has this place
+      const conflict = Object.entries(prev).find(
+        ([id, p]) => p === place && Number(id) !== teamId &&
+          groups.some((g) => g.standings.some((s) => s.team.id === Number(id)) &&
+            g.standings.some((s) => s.team.id === teamId))
+      )
+      const next = { ...prev }
+      if (conflict) delete next[Number(conflict[0])]
+      if (prev[teamId] === place) delete next[teamId]
+      else next[teamId] = place
+      return next
+    })
+  }
+
+  const handleSave = () => {
+    setActualResults({ actualGroupPlacements: groupPlacements, actualBracketResults: bracketResults })
+    toast.success('Фактические результаты сохранены')
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Group stage actual results */}
+      <div>
+        <h3 className="text-sm font-bold text-white/60 uppercase tracking-wider mb-3">
+          Итоги групп — кто вышел (1-е и 2-е места)
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {groups.map((group) => (
+            <div key={group.name} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
+              <div className="text-xs font-black text-white/50 mb-2">{group.name}</div>
+              <div className="space-y-1">
+                {group.standings.map(({ team }) => {
+                  const place = groupPlacements[team.id] ?? 0
+                  return (
+                    <div key={team.id} className="flex items-center gap-2">
+                      <span className="text-xs text-white/70 flex-1 truncate">{team.name}</span>
+                      {[1, 2].map((p) => (
+                        <button
+                          key={p}
+                          onClick={() => toggleGroupPlace(team.id, p)}
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-lg transition-all ${
+                            place === p
+                              ? 'bg-cyan/20 text-cyan border border-cyan/30'
+                              : 'bg-white/5 text-white/30 border border-white/5 hover:bg-white/10'
+                          }`}
+                        >
+                          {p === 1 ? '1st' : '2nd'}
+                        </button>
+                      ))}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bracket actual results */}
+      <div>
+        <h3 className="text-sm font-bold text-white/60 uppercase tracking-wider mb-3">
+          Итоги плейофф — победители матчей
+        </h3>
+        {(() => {
+          const qualified = getQualifiedTeams(groupPlacements)
+
+          // Returns exactly the 2 teams that can win a given match.
+          const teamsForMatch = (seeds: string[], prevMatches: string[]) => {
+            if (seeds.length > 0) {
+              // QF: pick the 2 seeded qualified teams
+              const result = seeds.map(s => qualified[s]).filter(Boolean) as typeof teams
+              return result.length > 0 ? result : teams   // fallback if groups not set
+            }
+            // SF / GF: teams are winners of previous matches
+            const result = prevMatches
+              .map(mid => teams.find(t => t.id === bracketResults[mid]))
+              .filter(Boolean) as typeof teams
+            return result.length > 0 ? result : teams     // fallback if QFs not set
+          }
+
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {BRACKET_MATCHES.map(({ id, label, seeds, prevMatches }) => {
+                const options = teamsForMatch(seeds, prevMatches)
+                return (
+                  <div key={id} className="flex items-center gap-2">
+                    <span className="text-xs text-white/50 w-36 flex-shrink-0">{label}</span>
+                    <select
+                      value={bracketResults[id] ?? ''}
+                      onChange={(e) => {
+                        const val = Number(e.target.value)
+                        setBracketResults((prev) => val
+                          ? { ...prev, [id]: val }
+                          : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id))
+                        )
+                      }}
+                      className="flex-1 bg-white/5 border border-white/10 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none focus:border-cyan/30"
+                    >
+                      <option value="">— не выбрано —</option>
+                      {options.map((t) => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })()}
+      </div>
+
+      <button
+        onClick={handleSave}
+        className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
+      >
+        <Save size={15} />
+        Сохранить фактические результаты
+      </button>
+    </div>
+  )
+}
+
+// ── Main ──────────────────────────────────────────────────
+
+export default function AdminPage() {
+  const isAdmin           = useUserStore((s) => s.isAdmin())
+  const entries           = useLeaderboardStore((s) => s.entries)
+  const fetchLeaderboard  = useLeaderboardStore((s) => s.fetchLeaderboard)
+  const locked            = useTournamentStore((s) => s.fantasyLocked)
+  const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
+
+  // Refresh leaderboard data every time the admin page is opened
+  useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
+
+  if (!isAdmin) return <Navigate to="/" replace />
+
+  // FIX #6: write to the persisted store instead of mutating TOURNAMENT directly
+  const handleToggleLock = () => {
+    setFantasyLocked(!locked)
+    toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
+  }
+
+  const handleExportCSV = () => {
+    const header = 'Никнейм,День1,День2,Итого,Состав День1,Состав День2'
+    const rows = entries.map((e) => [
+      e.login,
+      e.day1Points.toFixed(1),
+      e.day2Points.toFixed(1),
+      e.totalPoints.toFixed(1),
+      e.day1?.playerNicknames.join(';') ?? '',
+      e.day2?.playerNicknames.join(';') ?? '',
+    ].join(','))
+    const csv  = [header, ...rows].join('\n')
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+    const url  = URL.createObjectURL(blob)
+    const a    = document.createElement('a')
+    a.href = url; a.download = 'storm-fantasy-results.csv'; a.click()
+    URL.revokeObjectURL(url)
+    toast.success('CSV экспортирован')
+  }
+
+  const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
+
+  const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="p-4 md:p-6 max-w-[960px] mx-auto space-y-6"
+    >
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Shield size={24} className="text-cyan" />
+        <div>
+          <h1 className="text-3xl font-black">Админ-панель</h1>
+          <p className="text-sm text-white/40">Управление турниром</p>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="grid sm:grid-cols-3 gap-3">
+        <button onClick={handleToggleLock}
+          className={`flex flex-col items-center gap-3 p-5 rounded-3xl border font-bold transition-all ${
+            locked
+              ? 'border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20'
+              : 'border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20'
+          }`}>
+          {locked ? <Unlock size={24} /> : <Lock size={24} />}
+          {locked ? 'Разблокировать фэнтези' : 'Заблокировать фэнтези'}
+        </button>
+
+        <button onClick={handleExportCSV}
+          className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all">
+          <RefreshCw size={24} />
+          Экспорт CSV
+        </button>
+
+        <a href={sheetUrl} target="_blank" rel="noopener noreferrer"
+          className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-white/10 bg-white/5 text-white/60 hover:text-white hover:bg-white/10 font-bold transition-all">
+          <ExternalLink size={24} />
+          Google Sheets
+        </a>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+          <div className="text-xs text-white/40">Участников</div>
+          <div className="text-3xl font-black">{entries.length}</div>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+          <div className="text-xs text-white/40">Составов Д1</div>
+          <div className="text-3xl font-black">{entries.filter((e) => e.day1).length}</div>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+          <div className="text-xs text-white/40">Составов Д2</div>
+          <div className="text-3xl font-black">{entries.filter((e) => e.day2).length}</div>
+        </div>
+        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+          <div className="text-xs text-white/40">Статус</div>
+          <div className={`text-lg font-black ${locked ? 'text-red-400' : 'text-green-400'}`}>
+            {locked ? 'Закрыт' : 'Открыт'}
+          </div>
+        </div>
+      </div>
+
+      {/* Prediction actual results */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+          <Target size={20} className="text-cyan" />
+          Фактические результаты предсказаний
+        </h2>
+        <ActualResultsEditor />
+      </div>
+
+      {/* All participants with rosters */}
+      <div>
+        <h2 className="text-xl font-black mb-3 flex items-center gap-2">
+          <Users size={20} />
+          Все участники — составы
+        </h2>
+
+        {sorted.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-white/30 text-sm">
+            Никто ещё не сохранил ростер
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sorted.map((entry, i) => (
+              <ParticipantRow key={entry.id} entry={entry} rank={i + 1} />
+            ))}
+          </div>
+        )}
+      </div>
+    </motion.div>
+  )
+}

@@ -1,0 +1,64 @@
+import { LogOut, User } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+
+const PAGE_TITLES: Record<string, string> = {
+  '/':            'Главная',
+  '/fantasy':     'Фэнтези',
+  '/predictions': 'Предсказания',
+  '/leaderboard': 'Лидерборд',
+  '/profile':     'Профиль',
+  '/admin':       'Админ-панель',
+}
+import { useUserStore } from '../../store/userStore'
+
+export default function Topbar() {
+  const user     = useUserStore((s) => s.user)
+  const logout   = useUserStore((s) => s.logout)
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const title = PAGE_TITLES[location.pathname] ?? ''
+
+  const handleLogout = () => {
+    logout()   // userStore.logout() now calls syncUserId('anonymous') internally
+    navigate('/auth')
+  }
+
+  return (
+    <header className="h-16 border-b border-white/5 bg-white/5 backdrop-blur-xl px-6 flex items-center justify-between gap-4">
+      <span className="text-sm font-bold text-white/60 tracking-wide">{title}</span>
+      {user ? (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => navigate('/profile')}
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            title="Мой профиль"
+          >
+            <img
+              src={user.avatar}
+              alt={user.login}
+              className="w-9 h-9 rounded-full border border-cyan/30"
+              onError={(e) => { e.currentTarget.style.display = 'none' }}
+            />
+            <span className="hidden sm:block text-sm font-semibold">{user.login}</span>
+          </button>
+          <button
+            onClick={handleLogout}
+            className="p-2 rounded-xl text-white/30 hover:text-red-400 hover:bg-red-400/10 transition-all"
+            title="Выйти"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => navigate('/auth')}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl bg-cyan/10 border border-cyan/20 text-cyan text-sm font-semibold hover:bg-cyan/20 transition-all"
+        >
+          <User size={14} />
+          Войти
+        </button>
+      )}
+    </header>
+  )
+}
