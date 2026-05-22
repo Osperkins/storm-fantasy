@@ -6,3 +6,4 @@ redis[asyncio]==5.0.8
 pydantic==2.8.2
 python-dotenv==1.0.1
 slowapi==0.1.9
+limits[redis]==3.13.0
