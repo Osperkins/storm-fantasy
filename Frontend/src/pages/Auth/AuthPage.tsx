@@ -82,16 +82,11 @@ export default function AuthPage() {
     if (!resetToken.trim())  { setError('Введи токен сброса'); return }
     setLoading(true); setError('')
     try {
-      const res = await authApi.resetPassword(login.trim(), password, resetToken.trim())
-      // сервер уже создал сессию — обновляем стор вручную
-      useUserStore.setState({
-        user: {
-          login: res.nickname,
-          avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(res.nickname)}`,
-          role: res.role as 'player' | 'admin',
-        },
-      })
-      navigate(res.role === 'admin' ? '/admin' : '/fantasy')
+      await authApi.resetPassword(login.trim(), password, resetToken.trim())
+      // Сервер создал сессию. Вызываем init() — он дёрнет /api/auth/me,
+      // синхронизирует userStore + fantasyStore + predictionsStore через syncUserId.
+      await useUserStore.getState().init()
+      navigate(useUserStore.getState().isAdmin() ? '/admin' : '/fantasy')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось сбросить пароль')
       setLoading(false)

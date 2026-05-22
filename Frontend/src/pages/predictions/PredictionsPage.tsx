@@ -43,7 +43,7 @@ export default function PredictionsPage() {
   const maxBracketPicks = 7            // 4 QF + 2 SF + 1 GF
 
   const handleReset = () => {
-    if (window.confirm('Reset all predictions?')) resetPredictions()
+    if (window.confirm('Сбросить все предсказания?')) resetPredictions()
   }
 
   return (
