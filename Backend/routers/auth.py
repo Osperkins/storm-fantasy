@@ -118,61 +118,33 @@ async def require_admin(session: dict = Depends(require_session)) -> dict:
 @limiter.limit("20/minute")
 async def check_nickname(request: Request, body: NicknameCheckRequest):
     """
-    Step 1 of auth flow: does this nickname belong to a tournament participant?
-
-    Source of truth for "who is a participant" is the players table (imported
-    from Google Sheets). We then cross-check users table to see if a password
-    has already been set.
-
-    Fallback: if players table is empty (local dev / before import), we allow
-    any nickname that already exists in users so existing accounts still work.
+    Step 1 of auth flow.
+    Fantasy users are independent of the players table (Dota player cards).
+    Registration is open to anyone — just check if this nickname already
+    has an account so the frontend knows whether to show Register or Login.
     """
     pool = await get_pool()
     nick_lower = body.nickname.lower()
 
-    # 1. Check players table (tournament roster)
-    player_row = await pool.fetchrow(
-        "SELECT nickname FROM players WHERE LOWER(nickname) = $1",
-        nick_lower,
-    )
-
-    # 2. Check users table for existing account / password
     user_row = await pool.fetchrow(
         "SELECT nickname, password_hash FROM users WHERE nickname_lower = $1",
         nick_lower,
     )
 
-    if player_row is not None:
-        # Participant found in players table
-        display = player_row["nickname"]
-        has_pw  = user_row is not None and bool(user_row["password_hash"])
-        return NicknameCheckResponse(
-            exists=True,
-            has_password=has_pw,
-            display_nickname=display,
-        )
-
     if user_row is not None:
-        # Not in players, but has an existing account (admin, or pre-import)
+        # Existing account → show Login form
         return NicknameCheckResponse(
             exists=True,
             has_password=bool(user_row["password_hash"]),
             display_nickname=user_row["nickname"],
         )
 
-    # Dev-only fallback: if players table is empty, treat any nickname as valid
-    # so local testing works before the player import.
-    # DISABLED in production (DEV_MODE must be explicitly set to "true").
-    if DEV_MODE:
-        player_count = await pool.fetchval("SELECT COUNT(*) FROM players")
-        if player_count == 0:
-            return NicknameCheckResponse(
-                exists=True,
-                has_password=False,
-                display_nickname=body.nickname,
-            )
-
-    return NicknameCheckResponse(exists=False, has_password=False)
+    # New user → show Register form (open registration)
+    return NicknameCheckResponse(
+        exists=True,
+        has_password=False,
+        display_nickname=body.nickname,
+    )
 
 
 @router.post("/register", response_model=AuthResponse)
@@ -190,11 +162,9 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
     if existing:
         raise HTTPException(status_code=409, detail="Никнейм уже занят")
 
-    # Use display nickname from players table if available (preserves original casing)
-    player_row = await pool.fetchrow(
-        "SELECT nickname FROM players WHERE LOWER(nickname) = $1", nick_lower
-    )
-    canonical_nick = player_row["nickname"] if player_row else body.nickname
+    # Fantasy users are independent of the players table.
+    # Use the nickname as typed (preserve casing from the form).
+    canonical_nick = body.nickname.strip()
 
     role = "admin" if nick_lower in ADMIN_NICKS else "player"
     pw_hash = _hash_password(body.password)
