@@ -26,12 +26,12 @@ export function sortPlayers(
 
     case 'highest-points':
       return [...players].sort(
-        (a, b) => b.points - a.points
+        (a, b) => (b.fantasyPoints ?? 0) - (a.fantasyPoints ?? 0)
       )
 
     case 'lowest-points':
       return [...players].sort(
-        (a, b) => a.points - b.points
+        (a, b) => (a.fantasyPoints ?? 0) - (b.fantasyPoints ?? 0)
       )
 
     case 'nickname':

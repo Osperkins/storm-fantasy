@@ -47,3 +47,5 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/
+.vercel
+.env*

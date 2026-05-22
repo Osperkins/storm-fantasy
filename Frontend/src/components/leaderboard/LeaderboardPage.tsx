@@ -38,7 +38,7 @@ function RosterDetails({ snapshot, label }: { snapshot: RosterSnapshot; label: s
 function EntryRow({ entry, rank, tab }: {
   entry: LeaderboardEntry
   rank: number
-  tab: 'total' | 'day1' | 'day2'
+  tab: string
 }) {
   const [expanded, setExpanded] = useState(false)
   const isTop3 = rank <= 3

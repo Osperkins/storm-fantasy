@@ -5,7 +5,7 @@ import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { usePredictionsStore, selectGroupPlacements, selectBracketPicks } from '../../store/predictionsStore'
 import { generateGroups } from '../../services/predictions/generateGroups'
-import { getQualifiedTeams } from '../../services/predictions/getQualifiedTeams'
+
 import { teams } from '../../data/teams'
 import { PREDICTION_SCORES } from '../../services/predictions/predictionScoring'
 import { Navigate } from 'react-router-dom'

@@ -33,7 +33,7 @@ const emptyUserFantasy = (): UserFantasy => ({
 // Stable constants for selectors — frozen so nothing can accidentally mutate them.
 // FIX #13: Object.freeze() ensures reference identity never breaks Zustand's
 // shallow comparison and prevents accidental property assignment bugs.
-const EMPTY_DAY: DayState = Object.freeze({ roster: Object.freeze([]) as Player[], captainId: null, totalMMR: 0, totalPoints: 0 })
+const EMPTY_DAY: DayState = Object.freeze({ roster: [] as Player[], captainId: null, totalMMR: 0, totalPoints: 0 })
 const EMPTY_USER_FANTASY: UserFantasy = Object.freeze({ days: Object.freeze({ 1: EMPTY_DAY, 2: EMPTY_DAY }) as Record<Day, DayState> })
 
 interface FantasyStore {
