@@ -52,7 +52,7 @@ interface UserStore {
 
   // Хелперы, которыми пользуются страницы логина/регистрации.
   loginWithPassword: (nickname: string, password: string) => Promise<void>
-  registerWithPassword: (nickname: string, password: string) => Promise<void>
+  registerWithPassword: (nickname: string, password: string, regCode?: string) => Promise<void>
 
   logout: () => Promise<void>
 
@@ -106,8 +106,8 @@ export const useUserStore = create<UserStore>((set, get) => ({
     })
   },
 
-  registerWithPassword: async (nickname, password) => {
-    const res = await authApi.register(nickname, password)
+  registerWithPassword: async (nickname, password, regCode) => {
+    const res = await authApi.register(nickname, password, regCode)
     syncUserId(res.nickname)               // ← new user gets their own empty stores
     set({
       user: {

@@ -29,6 +29,7 @@ export default function AuthPage() {
   const [displayLogin, setDisplayLogin] = useState('') // правильный регистр из формы
   const [password, setPassword] = useState('')
   const [confirm, setConfirm]   = useState('')
+  const [regCode, setRegCode]   = useState('')
   const [showPwd, setShowPwd]   = useState(false)
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
@@ -91,7 +92,7 @@ export default function AuthPage() {
     setError('')
 
     try {
-      await registerWithPassword(login.trim(), password)
+      await registerWithPassword(login.trim(), password, regCode.trim() || undefined)
       const isAdmin = useUserStore.getState().isAdmin()
       navigate(isAdmin ? '/admin' : '/fantasy')
     } catch (err) {
@@ -128,6 +129,7 @@ export default function AuthPage() {
     setError('')
     setPassword('')
     setConfirm('')
+    setRegCode('')
   }
 
   return (
@@ -219,7 +221,15 @@ export default function AuthPage() {
                 show={showPwd}
                 toggle={() => setShowPwd(!showPwd)}
                 placeholder="Повтори пароль"
+                onEnter={() => {}}
+              />
+              <Field
+                label="Код доступа"
+                value={regCode}
+                onChange={(v) => { setRegCode(v); setError('') }}
+                placeholder="Введи код из формы регистрации"
                 onEnter={handleCreatePassword}
+                disabled={loading}
               />
               {error && <Err text={error} />}
               <button

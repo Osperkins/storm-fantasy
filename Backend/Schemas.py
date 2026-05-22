@@ -57,6 +57,7 @@ class NicknameCheckResponse(BaseModel):
 class AuthRegisterRequest(BaseModel):
     nickname: str = Field(min_length=2, max_length=50)
     password: str = Field(min_length=8)
+    reg_code: Optional[str] = None
 
 class AuthLoginRequest(BaseModel):
     nickname: str

@@ -74,11 +74,12 @@ export async function checkNickname(nickname: string): Promise<NicknameCheckResp
 /**
  * Шаг 2a: первая регистрация (создание пароля).
  * При успехе сервер сразу выдаёт сессию — куку проставит сам.
+ * reg_code — код доступа (если сервер его требует).
  */
-export async function register(nickname: string, password: string): Promise<AuthResponse> {
+export async function register(nickname: string, password: string, reg_code?: string): Promise<AuthResponse> {
   return apiCall<AuthResponse>('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ nickname, password }),
+    body: JSON.stringify({ nickname, password, reg_code }),
   })
 }
 

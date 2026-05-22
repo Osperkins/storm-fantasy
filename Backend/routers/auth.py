@@ -33,9 +33,10 @@ DEV_MODE = os.environ.get("DEV_MODE", "false").lower() == "true"
 router = APIRouter()
 
 # ── Config ────────────────────────────────────────────────────────
-SESSION_TTL   = 60 * 60 * 24 * 7   # 7 days in seconds
-COOKIE_NAME   = "session_id"
-ADMIN_NICKS   = {n.lower() for n in os.environ.get("ADMIN_NICKNAMES", "0speryll").split(",")}
+SESSION_TTL        = 60 * 60 * 24 * 7   # 7 days in seconds
+COOKIE_NAME        = "session_id"
+ADMIN_NICKS        = {n.lower() for n in os.environ.get("ADMIN_NICKNAMES", "0speryll").split(",")}
+REGISTRATION_CODE  = os.environ.get("REGISTRATION_CODE", "")   # empty = code check disabled
 
 # ── Password helpers ──────────────────────────────────────────────
 
@@ -153,6 +154,10 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
     """Create a new account and start a session."""
     pool = await get_pool()
     nick_lower = body.nickname.lower()
+
+    # Validate registration code (if the server has one configured)
+    if REGISTRATION_CODE and body.reg_code != REGISTRATION_CODE:
+        raise HTTPException(status_code=403, detail="Неверный код регистрации")
 
     # Check duplicate
     existing = await pool.fetchval(
