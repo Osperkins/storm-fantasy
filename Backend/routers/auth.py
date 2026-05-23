@@ -250,6 +250,35 @@ async def list_users(_: dict = Depends(require_admin)):
     ]
 
 
+@router.post("/admin/set-password")
+async def admin_set_password(body: dict, _: dict = Depends(require_admin)):
+    """
+    Admin-only: set a new password for any user.
+    Does NOT require REGISTRATION_CODE — uses admin session instead.
+    """
+    nickname    = (body.get("nickname") or "").strip()
+    new_password = (body.get("new_password") or "").strip()
+    if not nickname:
+        raise HTTPException(status_code=400, detail="nickname is required")
+    if len(new_password) < 8:
+        raise HTTPException(status_code=400, detail="Пароль минимум 8 символов")
+
+    pool = await get_pool()
+    nick_lower = nickname.lower()
+    row = await pool.fetchrow(
+        "SELECT nickname FROM users WHERE nickname_lower = $1", nick_lower
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Пользователь «{nickname}» не найден")
+
+    pw_hash = _hash_password(new_password)
+    await pool.execute(
+        "UPDATE users SET password_hash = $1 WHERE nickname_lower = $2",
+        pw_hash, nick_lower,
+    )
+    return {"ok": True, "nickname": row["nickname"]}
+
+
 @router.post("/admin/delete-user")
 async def delete_user(body: dict, _: dict = Depends(require_admin)):
     """

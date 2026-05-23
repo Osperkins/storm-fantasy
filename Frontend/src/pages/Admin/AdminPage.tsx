@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
@@ -456,6 +456,28 @@ export default function AdminPage() {
     }
   }, [])
 
+  const handleResetUserPassword = useCallback(async (nickname: string) => {
+    const newPwd = window.prompt(`Новый пароль для «${nickname}» (минимум 8 символов):`)
+    if (!newPwd) return
+    if (newPwd.length < 8) { toast.error('Пароль минимум 8 символов'); return }
+    try {
+      const res = await fetch('/api/auth/admin/set-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ nickname, new_password: newPwd }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`🔑 Пароль для «${data.nickname}» обновлён`)
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }, [])
+
   const handleDeleteUser = useCallback(async (nickname: string) => {
     if (!window.confirm(`Удалить пользователя «${nickname}»?\n\nВсе его ростеры тоже будут удалены. Это действие необратимо.`)) return
     try {
@@ -645,6 +667,13 @@ export default function AdminPage() {
                     {new Date(u.created_at).toLocaleDateString('ru')}
                   </span>
                 )}
+                <button
+                  onClick={() => handleResetUserPassword(u.nickname)}
+                  title={`Сбросить пароль ${u.nickname}`}
+                  className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-cyan hover:bg-cyan/10 transition-all"
+                >
+                  <KeyRound size={13} />
+                </button>
                 {u.role !== 'admin' && (
                   <button
                     onClick={() => handleDeleteUser(u.nickname)}

@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, ExternalLink, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Swords, ExternalLink, Eye, EyeOff } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
@@ -212,13 +212,9 @@ export default function AuthPage() {
               >
                 {loading ? 'Входим...' : 'Войти'}
               </button>
-              {/* Забыл пароль */}
-              <button
-                onClick={() => { setError(''); setPassword(''); setStep('reset-password') }}
-                className="w-full text-xs text-white/30 hover:text-orange transition-colors py-1 flex items-center justify-center gap-1"
-              >
-                <KeyRound size={11} />Забыл пароль
-              </button>
+              <p className="text-center text-xs text-white/25 py-1">
+                Забыл пароль? Обратись к администратору
+              </p>
               <Back onClick={back} />
             </>
           )}
