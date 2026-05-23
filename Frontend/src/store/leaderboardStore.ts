@@ -20,6 +20,9 @@ export interface LeaderboardEntry {
   predictionPoints: number
   captainNickname:  string | null
   submittedAt:      string
+  /** True when the backend has a roster row for this day (regardless of local snapshot). */
+  hasDay1:          boolean
+  hasDay2:          boolean
 }
 
 export type LeaderboardTab = 'total' | 'day1' | 'day2' | 'predictions'
@@ -61,6 +64,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             day2Points: number
             totalPoints: number
             captainNickname: string | null
+            hasDay1: boolean
+            hasDay2: boolean
           }> = await res.json()
 
           // Merge server data with any locally-saved roster snapshots.
@@ -87,6 +92,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               predictionPoints: local?.predictionPoints ?? 0,
               captainNickname:  row.captainNickname,
               submittedAt:      local?.submittedAt ?? new Date().toISOString(),
+              hasDay1:          row.hasDay1 ?? false,
+              hasDay2:          row.hasDay2 ?? false,
             }
           })
           set({ entries: merged, loading: false })
@@ -101,6 +108,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
           const idx = state.entries.findIndex((e) => e.id === entry.id)
           const maxRank = state.entries.reduce((m, e) => Math.max(m, e.rank), 0)
           const full: LeaderboardEntry = {
+            hasDay1:          false,
+            hasDay2:          false,
             ...entry,
             rank:             idx >= 0 ? state.entries[idx].rank : maxRank + 1,
             predictionPoints: idx >= 0 ? (state.entries[idx].predictionPoints ?? 0) : 0,
@@ -140,6 +149,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             predictionPoints: 0,
             captainNickname:  snapshot.captainNickname,
             submittedAt:      new Date().toISOString(),
+            hasDay1:          day === 1,
+            hasDay2:          day === 2,
           }
           return { entries: [...state.entries, stub] }
         })

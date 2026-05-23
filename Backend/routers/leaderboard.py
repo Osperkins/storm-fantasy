@@ -33,7 +33,9 @@ async def get_leaderboard():
                 MAX(CASE WHEN day = 1 THEN total_pts ELSE 0 END) AS day1_pts,
                 MAX(CASE WHEN day = 2 THEN total_pts ELSE 0 END) AS day2_pts,
                 SUM(total_pts)                                    AS total_pts,
-                MAX(captain_id)                                   AS captain_id
+                MAX(captain_id)                                   AS captain_id,
+                BOOL_OR(day = 1)                                  AS has_day1,
+                BOOL_OR(day = 2)                                  AS has_day2
             FROM rosters
             GROUP BY user_id
         )
@@ -42,6 +44,8 @@ async def get_leaderboard():
             a.day1_pts,
             a.day2_pts,
             a.total_pts,
+            a.has_day1,
+            a.has_day2,
             p.nickname AS captain_nickname
         FROM agg a
         LEFT JOIN players p ON p.id = a.captain_id
@@ -59,6 +63,8 @@ async def get_leaderboard():
             "day2Points":      float(row["day2_pts"] or 0),
             "totalPoints":     float(row["total_pts"] or 0),
             "captainNickname": row["captain_nickname"],
+            "hasDay1":         bool(row["has_day1"]),
+            "hasDay2":         bool(row["has_day2"]),
         }
         for rank, row in enumerate(rows, start=1)
     ]

@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3 } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
-import type { LeaderboardEntry, RosterSnapshot } from '../../store/leaderboardStore'
+import type { LeaderboardEntry } from '../../store/leaderboardStore'
+import { getUserRoster } from '../../services/leaderboard/leaderboardApi'
+import type { UserRosterDay } from '../../services/leaderboard/leaderboardApi'
 import { usePredictionsStore } from '../../store/predictionsStore'
 import { useTournamentStore } from '../../store/tournamentStore'
 import { generateGroups } from '../../services/predictions/generateGroups'
@@ -12,41 +14,38 @@ import { teams } from '../../data/teams'
 import { Navigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
-// ── Roster detail ─────────────────────────────────────────
-
-function RosterCard({ snapshot, label }: { snapshot: RosterSnapshot; label: string }) {
-  return (
-    <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3 space-y-1">
-      <div className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">{label}</div>
-      {snapshot.playerNicknames.map((nick) => (
-        <div key={nick} className="flex items-center gap-2 text-xs">
-          {nick === snapshot.captainNickname && (
-            <Crown size={10} className="text-yellow-400 flex-shrink-0" />
-          )}
-          <span className={nick === snapshot.captainNickname ? 'text-yellow-300 font-semibold' : 'text-white/70'}>
-            {nick}
-          </span>
-          {nick === snapshot.captainNickname && (
-            <span className="text-yellow-300/40 text-[10px]">капитан</span>
-          )}
-        </div>
-      ))}
-      <div className="pt-1 border-t border-white/5 text-xs text-yellow-300 font-bold flex items-center gap-1">
-        <Star size={10} />{snapshot.totalPoints.toFixed(1)} pts
-      </div>
-    </div>
-  )
-}
-
-// ── Participant row ───────────────────────────────────────
+// ── Participant row (fetches roster from backend on expand) ───────────────────────────────────────
 
 function ParticipantRow({ entry, rank }: { entry: LeaderboardEntry; rank: number }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded,  setExpanded]  = useState(false)
+  const [roster,    setRoster]    = useState<UserRosterDay[] | null>(null)
+  const [loading,   setLoading]   = useState(false)
+  const [fetchErr,  setFetchErr]  = useState<string | null>(null)
+
+  const handleToggle = useCallback(async () => {
+    const next = !expanded
+    setExpanded(next)
+    if (next && roster === null && !loading) {
+      setLoading(true)
+      setFetchErr(null)
+      try {
+        const data = await getUserRoster(entry.id)
+        setRoster(data)
+      } catch (e) {
+        setFetchErr(e instanceof Error ? e.message : 'Ошибка')
+      } finally {
+        setLoading(false)
+      }
+    }
+  }, [expanded, roster, loading, entry.id])
+
+  const day1 = roster?.find((d) => d.day === 1) ?? null
+  const day2 = roster?.find((d) => d.day === 2) ?? null
 
   return (
     <div className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
       <button
-        onClick={() => setExpanded(!expanded)}
+        onClick={handleToggle}
         className="w-full flex items-center gap-3 p-3 hover:bg-white/5 transition-all text-left"
       >
         <span className="text-white/30 text-sm w-6 flex-shrink-0">#{rank}</span>
@@ -55,27 +54,72 @@ function ParticipantRow({ entry, rank }: { entry: LeaderboardEntry; rank: number
           onError={(e) => { e.currentTarget.style.display='none' }} />
         <span className="font-semibold flex-1 text-sm">{entry.login}</span>
         <div className="hidden sm:flex gap-4 text-xs text-white/50 flex-shrink-0">
-          <span>Д1: <span className="text-white font-semibold">{entry.day1Points.toFixed(1)}</span></span>
-          <span>Д2: <span className="text-white font-semibold">{entry.day2Points.toFixed(1)}</span></span>
+          <span>Д1: <span className={entry.hasDay1 ? 'text-white font-semibold' : 'text-white/30'}>{entry.day1Points.toFixed(1)}</span></span>
+          <span>Д2: <span className={entry.hasDay2 ? 'text-white font-semibold' : 'text-white/30'}>{entry.day2Points.toFixed(1)}</span></span>
         </div>
         <span className="text-cyan font-black flex-shrink-0">{entry.totalPoints.toFixed(1)}</span>
-        {expanded ? <ChevronUp size={14} className="text-white/30 flex-shrink-0" /> : <ChevronDown size={14} className="text-white/30 flex-shrink-0" />}
+        {loading
+          ? <RefreshCw size={14} className="text-white/30 flex-shrink-0 animate-spin" />
+          : expanded
+            ? <ChevronUp size={14} className="text-white/30 flex-shrink-0" />
+            : <ChevronDown size={14} className="text-white/30 flex-shrink-0" />
+        }
       </button>
 
       {expanded && (
-        <div className="px-3 pb-3 grid sm:grid-cols-2 gap-2">
-          {entry.day1 ? (
-            <RosterCard snapshot={entry.day1} label="Состав День 1" />
-          ) : (
-            <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
-              День 1 — состав не сохранён
+        <div className="px-3 pb-3">
+          {fetchErr && (
+            <div className="flex items-center gap-2 text-xs text-red-400 p-2">
+              <AlertCircle size={12} /> {fetchErr}
             </div>
           )}
-          {entry.day2 ? (
-            <RosterCard snapshot={entry.day2} label="Состав День 2" />
-          ) : (
-            <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
-              День 2 — состав не сохранён
+          {loading && (
+            <div className="text-xs text-white/30 p-2">Загрузка составов…</div>
+          )}
+          {!loading && !fetchErr && (
+            <div className="grid sm:grid-cols-2 gap-2 mt-1">
+              {day1 ? (
+                <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3 space-y-1">
+                  <div className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">Состав День 1</div>
+                  {day1.players.map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 text-xs">
+                      {p.is_captain && <Crown size={10} className="text-yellow-400 flex-shrink-0" />}
+                      <span className={p.is_captain ? 'text-yellow-300 font-semibold' : 'text-white/70'}>
+                        {p.nickname}
+                      </span>
+                      {p.is_captain && <span className="text-yellow-300/40 text-[10px]">капитан</span>}
+                    </div>
+                  ))}
+                  <div className="pt-1 border-t border-white/5 text-xs text-yellow-300 font-bold flex items-center gap-1">
+                    <Star size={10} />{day1.total_pts.toFixed(1)} pts
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
+                  День 1 — состав не сохранён
+                </div>
+              )}
+              {day2 ? (
+                <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3 space-y-1">
+                  <div className="text-xs font-bold text-white/40 uppercase tracking-wider mb-2">Состав День 2</div>
+                  {day2.players.map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 text-xs">
+                      {p.is_captain && <Crown size={10} className="text-yellow-400 flex-shrink-0" />}
+                      <span className={p.is_captain ? 'text-yellow-300 font-semibold' : 'text-white/70'}>
+                        {p.nickname}
+                      </span>
+                      {p.is_captain && <span className="text-yellow-300/40 text-[10px]">капитан</span>}
+                    </div>
+                  ))}
+                  <div className="pt-1 border-t border-white/5 text-xs text-yellow-300 font-bold flex items-center gap-1">
+                    <Star size={10} />{day2.total_pts.toFixed(1)} pts
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-white/10 p-3 text-xs text-white/30 text-center">
+                  День 2 — состав не сохранён
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -413,11 +457,11 @@ export default function AdminPage() {
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40">Составов Д1</div>
-          <div className="text-3xl font-black">{entries.filter((e) => e.day1).length}</div>
+          <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40">Составов Д2</div>
-          <div className="text-3xl font-black">{entries.filter((e) => e.day2).length}</div>
+          <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40">Статус</div>
