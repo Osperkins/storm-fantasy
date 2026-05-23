@@ -21,7 +21,7 @@ const LINKS = [
   },
   {
     label:   'Osperyll',
-    href:    'https://t.me/Osperyll',
+    href:    'https://t.me/dota2nerd',
     title:   'Telegram · Osperyll',
     color:   'text-sky-400 hover:text-sky-300',
     bg:      'hover:bg-sky-500/10',
