@@ -54,7 +54,7 @@ export default memo(function PlayerCard({ player }: Props) {
               <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${roleColor[player.role] ?? 'text-white/60 bg-white/5'}`}>
                 {player.role}
               </span>
-              <span className="rounded-lg bg-orange/10 px-2 py-0.5 text-[10px] font-semibold text-orange">
+              <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white/50">
                 {player.mmr}
               </span>
               {player.fantasyPoints > 0 && (

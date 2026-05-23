@@ -51,7 +51,7 @@ export default function FantasyPage() {
               </div>
             ) : (
               <div className="rounded-2xl border border-green-400/20 bg-green-400/10 px-4 py-2 text-sm font-semibold text-green-300">
-                ✅ Регистрация открыта
+                ✅ Заявки открыты
               </div>
             )}
           </div>

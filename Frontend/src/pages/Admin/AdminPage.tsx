@@ -395,10 +395,12 @@ export default function AdminPage() {
     if (!window.confirm(`Удалить ВСЕ ростеры пользователя "${uid}" из БД?`)) return
     setScoreLoading(true)
     try {
-      const res = await fetch(
-        `/api/leaderboard/admin/roster/${encodeURIComponent(uid)}`,
-        { method: 'DELETE', credentials: 'include' },
-      )
+      const res = await fetch('/api/leaderboard/admin/delete-roster', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user_id: uid }),
+      })
       const data = await res.json()
       if (res.ok) {
         toast.success(`🗑 Удалено ${data.deleted_rows} ростер(а) для "${uid}"`)

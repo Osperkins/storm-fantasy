@@ -9,12 +9,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, Lock, ExternalLink, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Swords, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
-
-const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
 type Step = 'nickname' | 'create-password' | 'enter-password' | 'reset-password'
 
@@ -119,16 +117,6 @@ export default function AuthPage() {
           <p className="text-orange font-bold tracking-widest text-sm">FANTASY</p>
         </div>
 
-        {/* Плашка "регистрация открыта" — только на шаге никнейма */}
-        {step === 'nickname' && (
-          <div className="mb-4 rounded-2xl border border-cyan/20 bg-cyan/5 px-4 py-3 flex items-start gap-3">
-            <Lock size={15} className="text-cyan flex-shrink-0 mt-0.5" />
-            <div>
-              <div className="text-sm font-bold text-cyan">Регистрация открыта</div>
-              <div className="text-xs text-white/40 mt-0.5">Введи никнейм чтобы войти или создать аккаунт</div>
-            </div>
-          </div>
-        )}
 
         <div className="rounded-3xl border border-white/10 bg-black/40 backdrop-blur-xl p-6 space-y-4">
 
@@ -155,14 +143,6 @@ export default function AuthPage() {
               >
                 {loading ? 'Проверяем...' : 'Продолжить'}
               </button>
-              <a
-                href={FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 hover:text-white transition-all"
-              >
-                <ExternalLink size={14} />Зарегистрироваться через форму
-              </a>
             </>
           )}
 

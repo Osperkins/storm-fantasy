@@ -202,11 +202,16 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
     return {"ok": True, "updated_days": updated, "skipped_days": skipped, "message": msg}
 
 
-@router.delete("/admin/roster/{user_id}")
-async def delete_roster(user_id: str, _: dict = Depends(require_admin)):
+@router.post("/admin/delete-roster")
+async def delete_roster(body: dict, _: dict = Depends(require_admin)):
     """
     Admin-only: completely remove all roster rows for a user (e.g. accidental stub).
+    Body: { "user_id": "..." }
+    Using POST (not DELETE) for reliable serverless routing.
     """
+    user_id = (body.get("user_id") or "").strip()
+    if not user_id:
+        raise HTTPException(status_code=400, detail="user_id is required")
     pool = await get_pool()
     result = await pool.execute("DELETE FROM rosters WHERE user_id = $1", user_id)
     from services.redis_cache import cache_del
