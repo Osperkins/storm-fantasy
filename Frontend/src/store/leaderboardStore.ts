@@ -63,10 +63,17 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             captainNickname: string | null
           }> = await res.json()
 
-          // Merge with any locally-submitted roster snapshots
+          // Merge server data with any locally-saved roster snapshots.
+          // If the server returns 0 pts (no STRATZ matches synced yet),
+          // fall back to locally-calculated points from the snapshot.
           const existing = get().entries
           const merged: LeaderboardEntry[] = data.map((row) => {
             const local = existing.find((e) => e.id === row.id)
+            const localDay1Pts = local?.day1?.totalPoints ?? 0
+            const localDay2Pts = local?.day2?.totalPoints ?? 0
+            const day1Points  = row.day1Points  > 0 ? row.day1Points  : localDay1Pts
+            const day2Points  = row.day2Points  > 0 ? row.day2Points  : localDay2Pts
+            const totalPoints = row.totalPoints > 0 ? row.totalPoints : (localDay1Pts + localDay2Pts)
             return {
               id:               row.id,
               rank:             row.rank,
@@ -74,9 +81,9 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               avatar:           row.twitchAvatar,
               day1:             local?.day1 ?? null,
               day2:             local?.day2 ?? null,
-              day1Points:       row.day1Points,
-              day2Points:       row.day2Points,
-              totalPoints:      row.totalPoints,
+              day1Points,
+              day2Points,
+              totalPoints,
               predictionPoints: local?.predictionPoints ?? 0,
               captainNickname:  row.captainNickname,
               submittedAt:      local?.submittedAt ?? new Date().toISOString(),
