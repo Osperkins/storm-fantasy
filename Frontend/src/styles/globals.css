@@ -2,13 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Theme CSS variables ───────────────────────────────────────────
+   --tw-white / --tw-black are RGB triplets (no "rgb()" wrapper) so
+   Tailwind can inject opacity: rgb(var(--tw-white) / 0.4).
+   Dark mode is the default (no extra class needed).
+   Light mode: add class "light" to <html>.
+──────────────────────────────────────────────────────────────────── */
+:root {
+  --tw-white:   255 255 255;   /* white text / borders */
+  --tw-black:   0   0   0;     /* dark panels          */
+  --color-bg:   #0A0A0F;
+  --color-panel:#111827;
+  --color-text: #ffffff;
+}
+
+:root.light {
+  --tw-white:   15  23  42;    /* slate-900 — dark text on light bg */
+  --tw-black:   100 116 139;   /* slate-500 — subtle panel tint     */
+  --color-bg:   #f0f4f8;
+  --color-panel:#ffffff;
+  --color-text: #0f172a;
+}
+
 html,
 body,
 #root {
   width: 100%;
   min-height: 100%;
-  background: #0A0A0F;
-  color: white;
+  background: var(--color-bg);
+  color: var(--color-text);
   font-family: Inter, sans-serif;
 }
 
@@ -16,9 +38,9 @@ body {
   margin: 0;
   overflow-x: hidden;
   background:
-    radial-gradient(circle at top left, rgba(0,229,255,0.08), transparent 25%),
+    radial-gradient(circle at top left,  rgba(0,229,255,0.08), transparent 25%),
     radial-gradient(circle at bottom right, rgba(255,122,0,0.08), transparent 25%),
-    #0A0A0F;
+    var(--color-bg);
 }
 
 * {

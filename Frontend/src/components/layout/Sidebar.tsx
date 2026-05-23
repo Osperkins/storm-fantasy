@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import SocialLinks from './SocialLinks'
+import ThemeToggle from '../ui/ThemeToggle'
 import { useState, useEffect } from 'react'
 
 // ── MVP голосование ─────────────────────────────────────
@@ -167,7 +168,8 @@ export default function Sidebar() {
         <TopPlayersBlock />
       </div>
 
-      <div className="py-4 border-t border-white/5 mt-3">
+      <div className="pt-3 border-t border-white/5 mt-3 space-y-1">
+        <ThemeToggle />
         <SocialLinks direction="col" />
       </div>
 

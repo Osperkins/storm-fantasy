@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useMemo, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Crown, Star, Target, Trophy, Swords, Users, Check, X } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { usePredictionsStore, selectGroupPlacements, selectBracketPicks } from '../../store/predictionsStore'
+import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { generateGroups } from '../../services/predictions/generateGroups'
 
 import { teams } from '../../data/teams'
@@ -231,9 +232,19 @@ export default function ProfilePage() {
   const actualResults   = usePredictionsStore((s) => s.actualResults)
   const getScore        = usePredictionsStore((s) => s.getScore)
 
+  const entries         = useLeaderboardStore((s) => s.entries)
+  const fetchLeaderboard = useLeaderboardStore((s) => s.fetchLeaderboard)
+
   const score = useMemo(() => getScore(), [getScore, groupPlacements, bracketPicks, actualResults])
 
+  // Refresh leaderboard to get accurate rank
+  useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
+
   if (!user) return <Navigate to="/auth" replace />
+
+  const myEntry          = entries.find((e) => e.login === user.login)
+  const myRank           = myEntry?.rank ?? null
+  const totalParticipants = entries.length
 
   // FIX #8: null guard — days[1]/days[2] can be undefined for a brand-new user
   // whose store was never populated (EMPTY_USER_FANTASY should cover this, but
@@ -262,10 +273,18 @@ export default function ProfilePage() {
           className="w-16 h-16 rounded-2xl border border-cyan/30"
           onError={(e) => { e.currentTarget.style.display = 'none' }}
         />
-        <div>
-          <h1 className="text-3xl font-black">{user.login}</h1>
-          <div className={`text-sm font-semibold mt-0.5 ${user.role === 'admin' ? 'text-orange' : 'text-green-400'}`}>
-            {user.role === 'admin' ? '⚡ Администратор' : '✓ Игрок'}
+        <div className="flex-1 min-w-0">
+          <h1 className="text-3xl font-black truncate">{user.login}</h1>
+          <div className="flex items-center flex-wrap gap-2 mt-0.5">
+            <span className={`text-sm font-semibold ${user.role === 'admin' ? 'text-orange' : 'text-green-400'}`}>
+              {user.role === 'admin' ? '⚡ Администратор' : '✓ Игрок'}
+            </span>
+            {myRank !== null && totalParticipants > 0 && (
+              <span className="flex items-center gap-1 text-sm font-bold text-yellow-300">
+                <Trophy size={13} />
+                #{myRank} из {totalParticipants}
+              </span>
+            )}
           </div>
         </div>
       </div>
