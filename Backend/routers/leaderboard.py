@@ -202,6 +202,21 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
     return {"ok": True, "updated_days": updated, "skipped_days": skipped, "message": msg}
 
 
+@router.delete("/admin/roster/{user_id}")
+async def delete_roster(user_id: str, _: dict = Depends(require_admin)):
+    """
+    Admin-only: completely remove all roster rows for a user (e.g. accidental stub).
+    """
+    pool = await get_pool()
+    result = await pool.execute("DELETE FROM rosters WHERE user_id = $1", user_id)
+    from services.redis_cache import cache_del
+    await cache_del("leaderboard")
+    deleted = int(result.split()[-1])  # "DELETE N"
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail=f"No rosters found for '{user_id}'")
+    return {"ok": True, "deleted_rows": deleted}
+
+
 @router.post("/admin/scores")
 async def update_scores(body: AdminScoreUpdate, _: dict = Depends(require_admin)):
     """

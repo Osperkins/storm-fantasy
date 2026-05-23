@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2 } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
@@ -389,6 +389,31 @@ export default function AdminPage() {
     }
   }
 
+  const handleDeleteRoster = async () => {
+    const uid = scoreForm.userId.trim()
+    if (!uid) { toast.error('Введите никнейм для удаления'); return }
+    if (!window.confirm(`Удалить ВСЕ ростеры пользователя "${uid}" из БД?`)) return
+    setScoreLoading(true)
+    try {
+      const res = await fetch(
+        `/api/leaderboard/admin/roster/${encodeURIComponent(uid)}`,
+        { method: 'DELETE', credentials: 'include' },
+      )
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`🗑 Удалено ${data.deleted_rows} ростер(а) для "${uid}"`)
+        setScoreForm((f) => ({ ...f, userId: '', pts: '' }))
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setScoreLoading(false)
+    }
+  }
+
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
 
   const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
@@ -565,6 +590,15 @@ export default function AdminPage() {
           >
             {scoreLoading ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
             Установить
+          </button>
+          <button
+            onClick={handleDeleteRoster}
+            disabled={scoreLoading}
+            title="Удалить все ростеры этого пользователя из БД"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-sm hover:bg-red-500/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Trash2 size={15} />
+            Удалить
           </button>
         </div>
       </div>
