@@ -9,29 +9,30 @@ function teamById(id: number | null | undefined): Team | null {
   return teams.find((t) => t.id === id) ?? null
 }
 
+// ── MatchCard ─────────────────────────────────────────────────────
+
 interface MatchCardProps {
   matchId: string
-  teamA: Team | null
-  teamB: Team | null
+  teamA:   Team | null
+  teamB:   Team | null
   winnerId: number | null
-  onPick: (matchId: string, teamId: number) => void
-  label?: string
+  onPick:  (matchId: string, teamId: number) => void
+  label?:  string
 }
 
 function MatchCard({ matchId, teamA, teamB, winnerId, onPick, label }: MatchCardProps) {
-  const bothKnown = teamA && teamB
+  const bothKnown   = teamA && teamB
   const neitherKnown = !teamA && !teamB
 
   return (
-    <div className="rounded-2xl border border-white/5 bg-white/[0.03] overflow-hidden">
+    <div className="rounded-2xl border border-white/8 bg-white/[0.03] overflow-hidden">
       {label && (
-        <div className="px-3 pt-2 pb-1 text-[10px] font-bold text-white/30 uppercase tracking-wider">
+        <div className="px-3 pt-2 pb-0.5 text-[10px] font-bold text-white/25 uppercase tracking-wider">
           {label}
         </div>
       )}
-
       {neitherKnown ? (
-        <div className="px-3 py-4 text-sm text-white/20 text-center">TBD</div>
+        <div className="px-3 py-4 text-xs text-white/20 text-center">TBD</div>
       ) : (
         <>
           <TeamSlot team={teamA} isWinner={!!teamA && winnerId === teamA.id} canPick={!!bothKnown} onPick={() => teamA && onPick(matchId, teamA.id)} />
@@ -43,11 +44,13 @@ function MatchCard({ matchId, teamA, teamB, winnerId, onPick, label }: MatchCard
   )
 }
 
+// ── TeamSlot ──────────────────────────────────────────────────────
+
 interface TeamSlotProps {
-  team: Team | null
+  team:    Team | null
   isWinner: boolean
   canPick: boolean
-  onPick: () => void
+  onPick:  () => void
 }
 
 function TeamSlot({ team, isWinner, canPick, onPick }: TeamSlotProps) {
@@ -70,95 +73,190 @@ function TeamSlot({ team, isWinner, canPick, onPick }: TeamSlotProps) {
         ${isWinner ? 'bg-cyan/10 hover:bg-cyan/15' : canPick ? 'hover:bg-white/5' : ''}
       `}
     >
-      <img
-        src={team.logo}
-        alt={team.name}
-        className="w-6 h-6 rounded-lg object-cover bg-white/10 flex-shrink-0"
-      />
+      <img src={team.logo} alt={team.name}
+        className="w-6 h-6 rounded-lg object-cover bg-white/10 flex-shrink-0" />
       <span className={`text-sm font-bold truncate flex-1 ${isWinner ? 'text-cyan' : ''}`}>
         {team.name}
       </span>
-      {isWinner && (
-        <span className="text-[10px] font-semibold text-cyan flex-shrink-0">WINS</span>
-      )}
+      {isWinner && <span className="text-[10px] font-semibold text-cyan flex-shrink-0">WINS</span>}
     </button>
   )
 }
+
+// ── Main bracket ─────────────────────────────────────────────────
 
 export default function PlayoffBracket() {
   const { groupPlacements, bracketPicks, setBracketPick } = usePredictionsStore(
     useShallow((s) => ({
       groupPlacements: selectGroupPlacements(s),
-      bracketPicks: selectBracketPicks(s),
-      setBracketPick: s.setBracketPick,
+      bracketPicks:    selectBracketPicks(s),
+      setBracketPick:  s.setBracketPick,
     }))
   )
 
-  const qualified = getQualifiedTeams(groupPlacements)
+  const qualified  = getQualifiedTeams(groupPlacements)
   const groupsDone = Object.values(groupPlacements).filter((v) => v > 0).length === 8
 
-  // QF matchups from group stage results
   const qfMatches = [
-    { id: 'qf1', teamA: qualified.A1 as Team | null, teamB: qualified.B2 as Team | null, label: 'QF 1' },
-    { id: 'qf2', teamA: qualified.B1 as Team | null, teamB: qualified.A2 as Team | null, label: 'QF 2' },
-    { id: 'qf3', teamA: qualified.C1 as Team | null, teamB: qualified.D2 as Team | null, label: 'QF 3' },
-    { id: 'qf4', teamA: qualified.D1 as Team | null, teamB: qualified.C2 as Team | null, label: 'QF 4' },
+    { id: 'qf1', teamA: qualified.A1 as Team | null, teamB: qualified.B2 as Team | null, label: 'ЧФ 1' },
+    { id: 'qf2', teamA: qualified.B1 as Team | null, teamB: qualified.A2 as Team | null, label: 'ЧФ 2' },
+    { id: 'qf3', teamA: qualified.C1 as Team | null, teamB: qualified.D2 as Team | null, label: 'ЧФ 3' },
+    { id: 'qf4', teamA: qualified.D1 as Team | null, teamB: qualified.C2 as Team | null, label: 'ЧФ 4' },
   ]
 
-  // SF participants inferred from QF winner picks
   const sfMatches = [
-    { id: 'sf1', teamA: teamById(bracketPicks['qf1']), teamB: teamById(bracketPicks['qf2']), label: 'SF 1' },
-    { id: 'sf2', teamA: teamById(bracketPicks['qf3']), teamB: teamById(bracketPicks['qf4']), label: 'SF 2' },
+    { id: 'sf1', teamA: teamById(bracketPicks['qf1']), teamB: teamById(bracketPicks['qf2']), label: 'ПФ 1' },
+    { id: 'sf2', teamA: teamById(bracketPicks['qf3']), teamB: teamById(bracketPicks['qf4']), label: 'ПФ 2' },
   ]
 
-  // GF participants inferred from SF winner picks
-  const gfMatch = { id: 'gf1', teamA: teamById(bracketPicks['sf1']), teamB: teamById(bracketPicks['sf2']), label: 'Grand Final' }
+  const gfMatch = {
+    id: 'gf1',
+    teamA: teamById(bracketPicks['sf1']),
+    teamB: teamById(bracketPicks['sf2']),
+    label: 'Финал',
+  }
 
-  const totalPicks = ['qf1', 'qf2', 'qf3', 'qf4', 'sf1', 'sf2', 'gf1'].filter(
-    (id) => bracketPicks[id]
-  ).length
+  const totalPicks = ['qf1','qf2','qf3','qf4','sf1','sf2','gf1'].filter((id) => bracketPicks[id]).length
 
   return (
     <div className="rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+
+      {/* ── Header ── */}
+      <div className="flex items-center justify-between mb-5">
         <div>
-          <h2 className="text-2xl font-black">Playoffs</h2>
+          <h2 className="text-2xl font-black">Плей-офф</h2>
           <p className="mt-1 text-sm text-white/40">
             {groupsDone
-              ? 'Click a team to pick the winner of each match'
-              : 'Complete group stage picks to unlock QF matchups'}
+              ? 'Нажми на команду — выбери победителя матча'
+              : 'Сначала заполни групповую стадию'}
           </p>
         </div>
-        <span className="text-xs text-white/40 font-medium">{totalPicks}/7 picks</span>
+        <span className="text-xs text-white/40 font-medium tabular-nums">{totalPicks}/7 пиков</span>
       </div>
 
       {!groupsDone && (
         <div className="mb-5 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-3 text-sm text-orange/80">
-          Fill in all group stage placements first — QF matchups will appear automatically.
+          Заполни места в группах — матчи ЧФ появятся автоматически.
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Quarterfinals */}
-        <div className="space-y-3">
-          <div className="text-xs font-bold text-cyan uppercase tracking-wider mb-1">Quarterfinals</div>
-          {qfMatches.map((m) => (
-            <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB} winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
-          ))}
+      {/* ══════════════════════════════════════════
+          MOBILE  — простой вертикальный стек
+          ══════════════════════════════════════════ */}
+      <div className="flex flex-col gap-5 md:hidden">
+
+        <div>
+          <div className="text-[10px] font-black text-cyan/70 uppercase tracking-wider mb-2">Четвертьфинал</div>
+          <div className="flex flex-col gap-2">
+            {qfMatches.map((m) => (
+              <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB}
+                winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
+            ))}
+          </div>
         </div>
 
-        {/* Semifinals */}
-        <div className="space-y-3">
-          <div className="text-xs font-bold text-cyan uppercase tracking-wider mb-1">Semifinals</div>
-          {sfMatches.map((m) => (
-            <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB} winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
-          ))}
+        <div>
+          <div className="text-[10px] font-black text-cyan/70 uppercase tracking-wider mb-2">Полуфинал</div>
+          <div className="flex flex-col gap-2">
+            {sfMatches.map((m) => (
+              <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB}
+                winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
+            ))}
+          </div>
         </div>
 
-        {/* Grand Final */}
-        <div className="space-y-3">
-          <div className="text-xs font-bold text-orange uppercase tracking-wider mb-1">Grand Final</div>
-          <MatchCard matchId={gfMatch.id} teamA={gfMatch.teamA} teamB={gfMatch.teamB} winnerId={bracketPicks[gfMatch.id] ?? null} onPick={setBracketPick} label={gfMatch.label} />
+        <div>
+          <div className="text-[10px] font-black text-orange/70 uppercase tracking-wider mb-2">Гранд Финал</div>
+          <MatchCard matchId={gfMatch.id} teamA={gfMatch.teamA} teamB={gfMatch.teamB}
+            winnerId={bracketPicks[gfMatch.id] ?? null} onPick={setBracketPick} label={gfMatch.label} />
+        </div>
+
+      </div>
+
+      {/* ══════════════════════════════════════════
+          DESKTOP — горизонтальная сетка-браткет
+          ЧФ  →connector→  ПФ  →connector→  ГФ
+          ══════════════════════════════════════════ */}
+      <div className="hidden md:block">
+
+        {/* Заголовки колонок */}
+        <div className="flex items-end mb-2 text-[10px] font-black uppercase tracking-wider">
+          <div className="w-[36%] text-cyan/60">Четвертьфинал</div>
+          <div className="w-[5%]" />
+          <div className="w-[25%] text-cyan/60">Полуфинал</div>
+          <div className="w-[5%]" />
+          <div className="w-[29%] text-orange/70">Гранд Финал</div>
+        </div>
+
+        {/* Сетка */}
+        <div className="flex min-h-[420px]">
+
+          {/* ── Четвертьфинал ── */}
+          <div className="w-[36%] flex flex-col justify-between">
+            {/* Верхняя пара → SF1 */}
+            <div className="flex flex-col gap-2">
+              <MatchCard matchId="qf1" teamA={qfMatches[0].teamA} teamB={qfMatches[0].teamB}
+                winnerId={bracketPicks['qf1'] ?? null} onPick={setBracketPick} label={qfMatches[0].label} />
+              <MatchCard matchId="qf2" teamA={qfMatches[1].teamA} teamB={qfMatches[1].teamB}
+                winnerId={bracketPicks['qf2'] ?? null} onPick={setBracketPick} label={qfMatches[1].label} />
+            </div>
+            {/* Нижняя пара → SF2 */}
+            <div className="flex flex-col gap-2">
+              <MatchCard matchId="qf3" teamA={qfMatches[2].teamA} teamB={qfMatches[2].teamB}
+                winnerId={bracketPicks['qf3'] ?? null} onPick={setBracketPick} label={qfMatches[2].label} />
+              <MatchCard matchId="qf4" teamA={qfMatches[3].teamA} teamB={qfMatches[3].teamB}
+                winnerId={bracketPicks['qf4'] ?? null} onPick={setBracketPick} label={qfMatches[3].label} />
+            </div>
+          </div>
+
+          {/* ── Коннектор ЧФ → ПФ ── */}
+          <div className="w-[5%] flex flex-col">
+            {/* Верхняя пара: линия от QF1+QF2 к SF1 */}
+            <div className="flex-1 flex flex-col">
+              <div className="flex-1 border-r-2 border-t-2 border-white/[0.12] rounded-tr-xl" />
+              <div className="flex-1 border-r-2 border-b-2 border-white/[0.12] rounded-br-xl" />
+            </div>
+            {/* Нижняя пара: линия от QF3+QF4 к SF2 */}
+            <div className="flex-1 flex flex-col">
+              <div className="flex-1 border-r-2 border-t-2 border-white/[0.12] rounded-tr-xl" />
+              <div className="flex-1 border-r-2 border-b-2 border-white/[0.12] rounded-br-xl" />
+            </div>
+          </div>
+
+          {/* ── Полуфинал — по центру между парами ── */}
+          <div className="w-[25%] flex flex-col">
+            {/* SF1 — центр верхней половины */}
+            <div className="flex-1 flex items-center py-3">
+              <div className="w-full">
+                <MatchCard matchId="sf1" teamA={sfMatches[0].teamA} teamB={sfMatches[0].teamB}
+                  winnerId={bracketPicks['sf1'] ?? null} onPick={setBracketPick} label={sfMatches[0].label} />
+              </div>
+            </div>
+            {/* SF2 — центр нижней половины */}
+            <div className="flex-1 flex items-center py-3">
+              <div className="w-full">
+                <MatchCard matchId="sf2" teamA={sfMatches[1].teamA} teamB={sfMatches[1].teamB}
+                  winnerId={bracketPicks['sf2'] ?? null} onPick={setBracketPick} label={sfMatches[1].label} />
+              </div>
+            </div>
+          </div>
+
+          {/* ── Коннектор ПФ → ГФ ── */}
+          <div className="w-[5%] flex flex-col">
+            {/* SF1 → GF: верхняя ветка */}
+            <div className="flex-1 border-r-2 border-t-2 border-white/[0.12] rounded-tr-xl" />
+            {/* SF2 → GF: нижняя ветка */}
+            <div className="flex-1 border-r-2 border-b-2 border-white/[0.12] rounded-br-xl" />
+          </div>
+
+          {/* ── Гранд Финал — по центру между ПФ ── */}
+          <div className="w-[29%] flex items-center">
+            <div className="w-full">
+              <MatchCard matchId="gf1" teamA={gfMatch.teamA} teamB={gfMatch.teamB}
+                winnerId={bracketPicks['gf1'] ?? null} onPick={setBracketPick} label={gfMatch.label} />
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
