@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Crown, Trash2, Star, RotateCcw, Check } from 'lucide-react'
+import { Crown, Trash2, Star, RotateCcw, Check, AlertTriangle, RefreshCw } from 'lucide-react'
+import toast from 'react-hot-toast'
 import {
   useFantasyStore,
   selectRoster,
@@ -163,6 +164,9 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
   const mmrPct = Math.min((totalMMR / TOURNAMENT.mmrCap) * 100, 100)
   const full   = roster.length === TOURNAMENT.rosterSize
 
+  // Auto-save state for UI feedback
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+
   // Auto-save: submit to backend whenever the roster is complete + captain is set.
   // We track a hash of (day + player ids + captain) so we only send once per change.
   const lastSavedRef = useRef('')
@@ -172,6 +176,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
     const hash = `${currentDay}:${[...roster.map(p => p.id)].sort().join(',')}:${captainId}`
     if (hash === lastSavedRef.current) return
 
+    setSaveStatus('saving')
     apiSubmitRoster({
       day:        currentDay,
       player_ids: roster.map(p => p.id),
@@ -180,6 +185,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
     })
       .then(() => {
         lastSavedRef.current = hash
+        setSaveStatus('saved')
         // Save the full snapshot (with player nicknames) so the admin panel
         // can show roster details even though the backend only stores IDs.
         useLeaderboardStore.getState().saveDaySnapshot(user.login, currentDay, {
@@ -188,7 +194,12 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
           totalPoints,
         })
       })
-      .catch((err) => console.warn('[RosterPanel] auto-save failed:', err))
+      .catch((err) => {
+        setSaveStatus('error')
+        const msg = err instanceof Error ? err.message : 'Ошибка сохранения'
+        toast.error(`Состав не сохранён: ${msg}`)
+        console.warn('[RosterPanel] auto-save failed:', err)
+      })
   }, [full, captainId, roster, currentDay, user, totalPoints])
 
   // Build ordered slots: Carry, Mid, Offlane, Support, Support
@@ -255,11 +266,35 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
         </div>
       </div>
 
-      {/* ── Auto-save banner ── */}
-      {full && (
+      {/* ── Save status banner ── */}
+      {full && !captainId && (
+        <div className="flex items-center gap-2 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-2.5 text-sm text-orange font-semibold">
+          <AlertTriangle size={14} />
+          Назначь капитана — ростер не сохранён
+        </div>
+      )}
+      {full && captainId && saveStatus === 'saving' && (
+        <div className="flex items-center gap-2 rounded-2xl border border-cyan/20 bg-cyan/5 px-4 py-2.5 text-sm text-cyan font-semibold">
+          <RefreshCw size={14} className="animate-spin" />
+          Сохранение…
+        </div>
+      )}
+      {full && captainId && saveStatus === 'saved' && (
         <div className="flex items-center gap-2 rounded-2xl border border-green-500/20 bg-green-500/10 px-4 py-2.5 text-sm text-green-400 font-semibold">
           <Check size={14} />
-          Сохраняется автоматически
+          Состав сохранён ✓
+        </div>
+      )}
+      {full && captainId && saveStatus === 'error' && (
+        <div className="flex items-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm text-red-400 font-semibold">
+          <AlertTriangle size={14} />
+          Ошибка сохранения — проверь подключение
+        </div>
+      )}
+      {full && captainId && saveStatus === 'idle' && (
+        <div className="flex items-center gap-2 rounded-2xl border border-green-500/20 bg-green-500/10 px-4 py-2.5 text-sm text-green-400 font-semibold">
+          <Check size={14} />
+          Состав сохранён ✓
         </div>
       )}
 
