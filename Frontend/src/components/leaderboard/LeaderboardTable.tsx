@@ -1,7 +1,10 @@
-import { useMemo } from 'react'
-import { Crown, Medal } from 'lucide-react'
+import { useState, useMemo, useCallback } from 'react'
+import { Crown, Medal, ChevronDown, Shield } from 'lucide-react'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
+import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
+
+// ── Rank icon ─────────────────────────────────────────────────────
 
 function RankIcon({ rank }: { rank: number }) {
   if (rank === 1) return <Crown size={16} className="text-yellow-400" />
@@ -10,73 +13,200 @@ function RankIcon({ rank }: { rank: number }) {
   return <span className="text-white/30 text-sm font-mono w-4 text-center">#{rank}</span>
 }
 
-function Row({ entry, position, activeTab }: {
-  entry: LeaderboardEntry
-  position: number
-  activeTab: string
-}) {
-  const isTop3 = position <= 3
-  const isPredictionsTab = activeTab === 'predictions'
+// ── Roster day panel ──────────────────────────────────────────────
 
+function RosterDayCard({ day }: { day: UserRosterDay }) {
   return (
-    <div className={`flex items-center gap-4 p-4 rounded-2xl border transition-all ${
-      isTop3 ? 'border-yellow-400/20 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02] hover:bg-white/5'
-    }`}>
-      <div className="w-8 flex justify-center flex-shrink-0">
-        <RankIcon rank={position} />
+    <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[10px] font-black uppercase tracking-wider text-white/30">
+          День {day.day}
+        </span>
+        <span className="text-[10px] font-semibold text-cyan/60 tabular-nums">
+          {day.total_pts.toFixed(1)} pts
+        </span>
       </div>
-
-      <img
-        src={entry.avatar}
-        alt={entry.login}
-        className="w-10 h-10 rounded-full border border-white/10 bg-white/10 flex-shrink-0"
-        onError={(e) => {
-          e.currentTarget.style.display = 'none'
-        }}
-      />
-
-      <div className="flex-1 min-w-0">
-        <div className="font-bold truncate">{entry.login}</div>
-        {!isPredictionsTab && entry.captainNickname && (
-          <div className="text-xs text-white/30 truncate">⚔ {entry.captainNickname}</div>
+      <div className="space-y-1.5">
+        {day.players.map((p) => (
+          <div
+            key={p.id}
+            className={`flex items-center gap-2 text-sm ${
+              p.is_captain ? 'text-orange font-bold' : 'text-white/60'
+            }`}
+          >
+            {p.is_captain
+              ? <Shield size={11} className="text-orange flex-shrink-0" />
+              : <span className="w-[11px] inline-block flex-shrink-0" />
+            }
+            <span className="truncate">{p.nickname}</span>
+            {p.is_captain && (
+              <span className="text-[9px] text-orange/60 font-semibold flex-shrink-0">КАП</span>
+            )}
+          </div>
+        ))}
+        {day.players.length === 0 && (
+          <div className="text-xs text-white/20">Нет игроков</div>
         )}
       </div>
+    </div>
+  )
+}
 
-      {isPredictionsTab ? (
-        <div className="text-right flex-shrink-0">
-          <div className="text-xs text-white/30">Предсказания</div>
-          <div className="text-xl font-black text-purple-400">{entry.predictionPoints.toFixed(0)}</div>
+function RosterPanel({ roster }: { roster: UserRosterDay[] }) {
+  if (roster.length === 0) {
+    return (
+      <div className="px-4 pb-4 pt-2 text-xs text-white/30">
+        Состав ещё не заявлен
+      </div>
+    )
+  }
+  return (
+    <div className="px-4 pb-4 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {roster.map((day) => (
+        <RosterDayCard key={day.day} day={day} />
+      ))}
+    </div>
+  )
+}
+
+// ── Single leaderboard row ────────────────────────────────────────
+
+interface RowProps {
+  entry:         LeaderboardEntry
+  position:      number
+  activeTab:     string
+  isExpanded:    boolean
+  onToggle:      () => void
+  rosterData:    UserRosterDay[] | null
+  rosterLoading: boolean
+  rosterError:   boolean
+}
+
+function Row({
+  entry, position, activeTab,
+  isExpanded, onToggle,
+  rosterData, rosterLoading, rosterError,
+}: RowProps) {
+  const isTop3          = position <= 3
+  const isPredictionsTab = activeTab === 'predictions'
+  const canExpand       = !isPredictionsTab
+
+  return (
+    <div
+      className={`rounded-2xl border transition-all overflow-hidden ${
+        isTop3
+          ? 'border-yellow-400/20 bg-yellow-400/5'
+          : isExpanded
+            ? 'border-cyan/20 bg-white/[0.02]'
+            : 'border-white/5 bg-white/[0.02]'
+      }`}
+    >
+      {/* ── Row header (clickable) ── */}
+      <button
+        onClick={canExpand ? onToggle : undefined}
+        disabled={!canExpand}
+        className={`w-full flex items-center gap-4 p-4 text-left transition-all ${
+          canExpand ? 'cursor-pointer hover:bg-white/5' : 'cursor-default'
+        }`}
+      >
+        {/* Rank */}
+        <div className="w-8 flex justify-center flex-shrink-0">
+          <RankIcon rank={position} />
         </div>
-      ) : (
-        <>
-          <div className="hidden sm:flex gap-6 text-sm">
-            <div className="text-center">
-              <div className="text-xs text-white/30">День 1</div>
-              <div className={`font-semibold ${activeTab === 'day1' ? 'text-cyan' : 'text-white'}`}>
-                {entry.day1Points.toFixed(1)}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-xs text-white/30">День 2</div>
-              <div className={`font-semibold ${activeTab === 'day2' ? 'text-cyan' : 'text-white'}`}>
-                {entry.day2Points.toFixed(1)}
-              </div>
-            </div>
-          </div>
 
+        {/* Avatar */}
+        <img
+          src={entry.avatar}
+          alt={entry.login}
+          className="w-10 h-10 rounded-full border border-white/10 bg-white/10 flex-shrink-0"
+          onError={(e) => { e.currentTarget.style.display = 'none' }}
+        />
+
+        {/* Name + captain */}
+        <div className="flex-1 min-w-0">
+          <div className="font-bold truncate">{entry.login}</div>
+          {!isPredictionsTab && entry.captainNickname && (
+            <div className="text-xs text-white/30 truncate">⚔ {entry.captainNickname}</div>
+          )}
+        </div>
+
+        {/* Points */}
+        {isPredictionsTab ? (
           <div className="text-right flex-shrink-0">
-            <div className="text-xs text-white/30">Итого</div>
-            <div className="text-xl font-black text-cyan">{entry.totalPoints.toFixed(1)}</div>
+            <div className="text-xs text-white/30">Предсказания</div>
+            <div className="text-xl font-black text-purple-400">
+              {entry.predictionPoints.toFixed(0)}
+            </div>
           </div>
-        </>
+        ) : (
+          <>
+            <div className="hidden sm:flex gap-6 text-sm">
+              <div className="text-center">
+                <div className="text-xs text-white/30">День 1</div>
+                <div className={`font-semibold ${activeTab === 'day1' ? 'text-cyan' : 'text-white'}`}>
+                  {entry.day1Points.toFixed(1)}
+                </div>
+              </div>
+              <div className="text-center">
+                <div className="text-xs text-white/30">День 2</div>
+                <div className={`font-semibold ${activeTab === 'day2' ? 'text-cyan' : 'text-white'}`}>
+                  {entry.day2Points.toFixed(1)}
+                </div>
+              </div>
+            </div>
+            <div className="text-right flex-shrink-0">
+              <div className="text-xs text-white/30">Итого</div>
+              <div className="text-xl font-black text-cyan">{entry.totalPoints.toFixed(1)}</div>
+            </div>
+          </>
+        )}
+
+        {/* Expand chevron */}
+        {canExpand && (
+          <ChevronDown
+            size={16}
+            className={`text-white/30 flex-shrink-0 transition-transform duration-200 ${
+              isExpanded ? 'rotate-180' : ''
+            }`}
+          />
+        )}
+      </button>
+
+      {/* ── Expanded roster panel ── */}
+      {isExpanded && (
+        <div className="border-t border-white/5">
+          {rosterLoading && (
+            <div className="px-4 pb-4 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[1, 2].map((i) => (
+                <div key={i} className="h-28 rounded-xl bg-white/[0.03] animate-pulse" />
+              ))}
+            </div>
+          )}
+          {!rosterLoading && rosterError && (
+            <div className="px-4 pb-3 pt-2 text-xs text-red-400">
+              Не удалось загрузить состав
+            </div>
+          )}
+          {!rosterLoading && !rosterError && rosterData !== null && (
+            <RosterPanel roster={rosterData} />
+          )}
+        </div>
       )}
     </div>
   )
 }
 
+// ── Table ─────────────────────────────────────────────────────────
+
 export default function LeaderboardTable() {
   const entries   = useLeaderboardStore((s) => s.entries)
   const activeTab = useLeaderboardStore((s) => s.activeTab)
+
+  // Expand / roster state — all local
+  const [expandedId,    setExpandedId]    = useState<string | null>(null)
+  const [rosterCache,   setRosterCache]   = useState<Record<string, UserRosterDay[]>>({})
+  const [loadingIds,    setLoadingIds]    = useState<Set<string>>(new Set())
+  const [errorIds,      setErrorIds]      = useState<Set<string>>(new Set())
 
   const sorted = useMemo(() => {
     return [...entries].sort((a, b) => {
@@ -86,6 +216,29 @@ export default function LeaderboardTable() {
       return b.totalPoints - a.totalPoints
     })
   }, [entries, activeTab])
+
+  const handleToggle = useCallback(async (userId: string) => {
+    // Collapse if already open
+    if (expandedId === userId) {
+      setExpandedId(null)
+      return
+    }
+    setExpandedId(userId)
+
+    // Already loaded or errored — no need to fetch again
+    if (rosterCache[userId] !== undefined || errorIds.has(userId)) return
+
+    // Fetch roster for this user
+    setLoadingIds((prev) => new Set(prev).add(userId))
+    try {
+      const data = await getUserRoster(userId)
+      setRosterCache((prev) => ({ ...prev, [userId]: data }))
+    } catch {
+      setErrorIds((prev) => new Set(prev).add(userId))
+    } finally {
+      setLoadingIds((prev) => { const s = new Set(prev); s.delete(userId); return s })
+    }
+  }, [expandedId, rosterCache, errorIds])
 
   if (sorted.length === 0) {
     return (
@@ -98,7 +251,17 @@ export default function LeaderboardTable() {
   return (
     <div className="space-y-2">
       {sorted.map((entry, idx) => (
-        <Row key={entry.id} entry={entry} position={idx + 1} activeTab={activeTab} />
+        <Row
+          key={entry.id}
+          entry={entry}
+          position={idx + 1}
+          activeTab={activeTab}
+          isExpanded={expandedId === entry.id}
+          onToggle={() => handleToggle(entry.id)}
+          rosterData={rosterCache[entry.id] ?? null}
+          rosterLoading={loadingIds.has(entry.id)}
+          rosterError={errorIds.has(entry.id)}
+        />
       ))}
     </div>
   )

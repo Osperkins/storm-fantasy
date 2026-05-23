@@ -104,8 +104,11 @@ async def submit_roster(body: RosterSubmitBody, session: dict = Depends(require_
     pool = await get_pool()
     user_id = session["nickname"]   # authoritative: from server session
 
-    # Calculate points server-side (captain × 2, others × 1)
-    total_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day)
+    # Calculate points server-side (captain × 2, others × 1).
+    # If players have no fantasy_pts yet (no STRATZ matches synced), falls back to
+    # the client-computed value so the leaderboard isn't stuck at 0 pre-tournament.
+    server_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day)
+    total_pts  = server_pts if server_pts > 0 else max(0.0, body.total_pts or 0.0)
 
     await pool.execute(
         """
@@ -196,3 +199,60 @@ async def update_scores(body: AdminScoreUpdate, _: dict = Depends(require_admin)
     await cache_del("leaderboard")
 
     return {"ok": True}
+
+
+@router.get("/user-roster/{user_id}")
+async def get_user_roster(user_id: str):
+    """
+    Public: return a user's submitted rosters (Day 1 and/or Day 2) with
+    player names and captain highlighted.  Used by the leaderboard expand panel.
+    """
+    pool = await get_pool()
+
+    rows = await pool.fetch(
+        """
+        SELECT day, player_ids, captain_id, total_pts
+        FROM rosters
+        WHERE user_id = $1
+        ORDER BY day
+        """,
+        user_id,
+    )
+
+    if not rows:
+        return []
+
+    result = []
+    for row in rows:
+        player_ids = list(row["player_ids"] or [])
+        captain_id = row["captain_id"]
+
+        players = []
+        captain_nickname = None
+
+        if player_ids:
+            player_rows = await pool.fetch(
+                "SELECT id, nickname FROM players WHERE id = ANY($1)",
+                player_ids,
+            )
+            id_to_name = {r["id"]: r["nickname"] for r in player_rows}
+            # preserve original order from player_ids
+            players = [
+                {
+                    "id":         pid,
+                    "nickname":   id_to_name.get(pid, f"#{pid}"),
+                    "is_captain": pid == captain_id,
+                }
+                for pid in player_ids
+            ]
+            if captain_id:
+                captain_nickname = id_to_name.get(captain_id)
+
+        result.append({
+            "day":              row["day"],
+            "players":          players,
+            "captain_nickname": captain_nickname,
+            "total_pts":        float(row["total_pts"] or 0),
+        })
+
+    return result

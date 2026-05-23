@@ -31,12 +31,14 @@ class RosterSubmitRequest(BaseModel):
     captain_id: int
 
 # Used by POST /api/leaderboard/roster (user submitting their roster).
-# total_pts is intentionally absent — the server always stores 0 to prevent
-# clients from injecting inflated scores.
+# total_pts is optional: server always recalculates from players.fantasy_pts_day*.
+# If the DB has no match data yet (pre-tournament), the client-computed value is
+# used as a fallback so rosters aren't stuck at 0 during testing.
 class RosterSubmitBody(BaseModel):
     day: int = Field(ge=1, le=2)
     player_ids: list[int] = Field(min_length=5, max_length=5)
     captain_id: Optional[int] = None
+    total_pts: Optional[float] = None  # client hint; ignored when server can compute
 
 # Used by POST /api/leaderboard/admin/scores (admin updating points after a day).
 class AdminScoreUpdate(BaseModel):
