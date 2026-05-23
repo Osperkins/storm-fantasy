@@ -108,12 +108,12 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
           const idx = state.entries.findIndex((e) => e.id === entry.id)
           const maxRank = state.entries.reduce((m, e) => Math.max(m, e.rank), 0)
           const full: LeaderboardEntry = {
-            hasDay1:          false,
-            hasDay2:          false,
             ...entry,
             rank:             idx >= 0 ? state.entries[idx].rank : maxRank + 1,
             predictionPoints: idx >= 0 ? (state.entries[idx].predictionPoints ?? 0) : 0,
             submittedAt:      now,
+            hasDay1:          entry.hasDay1 ?? false,
+            hasDay2:          entry.hasDay2 ?? false,
           }
           if (idx >= 0) {
             const updated = [...state.entries]
