@@ -159,7 +159,10 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
     # Validate registration code (if the server has one configured).
     # Admin nicknames always bypass this check so the first admin account
     # can be created without distributing the code to themselves.
-    if REGISTRATION_CODE and nick_lower not in ADMIN_NICKS and body.reg_code != REGISTRATION_CODE:
+    # Comparison is case-insensitive and strips surrounding whitespace so
+    # "SC Fantasy" / "sc fantasy" / " SC FANTASY " all match "SC FANTASY".
+    if REGISTRATION_CODE and nick_lower not in ADMIN_NICKS and \
+            body.reg_code.strip().lower() != REGISTRATION_CODE.strip().lower():
         raise HTTPException(status_code=403, detail="Неверный код регистрации")
 
     # Check duplicate
@@ -225,6 +228,26 @@ async def logout(
         await r.delete(f"session:{session_id}")
     response.delete_cookie(key=COOKIE_NAME, path="/")
     return {"ok": True}
+
+
+@router.get("/admin/users")
+async def list_users(_: dict = Depends(require_admin)):
+    """
+    Admin-only: return all registered users (nickname, role, created_at).
+    Useful for seeing who has signed up even without submitting a roster.
+    """
+    pool = await get_pool()
+    rows = await pool.fetch(
+        "SELECT nickname, role, created_at FROM users ORDER BY created_at DESC"
+    )
+    return [
+        {
+            "nickname":   row["nickname"],
+            "role":       row["role"],
+            "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        }
+        for row in rows
+    ]
 
 
 @router.post("/reset", response_model=AuthResponse)
