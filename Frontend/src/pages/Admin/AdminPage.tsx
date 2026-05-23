@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3 } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry, RosterSnapshot } from '../../store/leaderboardStore'
@@ -299,6 +299,37 @@ export default function AdminPage() {
     toast.success('CSV экспортирован')
   }
 
+  // ── Manual score override ──────────────────────────────────
+  const [scoreForm, setScoreForm] = useState({ userId: '', day: 1 as 1 | 2, pts: '' })
+  const [scoreLoading, setScoreLoading] = useState(false)
+
+  const handleSetScore = async () => {
+    if (!scoreForm.userId.trim()) { toast.error('Введите никнейм'); return }
+    const pts = parseFloat(scoreForm.pts)
+    if (isNaN(pts) || pts < 0) { toast.error('Введите корректное число очков'); return }
+    setScoreLoading(true)
+    try {
+      const res = await fetch('/api/leaderboard/admin/scores', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user_id: scoreForm.userId.trim(), day: scoreForm.day, total_pts: pts }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`✅ ${scoreForm.userId} | День ${scoreForm.day} → ${pts} очков`)
+        setScoreForm((f) => ({ ...f, pts: '' }))
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setScoreLoading(false)
+    }
+  }
+
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
 
   const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
@@ -403,6 +434,61 @@ export default function AdminPage() {
           Фактические результаты предсказаний
         </h2>
         <ActualResultsEditor />
+      </div>
+
+      {/* Manual score override */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+          <Edit3 size={20} className="text-orange-400" />
+          Ручная установка очков
+        </h2>
+        <p className="text-xs text-white/40 mb-4">
+          Используй после подсчёта итогов в таблице. Если ростер не был сохранён — создаётся пустой с указанными очками.
+        </p>
+        <div className="flex flex-wrap gap-3 items-end">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-white/50">Никнейм участника</label>
+            <input
+              type="text"
+              placeholder="shibala"
+              value={scoreForm.userId}
+              onChange={(e) => setScoreForm((f) => ({ ...f, userId: e.target.value }))}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-orange-400/40 w-44"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-white/50">День</label>
+            <select
+              value={scoreForm.day}
+              onChange={(e) => setScoreForm((f) => ({ ...f, day: Number(e.target.value) as 1 | 2 }))}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400/40 w-24"
+            >
+              <option value={1}>День 1</option>
+              <option value={2}>День 2</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-white/50">Очки</label>
+            <input
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder="90.0"
+              value={scoreForm.pts}
+              onChange={(e) => setScoreForm((f) => ({ ...f, pts: e.target.value }))}
+              onKeyDown={(e) => e.key === 'Enter' && handleSetScore()}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-orange-400/40 w-28"
+            />
+          </div>
+          <button
+            onClick={handleSetScore}
+            disabled={scoreLoading}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-orange-500/15 border border-orange-500/25 text-orange-300 font-bold text-sm hover:bg-orange-500/25 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {scoreLoading ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
+            Установить
+          </button>
+        </div>
       </div>
 
       {/* All participants with rosters */}

@@ -175,24 +175,22 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
 async def update_scores(body: AdminScoreUpdate, _: dict = Depends(require_admin)):
     """
     Admin-only: set total_pts for a user's day roster after manual calculation.
-    Called by the admin after entering results into the Google Sheet.
+    If the user has no roster row yet (submission failed), creates a stub row
+    with empty player_ids so the score still appears on the leaderboard.
     """
     pool = await get_pool()
-    result = await pool.execute(
+    await pool.execute(
         """
-        UPDATE rosters
-           SET total_pts    = $3,
-               submitted_at = NOW()
-         WHERE user_id = $1
-           AND day     = $2
+        INSERT INTO rosters (user_id, day, player_ids, captain_id, total_pts)
+        VALUES ($1, $2, ARRAY[]::BIGINT[], NULL, $3)
+        ON CONFLICT (user_id, day) DO UPDATE
+          SET total_pts    = EXCLUDED.total_pts,
+              submitted_at = NOW()
         """,
         body.user_id,
         body.day,
         body.total_pts,
     )
-
-    if result == "UPDATE 0":
-        raise HTTPException(status_code=404, detail="Roster not found for this user/day")
 
     # Bust leaderboard cache
     from services.redis_cache import cache_del
