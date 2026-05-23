@@ -298,14 +298,21 @@ export default function AdminPage() {
     toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
   }
 
+  const [syncDay, setSyncDay] = useState<'' | '1' | '2'>('')
+
   const handleSyncPlayers = async () => {
     try {
-      const res = await fetch('/api/players/sync-from-sheet', {
-        method: 'POST', credentials: 'include',
-      })
+      const url = syncDay
+        ? `/api/players/sync-from-sheet?day=${syncDay}`
+        : '/api/players/sync-from-sheet'
+      const res = await fetch(url, { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok) toast.success(`Синхронизировано игроков: ${data.synced}`)
-      else toast.error(data.detail ?? 'Ошибка синхронизации')
+      if (res.ok) {
+        const pts = syncDay ? ` (pts день ${syncDay})` : ' (без очков)'
+        toast.success(`Синхронизировано игроков: ${data.synced}${pts}`)
+      } else {
+        toast.error(data.detail ?? 'Ошибка синхронизации')
+      }
     } catch {
       toast.error('Ошибка сети')
     }
@@ -317,8 +324,16 @@ export default function AdminPage() {
         method: 'POST', credentials: 'include',
       })
       const data = await res.json()
-      if (res.ok) { toast.success(data.message ?? 'Пересчитано'); fetchLeaderboard() }
-      else toast.error(data.detail ?? 'Ошибка пересчёта')
+      if (res.ok) {
+        if (data.skipped_days?.length > 0) {
+          toast(`⚠️ Пропущено: дни ${data.skipped_days.join(', ')} — нет очков в таблице игроков.\nСначала синхронизируй с нужным днём.`, { duration: 6000 })
+        } else {
+          toast.success(data.message ?? 'Пересчитано')
+        }
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка пересчёта')
+      }
     } catch {
       toast.error('Ошибка сети')
     }
@@ -431,14 +446,25 @@ export default function AdminPage() {
             <div className="text-xs text-green-400/60 font-normal">JSON-файл: юзеры, ростеры, игроки</div>
           </div>
         </a>
-        <button onClick={handleSyncPlayers}
-          className="flex items-center gap-3 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5 text-purple-300 hover:bg-purple-500/15 font-bold transition-all text-sm">
-          <Database size={20} className="flex-shrink-0" />
-          <div className="text-left">
-            <div>Синхронизировать игроков</div>
-            <div className="text-xs text-purple-400/60 font-normal">Загрузить из Google Sheets → DB (нужно 1 раз)</div>
-          </div>
-        </button>
+        <div className="flex flex-col gap-2 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5">
+          <button onClick={handleSyncPlayers}
+            className="flex items-center gap-3 text-purple-300 hover:text-purple-100 font-bold transition-all text-sm">
+            <Database size={20} className="flex-shrink-0" />
+            <div className="text-left">
+              <div>Синхронизировать игроков</div>
+              <div className="text-xs text-purple-400/60 font-normal">Google Sheets → DB</div>
+            </div>
+          </button>
+          <select
+            value={syncDay}
+            onChange={(e) => setSyncDay(e.target.value as '' | '1' | '2')}
+            className="bg-white/5 border border-purple-500/20 rounded-xl px-2 py-1 text-xs text-white focus:outline-none w-full"
+          >
+            <option value="">Только игроки (без очков)</option>
+            <option value="1">+ очки День 1 из таблицы</option>
+            <option value="2">+ очки День 2 из таблицы</option>
+          </select>
+        </div>
         <button onClick={handleRecalculate}
           className="flex items-center gap-3 p-4 rounded-3xl border border-yellow-500/20 bg-yellow-500/5 text-yellow-300 hover:bg-yellow-500/15 font-bold transition-all text-sm">
           <Calculator size={20} className="flex-shrink-0" />
@@ -489,15 +515,23 @@ export default function AdminPage() {
         <p className="text-xs text-white/40 mb-4">
           Используй после подсчёта итогов в таблице. Если ростер не был сохранён — создаётся пустой с указанными очками.
         </p>
+        {/* Datalist populated from leaderboard store — shows exact user_ids from DB */}
+        <datalist id="admin-users">
+          {entries.map((e) => <option key={e.id} value={e.id} />)}
+        </datalist>
+
         <div className="flex flex-wrap gap-3 items-end">
           <div className="flex flex-col gap-1">
-            <label className="text-xs text-white/50">Никнейм участника</label>
+            <label className="text-xs text-white/50">
+              Никнейм участника <span className="text-orange-400/60">(точно как в DB)</span>
+            </label>
             <input
               type="text"
-              placeholder="shibala"
+              list="admin-users"
+              placeholder={entries[1]?.id ?? 'ShibalaТМ'}
               value={scoreForm.userId}
               onChange={(e) => setScoreForm((f) => ({ ...f, userId: e.target.value }))}
-              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-orange-400/40 w-44"
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-orange-400/40 w-48"
             />
           </div>
           <div className="flex flex-col gap-1">

@@ -144,12 +144,26 @@ async def submit_roster(body: RosterSubmitBody, session: dict = Depends(require_
 async def recalculate_all_rosters(_: dict = Depends(require_admin)):
     """
     Admin-only: recalculate total_pts for ALL rosters in the DB
-    using current player fantasy points. Run this once after fixing
-    the zero-pts bug, or after a bulk match sync.
+    using current player fantasy points.
+
+    SAFETY: if no player has non-zero fantasy pts for a day (i.e. match
+    data hasn't been synced yet), that day is SKIPPED so manually-set
+    scores are not wiped with zeros.
+    Run this AFTER syncing player pts from the sheet (?day=1 or ?day=2).
     """
     pool = await get_pool()
+    skipped: list[int] = []
+    updated: list[int] = []
+
     for day in (1, 2):
         col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+
+        # Guard: don't wipe manual scores when no match data exists yet.
+        max_pts = await pool.fetchval(f"SELECT MAX({col}) FROM players")
+        if not max_pts:
+            skipped.append(day)
+            continue
+
         await pool.execute(
             f"""
             UPDATE rosters r
@@ -172,9 +186,20 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
             """,
             day,
         )
+        updated.append(day)
+
     from services.redis_cache import cache_del
     await cache_del("leaderboard")
-    return {"ok": True, "message": "All rosters recalculated for day 1 and day 2"}
+
+    if skipped:
+        msg = (
+            f"Skipped day(s) {skipped} — no fantasy pts in players table yet. "
+            "Sync players with ?day=N first, then recalculate."
+        )
+    else:
+        msg = f"Recalculated day(s) {updated}."
+
+    return {"ok": True, "updated_days": updated, "skipped_days": skipped, "message": msg}
 
 
 @router.post("/admin/scores")
