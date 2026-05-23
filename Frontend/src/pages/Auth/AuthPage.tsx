@@ -9,10 +9,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, Eye, EyeOff, KeyRound } from 'lucide-react'
+import { Swords, ExternalLink, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
+
+const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
 type Step = 'nickname' | 'create-password' | 'enter-password' | 'reset-password'
 
@@ -143,6 +145,14 @@ export default function AuthPage() {
               >
                 {loading ? 'Проверяем...' : 'Продолжить'}
               </button>
+              <a
+                href={FORM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 hover:text-white transition-all"
+              >
+                <ExternalLink size={14} />Зарегистрироваться через форму
+              </a>
             </>
           )}
 
