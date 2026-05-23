@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
@@ -437,6 +437,27 @@ export default function AdminPage() {
     }
   }
 
+  // ── Registered users list ─────────────────────────────────
+  const [users,        setUsers]        = useState<Array<{ nickname: string; role: string; created_at: string | null }>>([])
+  const [usersLoading, setUsersLoading] = useState(false)
+  const [usersError,   setUsersError]   = useState<string | null>(null)
+
+  const fetchUsers = useCallback(async () => {
+    setUsersLoading(true)
+    setUsersError(null)
+    try {
+      const res = await fetch('/api/auth/admin/users', { credentials: 'include' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setUsers(await res.json())
+    } catch (e) {
+      setUsersError(e instanceof Error ? e.message : 'Ошибка')
+    } finally {
+      setUsersLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { fetchUsers() }, [fetchUsers])
+
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
 
   const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
@@ -533,16 +554,16 @@ export default function AdminPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Участников</div>
-          <div className="text-3xl font-black">{entries.length}</div>
+        <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
+          <div className="text-xs text-white/40">Зарегистрировано</div>
+          <div className="text-3xl font-black text-cyan">{usersLoading ? '…' : users.length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Составов Д1</div>
+          <div className="text-xs text-white/40">Подали состав Д1</div>
           <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Составов Д2</div>
+          <div className="text-xs text-white/40">Подали состав Д2</div>
           <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
@@ -551,6 +572,61 @@ export default function AdminPage() {
             {locked ? 'Закрыт' : 'Открыт'}
           </div>
         </div>
+      </div>
+
+      {/* Registered users list */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <UserCheck size={20} className="text-cyan" />
+            Зарегистрированные пользователи
+            <span className="text-sm font-normal text-white/40 ml-1">{users.length} чел.</span>
+          </h2>
+          <button
+            onClick={fetchUsers}
+            disabled={usersLoading}
+            className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
+          >
+            <RefreshCw size={12} className={usersLoading ? 'animate-spin' : ''} />
+            Обновить
+          </button>
+        </div>
+
+        {usersError && (
+          <div className="flex items-center gap-2 text-sm text-red-400 mb-3">
+            <AlertCircle size={14} /> {usersError}
+          </div>
+        )}
+
+        {usersLoading && users.length === 0 ? (
+          <div className="text-white/30 text-sm">Загрузка…</div>
+        ) : users.length === 0 ? (
+          <div className="text-white/30 text-sm">Нет зарегистрированных пользователей</div>
+        ) : (
+          <div className="space-y-1">
+            {users.map((u, i) => (
+              <div
+                key={u.nickname}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]"
+              >
+                <span className="text-white/30 text-xs w-6 flex-shrink-0">{i + 1}</span>
+                <span className="font-semibold flex-1 text-sm">{u.nickname}</span>
+                <span className={`text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0 ${
+                  u.role === 'admin'
+                    ? 'bg-orange/10 text-orange border border-orange/20'
+                    : 'bg-cyan/10 text-cyan border border-cyan/20'
+                }`}>
+                  {u.role === 'admin' ? '⚡ admin' : 'player'}
+                </span>
+                {u.created_at && (
+                  <span className="text-white/30 text-xs flex-shrink-0">
+                    {new Date(u.created_at).toLocaleDateString('ru')}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Prediction actual results */}
