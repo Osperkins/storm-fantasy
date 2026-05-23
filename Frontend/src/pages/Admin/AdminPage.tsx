@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry, RosterSnapshot } from '../../store/leaderboardStore'
@@ -254,6 +254,32 @@ export default function AdminPage() {
     toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
   }
 
+  const handleSyncPlayers = async () => {
+    try {
+      const res = await fetch('/api/players/sync-from-sheet', {
+        method: 'POST', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) toast.success(`Синхронизировано игроков: ${data.synced}`)
+      else toast.error(data.detail ?? 'Ошибка синхронизации')
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }
+
+  const handleRecalculate = async () => {
+    try {
+      const res = await fetch('/api/leaderboard/admin/recalculate', {
+        method: 'POST', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) { toast.success(data.message ?? 'Пересчитано'); fetchLeaderboard() }
+      else toast.error(data.detail ?? 'Ошибка пересчёта')
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }
+
   const handleExportCSV = () => {
     const header = 'Никнейм,День1,День2,Итого,Состав День1,Состав День2'
     const rows = entries.map((e) => [
@@ -315,6 +341,26 @@ export default function AdminPage() {
           <ExternalLink size={24} />
           Google Sheets
         </a>
+      </div>
+
+      {/* Data management */}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <button onClick={handleSyncPlayers}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5 text-purple-300 hover:bg-purple-500/15 font-bold transition-all text-sm">
+          <Database size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Синхронизировать игроков</div>
+            <div className="text-xs text-purple-400/60 font-normal">Загрузить из Google Sheets → DB (нужно 1 раз)</div>
+          </div>
+        </button>
+        <button onClick={handleRecalculate}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-yellow-500/20 bg-yellow-500/5 text-yellow-300 hover:bg-yellow-500/15 font-bold transition-all text-sm">
+          <Calculator size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Пересчитать все очки</div>
+            <div className="text-xs text-yellow-400/60 font-normal">Перезаписать total_pts всех ростеров из players</div>
+          </div>
+        </button>
       </div>
 
       {/* Stats */}

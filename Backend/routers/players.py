@@ -1,14 +1,36 @@
 import os
-from fastapi import APIRouter, HTTPException, Query, Header
+from fastapi import APIRouter, HTTPException, Query, Header, Depends
 from pydantic import BaseModel
 from typing import Optional
+import aiohttp
 # FIX: database.py is in Backend/ root, not db/database
 from database import get_pool
 from services.redis_cache import cache_get, cache_set, cache_del
+from routers.auth import require_admin
 
 router = APIRouter()
 
-SYNC_TOKEN = os.environ.get("PLAYERS_SYNC_TOKEN", "")
+SYNC_TOKEN  = os.environ.get("PLAYERS_SYNC_TOKEN", "")
+SHEET_ID    = os.environ.get("VITE_SHEET_ID", "1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4")
+PLAYERS_URL = f"https://opensheet.elk.sh/{SHEET_ID}/FantasyPlayers"
+POINTS_URL  = f"https://opensheet.elk.sh/{SHEET_ID}/FantasyPoints"
+
+_VALID_ROLES = {"Carry", "Mid", "Offlane", "Support"}
+
+
+def _stable_id(s: str) -> int:
+    """djb2 hash — identical to frontend's stableId(nickname+':'+team)."""
+    h = 5381
+    for c in s:
+        h = ((h * 33) ^ ord(c)) & 0xFFFFFFFF
+    return h
+
+
+def _parse_role(raw: Optional[str]) -> str:
+    if not raw:
+        return "Support"
+    r = raw.strip().capitalize()
+    return r if r in _VALID_ROLES else "Support"
 
 class PlayerSyncRequest(BaseModel):
     nickname: str
@@ -95,6 +117,118 @@ async def sync_player(
     await cache_del("players:day2")
 
     return {"ok": True, "nickname": nick}
+
+
+@router.post("/sync-from-sheet")
+async def sync_players_from_sheet(
+    day: Optional[int] = Query(default=None, ge=1, le=2),
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: pull players from Google Sheets and upsert into the DB
+    using the SAME stable IDs as the frontend (djb2 hash of 'nickname:team').
+    ?day=1 or ?day=2 also syncs fantasy points for that day from the
+    FantasyPoints sheet tab.
+
+    Run this once to populate the players table so that:
+      • The leaderboard expand panel shows real player names
+      • _calc_roster_pts() can find players and compute non-zero totals
+    """
+    async with aiohttp.ClientSession() as session:
+        # Fetch player roster from sheet
+        async with session.get(PLAYERS_URL, timeout=aiohttp.ClientTimeout(total=30)) as res:
+            if res.status != 200:
+                raise HTTPException(status_code=502, detail=f"Sheet fetch failed: {res.status}")
+            rows: list[dict] = await res.json(content_type=None)
+
+        # Optionally fetch fantasy points for a given day
+        points: dict[str, float] = {}
+        if day is not None:
+            try:
+                async with session.get(POINTS_URL, timeout=aiohttp.ClientTimeout(total=30)) as pres:
+                    if pres.status == 200:
+                        pt_rows: list[dict] = await pres.json(content_type=None)
+                        col = f"Day{day}"
+                        for r in pt_rows:
+                            nick = str(r.get("Nickname") or "").strip()
+                            if nick:
+                                points[nick] = float(r.get(col) or 0) or 0.0
+            except Exception:
+                pass  # pts optional; proceed without them
+
+    pool  = await get_pool()
+    count = 0
+
+    for row in rows:
+        nick = str(row.get("Nickname") or "").strip()
+        if not nick:
+            continue
+
+        team    = str(row.get("Team")    or "").strip() or "TBD"
+        role    = _parse_role(row.get("Position") or row.get("Role"))
+        country = str(row.get("Country") or "").strip() or "Unknown"
+        mmr     = int(float(row.get("MMR") or 0) or 0)
+        avatar  = f"https://api.dicebear.com/7.x/bottts/svg?seed={nick}"
+        pid     = _stable_id(f"{nick}:{team}")
+        pts     = points.get(nick, 0.0)
+
+        if day == 1:
+            await pool.execute(
+                """
+                INSERT INTO players (id, nickname, team, role, country, mmr, avatar, fantasy_pts_day1)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+                ON CONFLICT (id) DO UPDATE
+                  SET nickname         = EXCLUDED.nickname,
+                      team             = EXCLUDED.team,
+                      role             = EXCLUDED.role,
+                      country          = EXCLUDED.country,
+                      mmr              = EXCLUDED.mmr,
+                      avatar           = EXCLUDED.avatar,
+                      fantasy_pts_day1 = EXCLUDED.fantasy_pts_day1,
+                      updated_at       = NOW()
+                """,
+                pid, nick, team, role, country, mmr, avatar, pts,
+            )
+        elif day == 2:
+            await pool.execute(
+                """
+                INSERT INTO players (id, nickname, team, role, country, mmr, avatar, fantasy_pts_day2)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+                ON CONFLICT (id) DO UPDATE
+                  SET nickname         = EXCLUDED.nickname,
+                      team             = EXCLUDED.team,
+                      role             = EXCLUDED.role,
+                      country          = EXCLUDED.country,
+                      mmr              = EXCLUDED.mmr,
+                      avatar           = EXCLUDED.avatar,
+                      fantasy_pts_day2 = EXCLUDED.fantasy_pts_day2,
+                      updated_at       = NOW()
+                """,
+                pid, nick, team, role, country, mmr, avatar, pts,
+            )
+        else:
+            await pool.execute(
+                """
+                INSERT INTO players (id, nickname, team, role, country, mmr, avatar)
+                VALUES ($1,$2,$3,$4,$5,$6,$7)
+                ON CONFLICT (id) DO UPDATE
+                  SET nickname   = EXCLUDED.nickname,
+                      team       = EXCLUDED.team,
+                      role       = EXCLUDED.role,
+                      country    = EXCLUDED.country,
+                      mmr        = EXCLUDED.mmr,
+                      avatar     = EXCLUDED.avatar,
+                      updated_at = NOW()
+                """,
+                pid, nick, team, role, country, mmr, avatar,
+            )
+        count += 1
+
+    await cache_del("players:day1")
+    await cache_del("players:day2")
+    await cache_del("leaderboard")
+
+    return {"ok": True, "synced": count, "points_day": day}
 
 
 @router.get("/{player_id}/stats")
