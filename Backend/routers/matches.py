@@ -126,6 +126,32 @@ async def sync_match(
                     matched_ids, body.day,
                 )
 
+            # 5. Recalculate total_pts for all submitted rosters of this day.
+            #    After player points change, every roster that contains those
+            #    players must be updated (captain still counts as ×2).
+            await conn.execute(
+                f"""
+                UPDATE rosters r
+                SET total_pts = sub.total
+                FROM (
+                    SELECT
+                        r2.id AS roster_id,
+                        COALESCE(SUM(
+                            CASE WHEN r2.captain_id = p.id
+                                 THEN p.{col} * 2
+                                 ELSE p.{col}
+                            END
+                        ), 0) AS total
+                    FROM rosters r2
+                    JOIN players p ON p.id = ANY(r2.player_ids)
+                    WHERE r2.day = $1
+                    GROUP BY r2.id
+                ) sub
+                WHERE r.id = sub.roster_id AND r.day = $1
+                """,
+                body.day,
+            )
+
     updated = len(stats_rows)
 
     bg.add_task(cache_del, f"players:day{body.day}")
