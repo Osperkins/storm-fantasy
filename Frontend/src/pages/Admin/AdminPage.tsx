@@ -456,6 +456,28 @@ export default function AdminPage() {
     }
   }, [])
 
+  const handleDeleteUser = useCallback(async (nickname: string) => {
+    if (!window.confirm(`Удалить пользователя «${nickname}»?\n\nВсе его ростеры тоже будут удалены. Это действие необратимо.`)) return
+    try {
+      const res = await fetch('/api/auth/admin/delete-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ nickname }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`🗑 Пользователь «${data.deleted}» удалён`)
+        setUsers((prev) => prev.filter((u) => u.nickname !== nickname))
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка удаления')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }, [fetchLeaderboard])
+
   useEffect(() => { fetchUsers() }, [fetchUsers])
 
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
@@ -622,6 +644,15 @@ export default function AdminPage() {
                   <span className="text-white/30 text-xs flex-shrink-0">
                     {new Date(u.created_at).toLocaleDateString('ru')}
                   </span>
+                )}
+                {u.role !== 'admin' && (
+                  <button
+                    onClick={() => handleDeleteUser(u.nickname)}
+                    title={`Удалить ${u.nickname}`}
+                    className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                  >
+                    <Trash2 size={13} />
+                  </button>
                 )}
               </div>
             ))}

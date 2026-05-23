@@ -250,6 +250,41 @@ async def list_users(_: dict = Depends(require_admin)):
     ]
 
 
+@router.post("/admin/delete-user")
+async def delete_user(body: dict, _: dict = Depends(require_admin)):
+    """
+    Admin-only: permanently delete a user account and all their rosters.
+    Body: { "nickname": "..." }
+    Using POST (not DELETE) for reliable serverless routing.
+    """
+    nickname = (body.get("nickname") or "").strip()
+    if not nickname:
+        raise HTTPException(status_code=400, detail="nickname is required")
+
+    nick_lower = nickname.lower()
+
+    pool = await get_pool()
+
+    row = await pool.fetchrow(
+        "SELECT nickname, role FROM users WHERE nickname_lower = $1",
+        nick_lower,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Пользователь «{nickname}» не найден")
+    if row["role"] == "admin":
+        raise HTTPException(status_code=403, detail="Нельзя удалить администратора")
+
+    # Delete rosters first (no FK cascade assumed)
+    await pool.execute("DELETE FROM rosters WHERE user_id = $1", row["nickname"])
+    await pool.execute("DELETE FROM users WHERE nickname_lower = $1", nick_lower)
+
+    # Bust leaderboard cache
+    from services.redis_cache import cache_del
+    await cache_del("leaderboard")
+
+    return {"ok": True, "deleted": row["nickname"]}
+
+
 @router.post("/reset", response_model=AuthResponse)
 @limiter.limit("5/minute")
 async def reset_password(request: Request, body: PasswordResetRequest, response: Response):
