@@ -179,6 +179,18 @@ export default function AuthPage() {
                 onChange={(v) => { setRegCode(v); setError('') }}
                 placeholder="Код из формы регистрации"
                 onEnter={handleCreatePassword} disabled={loading} />
+              <p className="text-xs text-white/30 leading-relaxed -mt-1">
+                Код выдаётся после прохождения{' '}
+                <a
+                  href={FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan/60 hover:text-cyan underline underline-offset-2 transition-colors"
+                >
+                  регистрации через форму
+                </a>
+                . Если ты уже зарегистрирован — проверь сообщение от организатора.
+              </p>
               {error && <Err text={error} />}
               <button
                 onClick={handleCreatePassword}

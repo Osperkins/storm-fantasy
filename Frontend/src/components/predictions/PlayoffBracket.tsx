@@ -98,10 +98,10 @@ export default function PlayoffBracket() {
   const groupsDone = Object.values(groupPlacements).filter((v) => v > 0).length === 8
 
   const qfMatches = [
-    { id: 'qf1', teamA: qualified.A1 as Team | null, teamB: qualified.B2 as Team | null, label: 'ЧФ 1' },
-    { id: 'qf2', teamA: qualified.B1 as Team | null, teamB: qualified.A2 as Team | null, label: 'ЧФ 2' },
-    { id: 'qf3', teamA: qualified.C1 as Team | null, teamB: qualified.D2 as Team | null, label: 'ЧФ 3' },
-    { id: 'qf4', teamA: qualified.D1 as Team | null, teamB: qualified.C2 as Team | null, label: 'ЧФ 4' },
+    { id: 'qf1', teamA: qualified.A1 as Team | null, teamB: qualified.D2 as Team | null, label: 'ЧФ 1 · 1A vs 2D' },
+    { id: 'qf2', teamA: qualified.B1 as Team | null, teamB: qualified.C2 as Team | null, label: 'ЧФ 2 · 1B vs 2C' },
+    { id: 'qf3', teamA: qualified.C1 as Team | null, teamB: qualified.B2 as Team | null, label: 'ЧФ 3 · 1C vs 2B' },
+    { id: 'qf4', teamA: qualified.D1 as Team | null, teamB: qualified.A2 as Team | null, label: 'ЧФ 4 · 1D vs 2A' },
   ]
 
   const sfMatches = [

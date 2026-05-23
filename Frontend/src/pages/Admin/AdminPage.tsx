@@ -132,10 +132,10 @@ function ParticipantRow({ entry, rank }: { entry: LeaderboardEntry; rank: number
 
 // seeds: qualified-team slot names for QFs; prevMatches: source matches for SF/GF
 const BRACKET_MATCHES = [
-  { id: 'qf1', label: 'QF 1 (A1 vs B2)', seeds: ['A1', 'B2']   as string[], prevMatches: [] as string[] },
-  { id: 'qf2', label: 'QF 2 (B1 vs A2)', seeds: ['B1', 'A2']   as string[], prevMatches: [] as string[] },
-  { id: 'qf3', label: 'QF 3 (C1 vs D2)', seeds: ['C1', 'D2']   as string[], prevMatches: [] as string[] },
-  { id: 'qf4', label: 'QF 4 (D1 vs C2)', seeds: ['D1', 'C2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf1', label: 'QF 1 (A1 vs D2)', seeds: ['A1', 'D2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf2', label: 'QF 2 (B1 vs C2)', seeds: ['B1', 'C2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf3', label: 'QF 3 (C1 vs B2)', seeds: ['C1', 'B2']   as string[], prevMatches: [] as string[] },
+  { id: 'qf4', label: 'QF 4 (D1 vs A2)', seeds: ['D1', 'A2']   as string[], prevMatches: [] as string[] },
   { id: 'sf1', label: 'SF 1',             seeds: []              as string[], prevMatches: ['qf1', 'qf2'] },
   { id: 'sf2', label: 'SF 2',             seeds: []              as string[], prevMatches: ['qf3', 'qf4'] },
   { id: 'gf1', label: 'Grand Final',      seeds: []              as string[], prevMatches: ['sf1', 'sf2'] },

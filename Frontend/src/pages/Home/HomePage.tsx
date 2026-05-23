@@ -63,7 +63,7 @@ export default function HomePage() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="relative max-w-4xl"
+          className="relative max-w-4xl mx-auto text-center"
         >
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan/20 bg-cyan/10 px-4 py-1.5 text-sm text-cyan font-semibold mb-6">
             <Zap size={14} />
@@ -82,7 +82,7 @@ export default function HomePage() {
             в реальном времени. Лимит MMR — 30 000. Лучший ростер забирает приз.
           </p>
 
-          <div className="mt-10 flex flex-wrap gap-4">
+          <div className="mt-10 flex flex-wrap gap-4 justify-center">
             <button
               onClick={() => navigate('/fantasy')}
               className="group flex items-center gap-2 px-8 py-4 rounded-2xl bg-cyan text-black font-black text-lg hover:bg-cyan/90 transition-all hover:scale-105 active:scale-100 shadow-[0_0_40px_rgba(0,229,255,0.3)]"
@@ -99,7 +99,7 @@ export default function HomePage() {
           </div>
 
           {/* Stats strip — FIX: real numbers */}
-          <div className="mt-12 flex flex-wrap gap-6 text-sm">
+          <div className="mt-12 flex flex-wrap gap-6 text-sm justify-center">
             {[
               { icon: Users,  label: '5 игроков',  sub: 'в ростере' },
               { icon: Clock,  label: '2 дня',       sub: '30–31 мая' },

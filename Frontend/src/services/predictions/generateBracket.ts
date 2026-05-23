@@ -18,10 +18,10 @@ export const generateBracket = (
   {
     title: 'Quarterfinals',
     matches: [
-      { id: 'qf1', teamA: qualified.A1 ?? null, teamB: qualified.B2 ?? null },
-      { id: 'qf2', teamA: qualified.B1 ?? null, teamB: qualified.A2 ?? null },
-      { id: 'qf3', teamA: qualified.C1 ?? null, teamB: qualified.D2 ?? null },
-      { id: 'qf4', teamA: qualified.D1 ?? null, teamB: qualified.C2 ?? null },
+      { id: 'qf1', teamA: qualified.A1 ?? null, teamB: qualified.D2 ?? null },
+      { id: 'qf2', teamA: qualified.B1 ?? null, teamB: qualified.C2 ?? null },
+      { id: 'qf3', teamA: qualified.C1 ?? null, teamB: qualified.B2 ?? null },
+      { id: 'qf4', teamA: qualified.D1 ?? null, teamB: qualified.A2 ?? null },
     ],
   },
   {
