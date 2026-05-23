@@ -102,18 +102,49 @@ function PlayerSlot({ player, isCaptain, onRemove, onCaptain }: {
   )
 }
 
-function EmptyPlayerSlot({ role }: { role: string }) {
+const ROLE_ACTIVE_BG: Record<string, string> = {
+  Carry:   'border-orange/50 bg-orange/10',
+  Mid:     'border-purple-400/50 bg-purple-400/10',
+  Offlane: 'border-red-400/50 bg-red-400/10',
+  Support: 'border-cyan/50 bg-cyan/10',
+}
+
+function EmptyPlayerSlot({
+  role, isActive, onClick,
+}: {
+  role: string
+  isActive: boolean
+  onClick: () => void
+}) {
+  const activeCls = isActive
+    ? (ROLE_ACTIVE_BG[role] ?? 'border-white/30 bg-white/10')
+    : 'border-white/10 bg-white/[0.01] hover:border-white/20'
+
   return (
-    <div className="flex-1 min-w-0 rounded-2xl border border-dashed border-white/10 bg-white/[0.01] flex flex-col items-center justify-center gap-1.5 py-8">
-      <div className="text-2xl text-white/10">+</div>
-      <div className={`text-xs font-semibold ${ROLE_COLOR[role] ?? 'text-white/20'}`}>
+    <button
+      onClick={onClick}
+      title={`Показать только ${role}`}
+      className={`flex-1 min-w-0 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 py-8 transition-all cursor-pointer ${activeCls}`}
+    >
+      <div className={`text-2xl ${isActive ? ROLE_COLOR[role] ?? 'text-white/40' : 'text-white/10'}`}>+</div>
+      <div className={`text-xs font-semibold ${isActive ? (ROLE_COLOR[role] ?? 'text-white/40') : 'text-white/20'}`}>
         {role}
       </div>
-    </div>
+      {isActive && (
+        <div className="text-[10px] text-white/30 mt-0.5">фильтр активен</div>
+      )}
+    </button>
   )
 }
 
-export default function RosterPanel() {
+interface RosterPanelProps {
+  /** Роль, по которой сейчас активен фильтр игроков (из FantasyPage) */
+  activeFilterRole?: string | null
+  /** Вызывается при клике на пустой слот — передаёт роль слота */
+  onSlotClick?: (role: string) => void
+}
+
+export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPanelProps) {
   const { roster, captainId, totalMMR, totalPoints, currentDay, removePlayer, setCaptain, clearRoster } =
     useFantasyStore(
       useShallow((s) => ({
@@ -264,7 +295,12 @@ export default function RosterPanel() {
               onCaptain={() => setCaptain(player.id)}
             />
           ) : (
-            <EmptyPlayerSlot key={`empty-${role}-${idx}`} role={role} />
+            <EmptyPlayerSlot
+              key={`empty-${role}-${idx}`}
+              role={role}
+              isActive={activeFilterRole === role}
+              onClick={() => onSlotClick?.(role)}
+            />
           )
         )}
       </div>

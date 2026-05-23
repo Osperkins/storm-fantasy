@@ -1,7 +1,108 @@
-import { Home, Trophy, Shield, Target, Settings, LogOut } from 'lucide-react'
+import { Home, Trophy, Shield, Target, Settings, LogOut, Crown, TrendingUp } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
+import { useLeaderboardStore } from '../../store/leaderboardStore'
 import SocialLinks from './SocialLinks'
+import { useState, useEffect } from 'react'
+
+// ── MVP голосование ─────────────────────────────────────
+const MVP_PLAYERS = ['bronchikk', 'Glamdring_q', 'kaifhub', 'modestxxx1784', 'smallsmileyface']
+
+function MvpVoteBlock() {
+  const user = useUserStore((s) => s.user)
+  const storageKey = 'storm-mvp-vote'
+  const [voted, setVoted] = useState<string | null>(() =>
+    localStorage.getItem(storageKey)
+  )
+  const [votes, setVotes] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem('storm-mvp-counts') || '{}') } catch { return {} }
+  })
+
+  const handleVote = (nick: string) => {
+    if (!user || voted) return
+    const next = { ...votes, [nick]: (votes[nick] ?? 0) + 1 }
+    setVotes(next)
+    setVoted(nick)
+    localStorage.setItem(storageKey, nick)
+    localStorage.setItem('storm-mvp-counts', JSON.stringify(next))
+  }
+
+  const total = Object.values(votes).reduce((s, v) => s + v, 0)
+
+  return (
+    <div className="rounded-2xl border border-yellow-400/15 bg-yellow-400/5 p-3 space-y-2">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-yellow-300">
+        <Crown size={12} />МВП турнира
+      </div>
+      <div className="space-y-1">
+        {MVP_PLAYERS.map((nick) => {
+          const pct = total > 0 ? Math.round(((votes[nick] ?? 0) / total) * 100) : 0
+          const isVoted = voted === nick
+          return (
+            <button
+              key={nick}
+              onClick={() => handleVote(nick)}
+              disabled={!!voted || !user}
+              className={`w-full text-left rounded-xl px-2.5 py-1.5 text-xs transition-all relative overflow-hidden ${
+                isVoted
+                  ? 'bg-yellow-400/20 border border-yellow-400/30 text-yellow-200'
+                  : voted
+                  ? 'bg-white/[0.02] border border-white/5 text-white/40 cursor-default'
+                  : 'bg-white/[0.03] border border-white/5 text-white/70 hover:bg-white/[0.07] hover:text-white'
+              }`}
+            >
+              {voted && (
+                <div
+                  className="absolute inset-y-0 left-0 bg-yellow-400/10 transition-all"
+                  style={{ width: `${pct}%` }}
+                />
+              )}
+              <span className="relative flex items-center justify-between">
+                <span className="font-semibold">{nick}</span>
+                {voted && <span className="text-yellow-400/70">{pct}%</span>}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {!user && <div className="text-[10px] text-white/30 text-center">Войди чтобы голосовать</div>}
+      {voted && <div className="text-[10px] text-white/30 text-center">Твой голос учтён ✓</div>}
+    </div>
+  )
+}
+
+// ── Топ-3 лидерборда ─────────────────────────────────────
+function TopPlayersBlock() {
+  const entries = useLeaderboardStore((s) => s.entries)
+  const fetch   = useLeaderboardStore((s) => s.fetchLeaderboard)
+
+  useEffect(() => { fetch() }, [fetch])
+
+  const top3 = [...entries]
+    .sort((a, b) => b.totalPoints - a.totalPoints)
+    .slice(0, 3)
+
+  if (top3.length === 0) return null
+
+  const medals = ['🥇', '🥈', '🥉']
+
+  return (
+    <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-3 space-y-2">
+      <div className="flex items-center gap-1.5 text-xs font-bold text-cyan">
+        <TrendingUp size={12} />Топ лидерборда
+      </div>
+      <div className="space-y-1">
+        {top3.map((e, i) => (
+          <div key={e.id} className="flex items-center gap-2 text-xs">
+            <span>{medals[i]}</span>
+            <span className="flex-1 truncate font-semibold text-white/80">{e.login}</span>
+            <span className="text-cyan font-black">{e.totalPoints.toFixed(0)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 const NAV_LINKS = [
   { name: 'Главная',      icon: Home,   path: '/'            },
@@ -60,7 +161,13 @@ export default function Sidebar() {
         )}
       </nav>
 
-      <div className="py-4 border-t border-white/5 mt-2">
+      {/* Sidebar widgets */}
+      <div className="space-y-3 mt-2">
+        <MvpVoteBlock />
+        <TopPlayersBlock />
+      </div>
+
+      <div className="py-4 border-t border-white/5 mt-3">
         <SocialLinks direction="col" />
       </div>
 

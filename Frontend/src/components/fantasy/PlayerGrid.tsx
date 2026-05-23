@@ -9,9 +9,11 @@ import ErrorState from '../ui/ErrorState'
 
 interface Props {
   onPlayersLoaded?: (count: number) => void
+  /** Если передан — переопределяет внутренний фильтр роли (из клика по слоту ростера). */
+  externalRole?: string | null
 }
 
-export default memo(function PlayerGrid({ onPlayersLoaded }: Props) {
+export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props) {
   const [players, setPlayers] = useState<Player[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState<string | null>(null)
@@ -55,7 +57,9 @@ export default memo(function PlayerGrid({ onPlayersLoaded }: Props) {
       )
     }
 
-    if (role !== 'All') result = result.filter((p) => p.role === role)
+    // externalRole (из клика по слоту) приоритетнее внутреннего фильтра
+    const effectiveRole = externalRole != null ? externalRole : role
+    if (effectiveRole !== 'All') result = result.filter((p) => p.role === effectiveRole)
 
     switch (sort) {
       case 'mmr':     result.sort((a, b) => b.mmr - a.mmr); break

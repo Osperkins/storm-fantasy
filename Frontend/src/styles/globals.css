@@ -25,6 +25,11 @@ body {
   box-sizing: border-box;
 }
 
+/* Убрать outline при клике мышью, сохранить при навигации клавиатурой */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
 }

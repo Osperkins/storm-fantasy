@@ -23,6 +23,21 @@ const countryMap: Record<
   Germany: 'de',
 
   Poland: 'pl',
+  PL: 'pl',
+
+  'Czech Republic': 'cz',
+  Czechia: 'cz',
+  Czech: 'cz',
+  CZ: 'cz',
+
+  Latvia: 'lv',
+  LV: 'lv',
+
+  Lithuania: 'lt',
+  LT: 'lt',
+
+  Estonia: 'ee',
+  EE: 'ee',
 
   Serbia: 'rs',
 

@@ -26,7 +26,8 @@ export default function AuthPage() {
   const [confirm, setConfirm]         = useState('')
   const [regCode, setRegCode]         = useState('')
   const [resetToken, setResetToken]   = useState('')
-  const [showPwd, setShowPwd]         = useState(false)
+  const [showPwd,     setShowPwd]     = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError]             = useState('')
   const [loading, setLoading]         = useState(false)
 
@@ -96,6 +97,7 @@ export default function AuthPage() {
   const back = () => {
     setStep('nickname')
     setError(''); setPassword(''); setConfirm(''); setRegCode(''); setResetToken('')
+    setShowPwd(false); setShowConfirm(false)
   }
 
   return (
@@ -171,7 +173,7 @@ export default function AuthPage() {
                 placeholder="Минимум 8 символов" onEnter={() => {}} />
               <PwdField label="Подтверждение" value={confirm}
                 onChange={(v) => { setConfirm(v); setError('') }}
-                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                show={showConfirm} toggle={() => setShowConfirm(!showConfirm)}
                 placeholder="Повтори пароль" onEnter={() => {}} />
               <Field label="Код доступа" value={regCode}
                 onChange={(v) => { setRegCode(v); setError('') }}
@@ -236,7 +238,7 @@ export default function AuthPage() {
                 placeholder="Минимум 8 символов" onEnter={() => {}} />
               <PwdField label="Подтверждение" value={confirm}
                 onChange={(v) => { setConfirm(v); setError('') }}
-                show={showPwd} toggle={() => setShowPwd(!showPwd)}
+                show={showConfirm} toggle={() => setShowConfirm(!showConfirm)}
                 placeholder="Повтори пароль" onEnter={() => {}} />
               <Field label="Токен сброса" value={resetToken}
                 onChange={(v) => { setResetToken(v); setError('') }}

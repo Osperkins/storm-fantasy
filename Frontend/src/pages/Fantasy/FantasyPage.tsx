@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
@@ -11,6 +11,11 @@ import { useTournamentStore } from '../../store/tournamentStore'
 
 export default function FantasyPage() {
   const [playersCount, setPlayersCount] = useState(0)
+  const [activeRole,   setActiveRole]   = useState<string | null>(null)
+
+  const handleSlotClick = useCallback((role: string) => {
+    setActiveRole((prev) => (prev === role ? null : role))
+  }, [])
   const totalPoints = useFantasyStore(selectTotalPoints)
   const totalMMR = useFantasyStore(selectTotalMMR)
   const currentDay = useFantasyStore((s) => s.currentDay)
@@ -69,11 +74,11 @@ export default function FantasyPage() {
       {/* MAIN */}
       <div className="max-w-[1400px] mx-auto px-3 pb-8">
         <div className="mt-4">
-          <RosterPanel />
+          <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} />
         </div>
 
         <div className="mt-4 rounded-3xl border border-white/5 bg-black/10 backdrop-blur-xl overflow-hidden">
-          <PlayerGrid onPlayersLoaded={setPlayersCount} />
+          <PlayerGrid onPlayersLoaded={setPlayersCount} externalRole={activeRole} />
         </div>
       </div>
     </motion.div>
