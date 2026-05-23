@@ -164,7 +164,7 @@ export default function Sidebar() {
 
       {/* Sidebar widgets */}
       <div className="space-y-3 mt-2">
-        <MvpVoteBlock />
+        {/* MvpVoteBlock скрыт до начала турнира */}
         <TopPlayersBlock />
       </div>
 

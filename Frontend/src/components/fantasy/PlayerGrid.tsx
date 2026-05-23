@@ -70,7 +70,7 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
     }
 
     return result
-  }, [players, search, role, sort])
+  }, [players, search, role, sort, externalRole])
 
   if (loading) return <div className="p-10"><Loader /></div>
   if (error)   return <ErrorState title="Ошибка загрузки" description={error} />
