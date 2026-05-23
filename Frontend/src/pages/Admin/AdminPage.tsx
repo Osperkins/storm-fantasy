@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry, RosterSnapshot } from '../../store/leaderboardStore'
@@ -344,7 +344,18 @@ export default function AdminPage() {
       </div>
 
       {/* Data management */}
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid sm:grid-cols-3 gap-3">
+        <a
+          href="/api/admin/backup"
+          download
+          className="flex items-center gap-3 p-4 rounded-3xl border border-green-500/20 bg-green-500/5 text-green-300 hover:bg-green-500/15 font-bold transition-all text-sm"
+        >
+          <Download size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Скачать бекап БД</div>
+            <div className="text-xs text-green-400/60 font-normal">JSON-файл: юзеры, ростеры, игроки</div>
+          </div>
+        </a>
         <button onClick={handleSyncPlayers}
           className="flex items-center gap-3 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5 text-purple-300 hover:bg-purple-500/15 font-bold transition-all text-sm">
           <Database size={20} className="flex-shrink-0" />
