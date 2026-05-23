@@ -222,6 +222,20 @@ async def delete_roster(body: dict, _: dict = Depends(require_admin)):
     return {"ok": True, "deleted_rows": deleted}
 
 
+@router.post("/admin/clear-all-rosters")
+async def clear_all_rosters(_: dict = Depends(require_admin)):
+    """
+    Admin-only: delete ALL roster rows (wipe test data before tournament).
+    Irreversible — use only during testing.
+    """
+    pool = await get_pool()
+    result = await pool.execute("DELETE FROM rosters")
+    from services.redis_cache import cache_del
+    await cache_del("leaderboard")
+    deleted = int(result.split()[-1])
+    return {"ok": True, "deleted_rows": deleted}
+
+
 @router.post("/admin/scores")
 async def update_scores(body: AdminScoreUpdate, _: dict = Depends(require_admin)):
     """

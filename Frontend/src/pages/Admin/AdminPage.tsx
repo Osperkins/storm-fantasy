@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2 } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
@@ -318,6 +318,27 @@ export default function AdminPage() {
     }
   }
 
+  const handleClearAllRosters = async () => {
+    const confirmed = window.confirm(
+      '⚠️ УДАЛИТЬ ВСЕ РОСТЕРЫ?\n\nЭто сотрёт все составы всех участников. Используй только для очистки тестовых данных перед турниром.\n\nПродолжить?'
+    )
+    if (!confirmed) return
+    try {
+      const res = await fetch('/api/leaderboard/admin/clear-all-rosters', {
+        method: 'POST', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`🗑 Удалено ${data.deleted_rows} ростер(ов). Лидерборд очищен.`)
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }
+
   const handleRecalculate = async () => {
     try {
       const res = await fetch('/api/leaderboard/admin/recalculate', {
@@ -461,7 +482,7 @@ export default function AdminPage() {
       </div>
 
       {/* Data management */}
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <a
           href="/api/admin/backup"
           download
@@ -498,6 +519,14 @@ export default function AdminPage() {
           <div className="text-left">
             <div>Пересчитать все очки</div>
             <div className="text-xs text-yellow-400/60 font-normal">Перезаписать total_pts всех ростеров из players</div>
+          </div>
+        </button>
+        <button onClick={handleClearAllRosters}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm">
+          <Eraser size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Очистить все ростеры</div>
+            <div className="text-xs text-red-400/50 font-normal">Удалить все тестовые данные перед турниром</div>
           </div>
         </button>
       </div>
