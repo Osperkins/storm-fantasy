@@ -101,13 +101,10 @@ export default function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+    <div className="relative min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full bg-cyan/10 blur-[120px]" />
       </div>
-
-      {/* Flex row: form (always) + info panel (xl+) */}
-      <div className="flex items-center justify-center gap-8 w-full">
 
       <motion.div
         initial={{ opacity: 0, y: 24 }}
@@ -279,7 +276,7 @@ export default function AuthPage() {
         initial={{ opacity: 0, x: 16 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.35, delay: 0.15 }}
-        className="hidden xl:flex flex-col w-56 flex-shrink-0 gap-3"
+        className="hidden xl:flex flex-col absolute right-12 top-1/2 -translate-y-1/2 w-60 gap-3"
       >
         <div className="rounded-3xl border border-white/8 bg-black/30 backdrop-blur-xl p-4 space-y-3">
           <div className="flex items-center gap-2">
@@ -326,7 +323,6 @@ export default function AuthPage() {
         </div>
       </motion.aside>
 
-      </div>{/* end flex row */}
     </div>
   )
 }
