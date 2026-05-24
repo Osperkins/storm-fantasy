@@ -33,11 +33,13 @@ interface LeaderboardStore {
   loading:          boolean
   error:            string | null
 
-  setTab:            (tab: LeaderboardTab) => void
-  fetchLeaderboard:  () => Promise<void>
-  submitRoster:      (entry: Omit<LeaderboardEntry, 'rank' | 'submittedAt' | 'predictionPoints'>) => void
+  setTab:               (tab: LeaderboardTab) => void
+  fetchLeaderboard:     () => Promise<void>
+  submitRoster:         (entry: Omit<LeaderboardEntry, 'rank' | 'submittedAt' | 'predictionPoints'>) => void
   /** Save only the roster snapshot (player names) for one day, preserving other fields. */
-  saveDaySnapshot:   (userId: string, day: 1 | 2, snapshot: RosterSnapshot) => void
+  saveDaySnapshot:      (userId: string, day: 1 | 2, snapshot: RosterSnapshot) => void
+  /** Admin: manually set prediction points for a user (stored locally). */
+  setPredictionPoints:  (userId: string, pts: number) => void
 }
 
 export const useLeaderboardStore = create<LeaderboardStore>()(
@@ -121,6 +123,16 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             return { entries: updated }
           }
           return { entries: [...state.entries, full] }
+        })
+      },
+
+      setPredictionPoints: (userId, pts) => {
+        set((state) => {
+          const idx = state.entries.findIndex((e) => e.id === userId)
+          if (idx < 0) return {}
+          const updated = [...state.entries]
+          updated[idx] = { ...updated[idx], predictionPoints: pts }
+          return { entries: updated }
         })
       },
 

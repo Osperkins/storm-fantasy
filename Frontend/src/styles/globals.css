@@ -61,6 +61,16 @@ body {
   border-radius: 999px;
 }
 
+/* ── Select / option — force dark-mode native styling ──────────────
+   Browsers render <option> with OS-native colors and don't reliably
+   inherit CSS text/bg from the parent <select>.
+   Setting explicit colors here prevents white-text-on-white-bg.
+──────────────────────────────────────────────────────────────────── */
+select option {
+  background-color: #111827;
+  color: #ffffff;
+}
+
 /* ── Light mode — "Stone" ───────────────────────────────────────────
    Philosophy: colour lives in TEXT and thin BORDERS only.
    All backgrounds are unified neutrals (slate-50 / slate-100).
@@ -174,4 +184,14 @@ html.light {
   .bg-sky-500\/10    { background-color: #F8FAFC !important; }
   .border-purple-400\/20 { border-color: #BBA8D4 !important; }
   .border-purple-500\/20 { border-color: #BBA8D4 !important; }
+
+  /* ── Select / option — light mode native controls ── */
+  select {
+    background-color: #F1F5F9 !important;
+    color: #0F172A !important;
+  }
+  select option {
+    background-color: #ffffff !important;
+    color: #0F172A !important;
+  }
 }

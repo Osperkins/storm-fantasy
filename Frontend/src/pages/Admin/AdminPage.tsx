@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
@@ -175,6 +175,14 @@ function ActualResultsEditor() {
     toast.success('Фактические результаты сохранены')
   }
 
+  const handleReset = () => {
+    if (!window.confirm('Сбросить все фактические результаты?\n\nОчки за предсказания обнулятся у всех участников на этом устройстве.')) return
+    setGroupPlacements({})
+    setBracketResults({})
+    setActualResults({ actualGroupPlacements: {}, actualBracketResults: {} })
+    toast.success('Результаты сброшены')
+  }
+
   return (
     <div className="space-y-5">
       {/* Group stage actual results */}
@@ -267,13 +275,22 @@ function ActualResultsEditor() {
         })()}
       </div>
 
-      <button
-        onClick={handleSave}
-        className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
-      >
-        <Save size={15} />
-        Сохранить фактические результаты
-      </button>
+      <div className="flex flex-wrap gap-3">
+        <button
+          onClick={handleSave}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
+        >
+          <Save size={15} />
+          Сохранить результаты
+        </button>
+        <button
+          onClick={handleReset}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 font-bold text-sm hover:bg-red-500/20 transition-all"
+        >
+          <RotateCcw size={15} />
+          Откатить результаты
+        </button>
+      </div>
     </div>
   )
 }
@@ -282,8 +299,9 @@ function ActualResultsEditor() {
 
 export default function AdminPage() {
   const isAdmin           = useUserStore((s) => s.isAdmin())
-  const entries           = useLeaderboardStore((s) => s.entries)
-  const fetchLeaderboard  = useLeaderboardStore((s) => s.fetchLeaderboard)
+  const entries              = useLeaderboardStore((s) => s.entries)
+  const fetchLeaderboard     = useLeaderboardStore((s) => s.fetchLeaderboard)
+  const setPredictionPoints  = useLeaderboardStore((s) => s.setPredictionPoints)
   const locked            = useTournamentStore((s) => s.fantasyLocked)
   const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
 
@@ -299,6 +317,9 @@ export default function AdminPage() {
   }
 
   const [syncDay, setSyncDay] = useState<'' | '1' | '2'>('')
+  const [showAllUsers, setShowAllUsers] = useState(false)
+  const [predForm, setPredForm]         = useState({ userId: '', pts: '' })
+  const [predLoading, setPredLoading]   = useState(false)
 
   const handleSyncPlayers = async () => {
     try {
@@ -435,6 +456,16 @@ export default function AdminPage() {
     } finally {
       setScoreLoading(false)
     }
+  }
+
+  const handleSetPredPoints = () => {
+    if (!predForm.userId.trim()) { toast.error('Введите никнейм'); return }
+    const pts = parseFloat(predForm.pts)
+    if (isNaN(pts) || pts < 0) { toast.error('Введите корректное число очков'); return }
+    setPredictionPoints(predForm.userId.trim(), pts)
+    toast.success(`⭐ ${predForm.userId} → ${pts} очков за предсказания`)
+    setPredLoading(false)
+    setPredForm((f) => ({ ...f, pts: '' }))
   }
 
   // ── Registered users list ─────────────────────────────────
@@ -646,47 +677,64 @@ export default function AdminPage() {
           <div className="text-white/30 text-sm">Загрузка…</div>
         ) : users.length === 0 ? (
           <div className="text-white/30 text-sm">Нет зарегистрированных пользователей</div>
-        ) : (
-          <div className="space-y-1">
-            {users.map((u, i) => (
-              <div
-                key={u.nickname}
-                className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]"
-              >
-                <span className="text-white/30 text-xs w-6 flex-shrink-0">{i + 1}</span>
-                <span className="font-semibold flex-1 text-sm">{u.nickname}</span>
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0 ${
-                  u.role === 'admin'
-                    ? 'bg-orange/10 text-orange border border-orange/20'
-                    : 'bg-cyan/10 text-cyan border border-cyan/20'
-                }`}>
-                  {u.role === 'admin' ? '⚡ admin' : 'player'}
-                </span>
-                {u.created_at && (
-                  <span className="text-white/30 text-xs flex-shrink-0">
-                    {new Date(u.created_at).toLocaleDateString('ru')}
-                  </span>
-                )}
-                <button
-                  onClick={() => handleResetUserPassword(u.nickname)}
-                  title={`Сбросить пароль ${u.nickname}`}
-                  className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-cyan hover:bg-cyan/10 transition-all"
+        ) : (() => {
+          // API returns newest-first (ORDER BY created_at DESC).
+          // Show first 5 by default (= most recently registered).
+          const displayedUsers = showAllUsers ? users : users.slice(0, 5)
+          const hiddenCount    = users.length - 5
+          return (
+            <div className="space-y-1">
+              {displayedUsers.map((u, i) => (
+                <div
+                  key={u.nickname}
+                  className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]"
                 >
-                  <KeyRound size={13} />
-                </button>
-                {u.role !== 'admin' && (
+                  <span className="text-white/30 text-xs w-6 flex-shrink-0">{i + 1}</span>
+                  <span className="font-semibold flex-1 text-sm">{u.nickname}</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg flex-shrink-0 ${
+                    u.role === 'admin'
+                      ? 'bg-orange/10 text-orange border border-orange/20'
+                      : 'bg-cyan/10 text-cyan border border-cyan/20'
+                  }`}>
+                    {u.role === 'admin' ? '⚡ admin' : 'player'}
+                  </span>
+                  {u.created_at && (
+                    <span className="text-white/30 text-xs flex-shrink-0">
+                      {new Date(u.created_at).toLocaleDateString('ru')}
+                    </span>
+                  )}
                   <button
-                    onClick={() => handleDeleteUser(u.nickname)}
-                    title={`Удалить ${u.nickname}`}
-                    className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                    onClick={() => handleResetUserPassword(u.nickname)}
+                    title={`Сбросить пароль ${u.nickname}`}
+                    className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-cyan hover:bg-cyan/10 transition-all"
                   >
-                    <Trash2 size={13} />
+                    <KeyRound size={13} />
                   </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+                  {u.role !== 'admin' && (
+                    <button
+                      onClick={() => handleDeleteUser(u.nickname)}
+                      title={`Удалить ${u.nickname}`}
+                      className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              ))}
+              {users.length > 5 && (
+                <button
+                  onClick={() => setShowAllUsers((v) => !v)}
+                  className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
+                >
+                  {showAllUsers
+                    ? <><ChevronUp size={13} /> Свернуть</>
+                    : <><ChevronDown size={13} /> Показать ещё {hiddenCount} {hiddenCount === 1 ? 'участника' : hiddenCount < 5 ? 'участника' : 'участников'}</>
+                  }
+                </button>
+              )}
+            </div>
+          )
+        })()}
       </div>
 
       {/* Prediction actual results */}
@@ -696,6 +744,54 @@ export default function AdminPage() {
           Фактические результаты предсказаний
         </h2>
         <ActualResultsEditor />
+      </div>
+
+      {/* Manual prediction points */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <h2 className="text-xl font-black mb-2 flex items-center gap-2">
+          <Trophy size={20} className="text-purple-400" />
+          Очки за предсказания
+        </h2>
+        <p className="text-xs text-white/40 mb-4">
+          Сохраняется локально на этом устройстве. Используй когда автоматический расчёт недоступен.
+        </p>
+        <datalist id="admin-pred-users">
+          {entries.map((e) => <option key={e.id} value={e.id} />)}
+        </datalist>
+        <div className="flex flex-wrap gap-3 items-end">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-white/50">Никнейм участника</label>
+            <input
+              type="text"
+              list="admin-pred-users"
+              placeholder={entries[0]?.id ?? 'Nickname'}
+              value={predForm.userId}
+              onChange={(e) => setPredForm((f) => ({ ...f, userId: e.target.value }))}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-purple-400/40 w-48"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-white/50">Очки предсказания</label>
+            <input
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder="25.0"
+              value={predForm.pts}
+              onChange={(e) => setPredForm((f) => ({ ...f, pts: e.target.value }))}
+              onKeyDown={(e) => e.key === 'Enter' && handleSetPredPoints()}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-purple-400/40 w-28"
+            />
+          </div>
+          <button
+            onClick={handleSetPredPoints}
+            disabled={predLoading}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-purple-500/15 border border-purple-500/25 text-purple-300 font-bold text-sm hover:bg-purple-500/25 transition-all disabled:opacity-40"
+          >
+            <Star size={15} />
+            Установить
+          </button>
+        </div>
       </div>
 
       {/* Manual score override */}

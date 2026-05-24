@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, ExternalLink, Eye, EyeOff } from 'lucide-react'
+import { Swords, ExternalLink, Eye, EyeOff, Clock, Info } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
@@ -106,6 +106,9 @@ export default function AuthPage() {
         <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[600px] h-[600px] rounded-full bg-cyan/10 blur-[120px]" />
       </div>
 
+      {/* Flex row: form (always) + info panel (xl+) */}
+      <div className="flex items-center justify-center gap-8 w-full">
+
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
@@ -180,16 +183,16 @@ export default function AuthPage() {
                 placeholder="Код из формы регистрации"
                 onEnter={handleCreatePassword} disabled={loading} />
               <p className="text-xs text-white/30 leading-relaxed -mt-1">
-                Код выдаётся после прохождения{' '}
+                Код выдаётся после{' '}
                 <a
                   href={FORM_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-cyan/60 hover:text-cyan underline underline-offset-2 transition-colors"
                 >
-                  регистрации через форму
+                  заполнения формы
                 </a>
-                . Если ты уже зарегистрирован — проверь сообщение от организатора.
+                {' '}и обновляется каждые 6 часов. Уже заполнил — проверь ЛС от организатора.
               </p>
               {error && <Err text={error} />}
               <button
@@ -270,6 +273,60 @@ export default function AuthPage() {
           <SocialLinks direction="row" size="md" />
         </div>
       </motion.div>
+
+      {/* ── Info panel (xl+ only, right of form) ────────────── */}
+      <motion.aside
+        initial={{ opacity: 0, x: 16 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.35, delay: 0.15 }}
+        className="hidden xl:flex flex-col w-56 flex-shrink-0 gap-3"
+      >
+        <div className="rounded-3xl border border-white/8 bg-black/30 backdrop-blur-xl p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <Clock size={14} className="text-cyan flex-shrink-0" />
+            <span className="text-[11px] font-bold text-white/50 uppercase tracking-widest">
+              Код доступа
+            </span>
+          </div>
+
+          <p className="text-sm text-white/70 leading-relaxed">
+            Код обновляется{' '}
+            <span className="text-cyan font-semibold">каждые 6 часов</span>.
+          </p>
+
+          <p className="text-sm text-white/45 leading-relaxed">
+            Получить его можно, заполнив{' '}
+            <a
+              href={FORM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-cyan/70 hover:text-cyan underline underline-offset-2 transition-colors"
+            >
+              форму участника
+            </a>
+            . Код придёт в личные сообщения от организатора.
+          </p>
+
+          <a
+            href={FORM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-cyan/10 border border-cyan/20 text-cyan text-xs font-bold hover:bg-cyan/20 transition-all"
+          >
+            <ExternalLink size={12} />
+            Заполнить форму
+          </a>
+        </div>
+
+        <div className="flex items-start gap-2 px-1">
+          <Info size={12} className="text-white/20 flex-shrink-0 mt-0.5" />
+          <p className="text-[11px] text-white/25 leading-relaxed">
+            Если уже заполнял форму — проверь ЛС от организатора или напиши ему напрямую.
+          </p>
+        </div>
+      </motion.aside>
+
+      </div>{/* end flex row */}
     </div>
   )
 }
