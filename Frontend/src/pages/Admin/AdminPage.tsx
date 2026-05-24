@@ -586,78 +586,63 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
 // ── Player Pick Statistics ────────────────────────────────
 
 function PlayerPickStats({ entries }: { entries: import('../../store/leaderboardStore').LeaderboardEntry[] }) {
-  const [activeDay, setActiveDay] = useState<'all' | 1 | 2>('all')
-
-  const counts: Record<string, { d1: number; d2: number }> = {}
+  // Count total picks per player across all users (day1 + day2 combined)
+  const counts: Record<string, number> = {}
   entries.forEach((e) => {
-    e.day1?.playerNicknames.forEach((nick) => {
-      if (!counts[nick]) counts[nick] = { d1: 0, d2: 0 }
-      counts[nick].d1++
-    })
-    e.day2?.playerNicknames.forEach((nick) => {
-      if (!counts[nick]) counts[nick] = { d1: 0, d2: 0 }
-      counts[nick].d2++
-    })
+    e.day1?.playerNicknames.forEach((nick) => { counts[nick] = (counts[nick] ?? 0) + 1 })
+    e.day2?.playerNicknames.forEach((nick) => { counts[nick] = (counts[nick] ?? 0) + 1 })
   })
 
-  const totalD1 = Math.max(1, entries.filter((e) => e.hasDay1).length)
-  const totalD2 = Math.max(1, entries.filter((e) => e.hasDay2).length)
-  const totalAll = Math.max(1, totalD1 + totalD2)
+  const top10 = Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
 
-  const sorted = Object.entries(counts)
-    .map(([nick, c]) => {
-      const pickVal = activeDay === 1 ? c.d1 : activeDay === 2 ? c.d2 : c.d1 + c.d2
-      const totalVal = activeDay === 1 ? totalD1 : activeDay === 2 ? totalD2 : totalAll
-      return { nick, d1: c.d1, d2: c.d2, count: pickVal, pct: Math.round((pickVal / totalVal) * 100) }
-    })
-    .sort((a, b) => b.count - a.count)
+  const maxCount = top10[0]?.[1] ?? 1
+  const totalRosters = Math.max(1, entries.filter((e) => e.hasDay1 || e.hasDay2).length)
 
-  if (sorted.length === 0) return (
+  if (top10.length === 0) return (
     <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
       Нет данных о составах
     </div>
   )
 
+  const medals = ['🥇', '🥈', '🥉']
+
   return (
     <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-black flex items-center gap-2">
-          <Users size={20} className="text-cyan" />
-          Статистика выборов игроков
-        </h2>
-        <div className="flex rounded-xl border border-white/10 overflow-hidden">
-          {(['all', 1, 2] as const).map((d) => (
-            <button
-              key={d}
-              onClick={() => setActiveDay(d)}
-              className={`px-3 py-1.5 text-xs font-black transition-all ${
-                activeDay === d ? 'bg-cyan/20 text-cyan' : 'text-white/30 hover:text-white/60 hover:bg-white/5'
-              }`}
-            >
-              {d === 'all' ? 'Все' : `День ${d}`}
-            </button>
-          ))}
-        </div>
-      </div>
+      <h2 className="text-xl font-black flex items-center gap-2">
+        <Users size={20} className="text-cyan" />
+        Топ-10 самых популярных игроков
+        <span className="text-sm font-normal text-white/40 ml-1">по кол-ву пиков</span>
+      </h2>
 
-      <div className="space-y-1.5">
-        {sorted.map(({ nick, d1, d2, count, pct }) => (
-          <div key={nick} className="flex items-center gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+      <div className="space-y-2">
+        {top10.map(([nick, count], i) => {
+          const pct = Math.round((count / maxCount) * 100)
+          const userPct = Math.round((count / totalRosters) * 100)
+          return (
+            <div key={nick} className="flex items-center gap-3">
+              <span className="w-6 text-center text-sm flex-shrink-0">
+                {i < 3 ? medals[i] : <span className="text-white/25 text-xs font-bold">#{i + 1}</span>}
+              </span>
+              <span className="text-sm font-bold text-white/80 w-32 truncate flex-shrink-0">{nick}</span>
+              <div className="flex-1 h-2.5 rounded-full bg-white/10 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-cyan/60 transition-all"
+                  className={`h-full rounded-full transition-all ${
+                    i === 0 ? 'bg-yellow-400/70' : i === 1 ? 'bg-white/50' : i === 2 ? 'bg-orange/60' : 'bg-cyan/50'
+                  }`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
+              <span className="text-sm font-black text-white/70 w-8 text-right flex-shrink-0 tabular-nums">{count}</span>
+              <span className="text-xs text-white/30 w-10 text-right flex-shrink-0 tabular-nums">{userPct}%</span>
             </div>
-            <span className="text-xs text-white/70 truncate w-28 flex-shrink-0 font-semibold">{nick}</span>
-            <span className="text-xs font-black text-cyan w-8 text-right flex-shrink-0 tabular-nums">{pct}%</span>
-            <span className="text-[10px] text-white/30 w-14 text-right flex-shrink-0 tabular-nums">
-              {activeDay === 'all' ? `${d1}Д1 / ${d2}Д2` : `${count} пиков`}
-            </span>
-          </div>
-        ))}
+          )
+        })}
+      </div>
+
+      <div className="text-[11px] text-white/20 pt-1">
+        % от числа участников с ростером ({totalRosters} чел.) · учитываются оба дня
       </div>
     </div>
   )
