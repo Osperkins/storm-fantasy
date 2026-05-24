@@ -14,7 +14,7 @@ import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
 import { useT } from '../../i18n'
-import { useLanguageStore } from '../../store/languageStore'
+import { useLanguageStore } from '../../store/languageStore' // kept for lang-dependent strings below
 
 const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
@@ -22,8 +22,7 @@ type Step = 'nickname' | 'create-password' | 'enter-password' | 'reset-password'
 
 export default function AuthPage() {
   const { t } = useT()
-  const lang    = useLanguageStore((s) => s.lang)
-  const setLang = useLanguageStore((s) => s.setLang)
+  const lang = useLanguageStore((s) => s.lang)
 
   const [step, setStep]               = useState<Step>('nickname')
   const [login, setLogin]             = useState('')
@@ -136,27 +135,9 @@ export default function AuthPage() {
           {/* ── Шаг 1: никнейм ────────────────────────────── */}
           {step === 'nickname' && (
             <>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-xl font-black">{t('auth_login_title')}</h2>
-                  <p className="text-sm text-white/40 mt-1">{t('auth_login_subtitle')}</p>
-                </div>
-                {/* Language selector */}
-                <div className="flex items-center gap-0.5 rounded-xl border border-white/10 overflow-hidden flex-shrink-0">
-                  {(['ru', 'en'] as const).map((l) => (
-                    <button
-                      key={l}
-                      onClick={() => setLang(l)}
-                      className={`px-2.5 py-1.5 text-xs font-black transition-all ${
-                        lang === l
-                          ? 'bg-cyan/20 text-cyan'
-                          : 'text-white/30 hover:text-white/60 hover:bg-white/5'
-                      }`}
-                    >
-                      {l.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
+              <div>
+                <h2 className="text-xl font-black">{t('auth_login_title')}</h2>
+                <p className="text-sm text-white/40 mt-1">{t('auth_login_subtitle')}</p>
               </div>
               <Field
                 label={t('auth_nick_label')}

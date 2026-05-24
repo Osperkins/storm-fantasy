@@ -64,8 +64,8 @@ export default function Topbar() {
 
       <div className="flex items-center gap-2">
 
-        {/* Language switcher */}
-        <div className="flex items-center rounded-xl border border-white/10 overflow-hidden">
+        {/* Language switcher — скрыт до полного перевода */}
+        {/* <div className="flex items-center rounded-xl border border-white/10 overflow-hidden">
           {(['ru', 'en'] as const).map((l) => (
             <button
               key={l}
@@ -79,7 +79,7 @@ export default function Topbar() {
               {l.toUpperCase()}
             </button>
           ))}
-        </div>
+        </div> */}
 
         {/* Theme toggle */}
         <button
