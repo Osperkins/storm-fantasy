@@ -1,13 +1,8 @@
-import { Home, Trophy, Shield, Target, Settings, LogOut, TrendingUp, BookOpen } from 'lucide-react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen } from 'lucide-react'
+import { NavLink } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
-import SocialLinks from './SocialLinks'
-import ThemeToggle from '../ui/ThemeToggle'
 import { useEffect } from 'react'
-
-// TODO: раскомментировать MvpVoteBlock перед стартом турнира
-// import MvpVoteBlock from './MvpVoteBlock'  ← вынести в отдельный файл когда понадобится
 
 // ── Топ-3 лидерборда ─────────────────────────────────────
 function TopPlayersBlock() {
@@ -51,15 +46,7 @@ const NAV_LINKS = [
 ]
 
 export default function Sidebar() {
-  const user     = useUserStore((s) => s.user)
-  const isAdmin  = useUserStore((s) => s.isAdmin())
-  const logout   = useUserStore((s) => s.logout)
-  const navigate = useNavigate()
-
-  const handleLogout = () => {
-    logout()   // userStore.logout() now calls syncUserId('anonymous') internally
-    navigate('/auth')
-  }
+  const isAdmin = useUserStore((s) => s.isAdmin())
 
   return (
     <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">
@@ -100,48 +87,11 @@ export default function Sidebar() {
         )}
       </nav>
 
-      {/* Sidebar widgets */}
-      <div className="mt-2">
+      {/* Топ лидерборда — внизу сайдбара */}
+      <div className="mt-4">
         <TopPlayersBlock />
       </div>
 
-      <div className="pt-3 border-t border-white/5 mt-3 space-y-1">
-        <ThemeToggle />
-        <SocialLinks direction="col" />
-      </div>
-
-      <div className="pt-4 border-t border-white/10">
-        {user ? (
-          <div className="space-y-2">
-            <button
-              onClick={() => navigate('/profile')}
-              className="w-full flex items-center gap-3 rounded-2xl bg-white/5 border border-white/5 p-3 hover:bg-white/8 transition-all text-left"
-            >
-              <img src={user.avatar} alt={user.login}
-                className="w-9 h-9 rounded-full border border-cyan/30 flex-shrink-0"
-                onError={(e) => { e.currentTarget.style.display = 'none' }} />
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-sm truncate">{user.login}</div>
-                <div className={`text-xs ${user.role === 'admin' ? 'text-orange' : 'text-green-400'}`}>
-                  {user.role === 'admin' ? '⚡ Админ' : '✓ Игрок'} · Профиль →
-                </div>
-              </div>
-            </button>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-2 text-xs text-white/30 hover:text-red-400 transition-colors px-1"
-            >
-              <LogOut size={12} />Выйти
-            </button>
-          </div>
-        ) : (
-          <NavLink to="/auth"
-            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan text-sm font-semibold hover:bg-cyan/20 transition-all"
-          >
-            Войти
-          </NavLink>
-        )}
-      </div>
     </aside>
   )
 }
