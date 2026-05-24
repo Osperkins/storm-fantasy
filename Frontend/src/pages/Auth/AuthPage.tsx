@@ -122,6 +122,9 @@ export default function AuthPage() {
         </div>
 
 
+        {/* Card + side panel share this relative wrapper */}
+        <div className="relative">
+
         <div className="rounded-3xl border border-white/10 bg-black/40 backdrop-blur-xl p-6 space-y-4">
 
           {/* ── Шаг 1: никнейм ────────────────────────────── */}
@@ -147,14 +150,6 @@ export default function AuthPage() {
               >
                 {loading ? 'Проверяем...' : 'Продолжить'}
               </button>
-              <a
-                href={FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 text-sm hover:bg-white/10 hover:text-white transition-all"
-              >
-                <ExternalLink size={14} />Зарегистрироваться через форму
-              </a>
             </>
           )}
 
@@ -266,62 +261,64 @@ export default function AuthPage() {
 
         </div>
 
-        <div className="mt-6 flex justify-center">
-          <SocialLinks direction="row" size="md" />
-        </div>
-      </motion.div>
+        {/* ── Info panel — absolute to the right, top-aligned with card ── */}
+        <motion.aside
+          initial={{ opacity: 0, x: 16 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.35, delay: 0.15 }}
+          className="hidden xl:flex flex-col absolute left-[calc(100%+3rem)] top-0 w-60 gap-3"
+        >
+          <div className="rounded-3xl border border-white/8 bg-black/30 backdrop-blur-xl p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock size={14} className="text-cyan flex-shrink-0" />
+              <span className="text-[11px] font-bold text-white/50 uppercase tracking-widest">
+                Код доступа
+              </span>
+            </div>
 
-      {/* ── Info panel (xl+ only, right of form) ────────────── */}
-      <motion.aside
-        initial={{ opacity: 0, x: 16 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.35, delay: 0.15 }}
-        className="hidden xl:flex flex-col absolute right-12 top-1/2 -translate-y-1/2 w-60 gap-3"
-      >
-        <div className="rounded-3xl border border-white/8 bg-black/30 backdrop-blur-xl p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <Clock size={14} className="text-cyan flex-shrink-0" />
-            <span className="text-[11px] font-bold text-white/50 uppercase tracking-widest">
-              Код доступа
-            </span>
-          </div>
+            <p className="text-sm text-white/70 leading-relaxed">
+              Код обновляется{' '}
+              <span className="text-cyan font-semibold">каждые 6 часов</span>.
+            </p>
 
-          <p className="text-sm text-white/70 leading-relaxed">
-            Код обновляется{' '}
-            <span className="text-cyan font-semibold">каждые 6 часов</span>.
-          </p>
+            <p className="text-sm text-white/45 leading-relaxed">
+              Получить его можно, заполнив{' '}
+              <a
+                href={FORM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan/70 hover:text-cyan underline underline-offset-2 transition-colors"
+              >
+                форму участника
+              </a>
+              . Код придёт в личные сообщения от организатора.
+            </p>
 
-          <p className="text-sm text-white/45 leading-relaxed">
-            Получить его можно, заполнив{' '}
             <a
               href={FORM_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-cyan/70 hover:text-cyan underline underline-offset-2 transition-colors"
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-cyan/10 border border-cyan/20 text-cyan text-xs font-bold hover:bg-cyan/20 transition-all"
             >
-              форму участника
+              <ExternalLink size={12} />
+              Заполнить форму
             </a>
-            . Код придёт в личные сообщения от организатора.
-          </p>
+          </div>
 
-          <a
-            href={FORM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-cyan/10 border border-cyan/20 text-cyan text-xs font-bold hover:bg-cyan/20 transition-all"
-          >
-            <ExternalLink size={12} />
-            Заполнить форму
-          </a>
-        </div>
+          <div className="flex items-start gap-2 px-1">
+            <Info size={12} className="text-white/20 flex-shrink-0 mt-0.5" />
+            <p className="text-[11px] text-white/25 leading-relaxed">
+              Если уже заполнял форму — проверь ЛС от организатора или напиши ему напрямую.
+            </p>
+          </div>
+        </motion.aside>
 
-        <div className="flex items-start gap-2 px-1">
-          <Info size={12} className="text-white/20 flex-shrink-0 mt-0.5" />
-          <p className="text-[11px] text-white/25 leading-relaxed">
-            Если уже заполнял форму — проверь ЛС от организатора или напиши ему напрямую.
-          </p>
+        </div>{/* end relative card wrapper */}
+
+        <div className="mt-6 flex justify-center">
+          <SocialLinks direction="row" size="md" />
         </div>
-      </motion.aside>
+      </motion.div>
 
     </div>
   )
