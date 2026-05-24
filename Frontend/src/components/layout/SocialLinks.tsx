@@ -8,9 +8,9 @@ interface Props {
 
 const LINKS = [
   {
-    label:   'storm_q',
-    href:    'https://www.twitch.tv/storm_q',
-    title:   'Twitch · storm_q',
+    label:   'Storm_Q',
+    href:    'https://www.twitch.tv/Storm_Q',
+    title:   'Twitch · Storm_Q',
     color:   'text-purple-400 hover:text-purple-300',
     bg:      'hover:bg-purple-500/10',
     icon: (

@@ -53,6 +53,14 @@ export default function HomePage() {
           transition={{ duration: 0.5 }}
           className="relative max-w-4xl mx-auto text-center"
         >
+          <div className="flex justify-center mb-6">
+            <img
+              src="/logo.png"
+              alt="STORM Cup Season 2"
+              className="h-28 md:h-36 w-auto drop-shadow-[0_0_40px_rgba(0,229,255,0.35)]"
+            />
+          </div>
+
           <div className="inline-flex items-center gap-2 rounded-full border border-cyan/20 bg-cyan/10 px-4 py-1.5 text-sm text-cyan font-semibold mb-6">
             <Zap size={14} />
             STORM FANTASY — Dota 2 турнир
