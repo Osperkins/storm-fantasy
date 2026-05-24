@@ -598,8 +598,7 @@ function PredictionCompletersList({ byUser }: { byUser: ByUser }) {
   const [showAll, setShowAll] = useState(false)
 
   const VALID_BRACKET_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
-  const MAX_GROUP   = 8
-  const MAX_BRACKET = 7
+  const MAX_GROUP = 8
 
   const list = Object.entries(byUser)
     .map(([userId, u]) => {
