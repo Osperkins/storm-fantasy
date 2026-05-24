@@ -159,35 +159,43 @@ export const usePredictionsStore = create<PredictionsStore>()(
             group_placements: Record<string, number>
             bracket_picks:    Record<string, number>
           }
-          // JSON object keys are always strings; convert back to numbers for groupPlacements
+
+          // Valid bracket slot names — discard any corrupted/legacy keys
+          const VALID_BRACKET_KEYS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
+
+          // Convert string keys → numbers for groupPlacements, skip non-numeric / zero values
           const groupPlacements: Record<number, number> = {}
           for (const [k, v] of Object.entries(data.group_placements ?? {})) {
-            groupPlacements[Number(k)] = Number(v)
+            const id = Number(k)
+            const place = Number(v)
+            if (!isNaN(id) && id > 0 && place > 0) {
+              groupPlacements[id] = place
+            }
           }
+
+          // Only keep valid bracket slot keys
           const bracketPicks: Record<string, number> = {}
           for (const [k, v] of Object.entries(data.bracket_picks ?? {})) {
-            bracketPicks[k] = Number(v)
+            if (VALID_BRACKET_KEYS.has(k)) {
+              bracketPicks[k] = Number(v)
+            }
           }
-          // Prefer backend if it has equal or more picks than local state
-          const localU = getU(get().byUser, currentUserId)
-          const localTotal   = Object.keys(localU.groupPlacements).length +
-                               Object.keys(localU.bracketPicks).length
-          const backendTotal = Object.keys(groupPlacements).length +
-                               Object.keys(bracketPicks).length
-          if (backendTotal >= localTotal) {
-            set((state) => ({
-              byUser: {
-                ...state.byUser,
-                [currentUserId]: { groupPlacements, bracketPicks },
-              },
-            }))
-          }
+
+          // Backend is the source of truth — always overwrite local state.
+          // This also clears stale/corrupted localStorage data when the admin
+          // resets predictions or when picks were never saved to the server.
+          set((state) => ({
+            byUser: {
+              ...state.byUser,
+              [currentUserId]: { groupPlacements, bracketPicks },
+            },
+          }))
         } catch {
           // silent
         }
       },
     }),
-    { name: 'storm-predictions-v3', storage: createJSONStorage(() => localStorage) }
+    { name: 'storm-predictions-v4', storage: createJSONStorage(() => localStorage) }
   )
 )
 

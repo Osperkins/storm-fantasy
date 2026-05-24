@@ -59,11 +59,12 @@ export default function PredictionsPage() {
   loadRef.current = stableLoad
   useEffect(() => { loadRef.current() }, [])  // run once on mount
 
-  // Progress
-  const totalGroupPicks   = Object.values(groupPlacements).filter((v) => v > 0).length
-  const totalBracketPicks = Object.keys(bracketPicks).length
+  // Progress — only count valid entries (guards against legacy corrupted data)
+  const VALID_BRACKET_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
   const maxGroupPicks     = 8   // 4 groups × 2 qualifiers
   const maxBracketPicks   = 7   // 4 QF + 2 SF + 1 GF
+  const totalGroupPicks   = Math.min(maxGroupPicks,   Object.values(groupPlacements).filter((v) => v > 0).length)
+  const totalBracketPicks = Math.min(maxBracketPicks, Object.keys(bracketPicks).filter((k) => VALID_BRACKET_SLOTS.has(k)).length)
 
   // Predicted champion
   const champId   = bracketPicks['gf1'] ?? null
