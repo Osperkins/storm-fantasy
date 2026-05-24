@@ -1,26 +1,23 @@
 import { useState, useCallback, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Clock } from 'lucide-react'
+import { Clock, Lock } from 'lucide-react'
 import { useT } from '../../i18n'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
 import RosterPanel from '../../components/roster/RosterPanel'
-import DashboardStats from '../../components/dashboard/DashboardStats'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { selectTotalMMR, selectTotalPoints } from '../../store/fantasyStore'
 import { isFantasyLockedForDay, msUntilLock } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
 
-// ── Countdown to roster lock ─────────────────────────────────────────
+// ── Small header countdown ───────────────────────────────────────────
 function LockCountdown({ day }: { day: 1 | 2 }) {
   const { t } = useT()
-  const lockLabel = t('fantasy_lock_label')
   const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
-  // Re-read whenever admin toggles the lock
   useTournamentStore()
 
   useEffect(() => {
-    setMs(msUntilLock(day))           // sync immediately when day changes
+    setMs(msUntilLock(day))
     const id = setInterval(() => setMs(msUntilLock(day)), 1000)
     return () => clearInterval(id)
   }, [day])
@@ -38,8 +35,8 @@ function LockCountdown({ day }: { day: 1 | 2 }) {
     ? `${days}д ${pad(hours)}:${pad(mins)}:${pad(secs)}`
     : `${pad(hours)}:${pad(mins)}:${pad(secs)}`
 
-  const urgent  = ms < 10 * 60 * 1000   // < 10 min → red + pulse
-  const warning = ms < 60 * 60 * 1000   // < 1 hour → yellow
+  const urgent  = ms < 10 * 60 * 1000
+  const warning = ms < 60 * 60 * 1000
 
   return (
     <div className={`rounded-2xl border px-4 py-2 flex items-center gap-2.5 transition-colors ${
@@ -49,18 +46,92 @@ function LockCountdown({ day }: { day: 1 | 2 }) {
           ? 'border-yellow-400/30 bg-yellow-400/10'
           : 'border-white/10 bg-white/5'
     }`}>
-      <Clock size={14} className={
-        urgent ? 'text-red-400' : warning ? 'text-yellow-400' : 'text-white/40'
-      } />
+      <Clock size={14} className={urgent ? 'text-red-400' : warning ? 'text-yellow-400' : 'text-white/40'} />
       <div>
         <div className="text-[10px] text-white/40 uppercase tracking-wider leading-none mb-0.5">
-          {lockLabel}
+          {t('fantasy_lock_label')}
         </div>
         <div className={`text-xl font-black tabular-nums leading-none ${
           urgent ? 'text-red-300' : warning ? 'text-yellow-300' : ''
         }`}>
           {timeStr}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Big countdown replacing DashboardStats ───────────────────────────
+function BigCountdown({ day }: { day: 1 | 2 }) {
+  const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
+  useTournamentStore()
+
+  useEffect(() => {
+    setMs(msUntilLock(day))
+    const id = setInterval(() => setMs(msUntilLock(day)), 1000)
+    return () => clearInterval(id)
+  }, [day])
+
+  const locked = isFantasyLockedForDay(day)
+
+  if (locked) {
+    return (
+      <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-5 flex items-center gap-4">
+        <Lock size={28} className="text-red-400 flex-shrink-0" />
+        <div>
+          <div className="text-xl font-black text-red-300">Ростер заблокирован</div>
+          <div className="text-sm text-white/40 mt-0.5">Приём составов на День {day} закрыт</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (ms === null) return null
+
+  const totalSecs = Math.floor(ms / 1000)
+  const d     = Math.floor(totalSecs / 86400)
+  const h     = Math.floor((totalSecs % 86400) / 3600)
+  const m     = Math.floor((totalSecs % 3600) / 60)
+  const s     = totalSecs % 60
+  const pad   = (n: number) => String(n).padStart(2, '0')
+
+  const urgent  = ms < 10 * 60 * 1000
+  const warning = ms < 60 * 60 * 1000
+
+  const numCls = urgent ? 'text-red-300' : warning ? 'text-yellow-300' : 'text-white'
+  const sepCls = urgent ? 'text-red-300/40' : warning ? 'text-yellow-300/40' : 'text-white/20'
+
+  const units: Array<{ val: number; label: string }> = d > 0
+    ? [{ val: d, label: 'дней' }, { val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
+    : [{ val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
+
+  return (
+    <div className={`rounded-3xl border px-6 py-5 transition-colors ${
+      urgent
+        ? 'border-red-400/30 bg-red-400/10 animate-pulse'
+        : warning
+          ? 'border-yellow-400/30 bg-yellow-400/10'
+          : 'border-white/5 bg-black/20'
+    }`}>
+      <div className="text-xs font-bold text-white/35 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <Clock size={12} />
+        До блокировки ростера — День {day}
+      </div>
+
+      <div className="flex items-end justify-center gap-1 md:gap-3">
+        {units.map(({ val, label }, i) => (
+          <>
+            <div key={label} className="flex flex-col items-center min-w-[3rem] md:min-w-[5rem]">
+              <div className={`text-4xl md:text-6xl lg:text-7xl font-black tabular-nums leading-none ${numCls}`}>
+                {pad(val)}
+              </div>
+              <div className="text-[9px] md:text-[11px] text-white/30 uppercase tracking-wider mt-1">{label}</div>
+            </div>
+            {i < units.length - 1 && (
+              <div className={`text-4xl md:text-6xl lg:text-7xl font-black leading-none mb-5 ${sepCls}`}>:</div>
+            )}
+          </>
+        ))}
       </div>
     </div>
   )
@@ -75,9 +146,8 @@ export default function FantasyPage() {
     setActiveRole((prev) => (prev === role ? null : role))
   }, [])
   const totalPoints = useFantasyStore(selectTotalPoints)
-  const totalMMR = useFantasyStore(selectTotalMMR)
-  const currentDay = useFantasyStore((s) => s.currentDay)
-  // Subscribing to tournamentStore ensures the badge re-renders on admin lock toggle
+  const totalMMR    = useFantasyStore(selectTotalMMR)
+  const currentDay  = useFantasyStore((s) => s.currentDay)
   useTournamentStore()
   const locked = isFantasyLockedForDay(currentDay as 1 | 2)
 
@@ -127,9 +197,9 @@ export default function FantasyPage() {
         </div>
       </header>
 
-      {/* DASHBOARD */}
+      {/* BIG COUNTDOWN (replaces DashboardStats) */}
       <section className="max-w-[1240px] mx-auto w-full px-4 pt-4">
-        <DashboardStats totalPlayers={playersCount} />
+        <BigCountdown day={currentDay as 1 | 2} />
       </section>
 
       {/* MAIN */}

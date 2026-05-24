@@ -407,6 +407,7 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
   const bracketSlotGroups = [
     { label: '1/4 финала', slots: ['qf1','qf2','qf3','qf4'], color: 'text-cyan' },
     { label: '1/2 финала', slots: ['sf1','sf2'],             color: 'text-orange' },
+    { label: 'Финал',      slots: ['gf1'],                   color: 'text-yellow-400' },
   ]
 
   return (
@@ -578,6 +579,156 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
         </div>
       )}
 
+    </div>
+  )
+}
+
+// ── Player Pick Statistics ────────────────────────────────
+
+function PlayerPickStats({ entries }: { entries: import('../../store/leaderboardStore').LeaderboardEntry[] }) {
+  const [activeDay, setActiveDay] = useState<'all' | 1 | 2>('all')
+
+  const counts: Record<string, { d1: number; d2: number }> = {}
+  entries.forEach((e) => {
+    e.day1?.playerNicknames.forEach((nick) => {
+      if (!counts[nick]) counts[nick] = { d1: 0, d2: 0 }
+      counts[nick].d1++
+    })
+    e.day2?.playerNicknames.forEach((nick) => {
+      if (!counts[nick]) counts[nick] = { d1: 0, d2: 0 }
+      counts[nick].d2++
+    })
+  })
+
+  const totalD1 = Math.max(1, entries.filter((e) => e.hasDay1).length)
+  const totalD2 = Math.max(1, entries.filter((e) => e.hasDay2).length)
+  const totalAll = Math.max(1, totalD1 + totalD2)
+
+  const sorted = Object.entries(counts)
+    .map(([nick, c]) => {
+      const pickVal = activeDay === 1 ? c.d1 : activeDay === 2 ? c.d2 : c.d1 + c.d2
+      const totalVal = activeDay === 1 ? totalD1 : activeDay === 2 ? totalD2 : totalAll
+      return { nick, d1: c.d1, d2: c.d2, count: pickVal, pct: Math.round((pickVal / totalVal) * 100) }
+    })
+    .sort((a, b) => b.count - a.count)
+
+  if (sorted.length === 0) return (
+    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
+      Нет данных о составах
+    </div>
+  )
+
+  return (
+    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-black flex items-center gap-2">
+          <Users size={20} className="text-cyan" />
+          Статистика выборов игроков
+        </h2>
+        <div className="flex rounded-xl border border-white/10 overflow-hidden">
+          {(['all', 1, 2] as const).map((d) => (
+            <button
+              key={d}
+              onClick={() => setActiveDay(d)}
+              className={`px-3 py-1.5 text-xs font-black transition-all ${
+                activeDay === d ? 'bg-cyan/20 text-cyan' : 'text-white/30 hover:text-white/60 hover:bg-white/5'
+              }`}
+            >
+              {d === 'all' ? 'Все' : `День ${d}`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        {sorted.map(({ nick, d1, d2, count, pct }) => (
+          <div key={nick} className="flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-cyan/60 transition-all"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+            <span className="text-xs text-white/70 truncate w-28 flex-shrink-0 font-semibold">{nick}</span>
+            <span className="text-xs font-black text-cyan w-8 text-right flex-shrink-0 tabular-nums">{pct}%</span>
+            <span className="text-[10px] text-white/30 w-14 text-right flex-shrink-0 tabular-nums">
+              {activeDay === 'all' ? `${d1}Д1 / ${d2}Д2` : `${count} пиков`}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Prediction Completers List ────────────────────────────
+
+function PredictionCompletersList({ byUser }: { byUser: ByUser }) {
+  const [showAll, setShowAll] = useState(false)
+
+  const list = Object.entries(byUser)
+    .map(([userId, u]) => ({
+      userId,
+      bracketCount: Object.keys(u.bracketPicks).length,
+      groupCount:   Object.values(u.groupPlacements).filter((v) => v > 0).length,
+      total:        Object.keys(u.bracketPicks).length + Object.values(u.groupPlacements).filter((v) => v > 0).length,
+    }))
+    .filter((e) => e.total > 0)
+    .sort((a, b) => b.total - a.total)
+
+  if (list.length === 0) return (
+    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
+      Никто ещё не заполнял предсказания
+    </div>
+  )
+
+  const displayed = showAll ? list : list.slice(0, 5)
+  const hidden = list.length - 5
+
+  return (
+    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-black flex items-center gap-2">
+          <Target size={20} className="text-purple-400" />
+          Кто заполнил предсказания
+          <span className="text-sm font-normal text-white/40 ml-1">{list.length} чел.</span>
+        </h2>
+      </div>
+
+      <div className="space-y-1.5">
+        {displayed.map((e, i) => (
+          <div key={e.userId} className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]">
+            <span className="text-white/30 text-xs w-6 flex-shrink-0">#{i + 1}</span>
+            <span className="font-semibold flex-1 text-sm truncate">{e.userId}</span>
+            <span className="text-[10px] text-white/40 flex-shrink-0">
+              Группы: <span className="text-white/60 font-bold">{e.groupCount}/8</span>
+            </span>
+            <span className="text-[10px] text-white/40 flex-shrink-0">
+              Плейофф: <span className="text-purple-400 font-bold">{e.bracketCount}/7</span>
+            </span>
+            <div className="w-16 h-1.5 rounded-full bg-white/10 overflow-hidden flex-shrink-0">
+              <div
+                className="h-full rounded-full bg-purple-400/60"
+                style={{ width: `${Math.round((e.total / 15) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {list.length > 5 && (
+        <button
+          onClick={() => setShowAll((v) => !v)}
+          className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
+        >
+          {showAll
+            ? <><ChevronUp size={13} /> Свернуть</>
+            : <><ChevronDown size={13} /> Показать ещё {hidden} {hidden === 1 ? 'участника' : hidden < 5 ? 'участника' : 'участников'}</>
+          }
+        </button>
+      )}
     </div>
   )
 }
@@ -1243,8 +1394,14 @@ export default function AdminPage() {
         </div>
       </div>
 
+      {/* ─── Who filled predictions ─────────────────────────────────── */}
+      <PredictionCompletersList byUser={byUser} />
+
       {/* ─── Extended Prediction Statistics ────────────────────────────── */}
       <PredictionStats byUser={byUser} actualResults={actualResults} />
+
+      {/* ─── Player Pick Statistics ──────────────────────────────────── */}
+      <PlayerPickStats entries={entries} />
 
       {/* All participants with rosters */}
       <div>

@@ -1,11 +1,15 @@
 import { motion } from 'framer-motion'
-import { RotateCcw, Target } from 'lucide-react'
+import { RotateCcw, Target, Trophy, Save, Lock } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
+import toast from 'react-hot-toast'
 
 import GroupStage from '../../components/predictions/GroupStage'
 import PlayoffBracket from '../../components/predictions/PlayoffBracket'
 import { usePredictionsStore } from '../../store/predictionsStore'
 import { selectGroupPlacements, selectBracketPicks } from '../../store/predictionsStore'
+import { isFantasyLockedForDay } from '../../config/tournament'
+import { useTournamentStore } from '../../store/tournamentStore'
+import { teams } from '../../data/teams'
 
 function ProgressBar({ value, max }: { value: number; max: number }) {
   const pct = max === 0 ? 0 : Math.round((value / max) * 100)
@@ -25,25 +29,36 @@ function ProgressBar({ value, max }: { value: number; max: number }) {
 }
 
 export default function PredictionsPage() {
+  // Subscribe to tournamentStore so lock toggles re-render
+  useTournamentStore()
+  const locked = isFantasyLockedForDay(1)
+
   const { groupPlacements, bracketPicks, resetPredictions } =
     usePredictionsStore(
       useShallow((s) => ({
         groupPlacements: selectGroupPlacements(s),
-        bracketPicks: selectBracketPicks(s),
+        bracketPicks:    selectBracketPicks(s),
         resetPredictions: s.resetPredictions,
       }))
     )
 
-  // Progress: 16 teams × 4 places + bracket matches
-  const totalGroupPicks = Object.values(groupPlacements).filter(
-    (v) => v > 0
-  ).length
+  // Progress
+  const totalGroupPicks   = Object.values(groupPlacements).filter((v) => v > 0).length
   const totalBracketPicks = Object.keys(bracketPicks).length
-  const maxGroupPicks = 8  // 4 groups × 2 qualifiers each
-  const maxBracketPicks = 7            // 4 QF + 2 SF + 1 GF
+  const maxGroupPicks     = 8   // 4 groups × 2 qualifiers
+  const maxBracketPicks   = 7   // 4 QF + 2 SF + 1 GF
+
+  // Predicted champion
+  const champId   = bracketPicks['gf1'] ?? null
+  const champTeam = champId ? teams.find((t) => t.id === champId) ?? null : null
 
   const handleReset = () => {
+    if (locked) return
     if (window.confirm('Сбросить все предсказания?')) resetPredictions()
+  }
+
+  const handleSave = () => {
+    toast.success('Прогноз сохранён ✓', { duration: 2000 })
   }
 
   return (
@@ -56,36 +71,77 @@ export default function PredictionsPage() {
       {/* ── HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl md:text-4xl font-black">
-            Tournament Predictions
-          </h1>
+          <h1 className="text-3xl md:text-4xl font-black">Предсказания</h1>
           <p className="mt-2 text-white/40 text-sm">
-            Predict group standings and playoff results. Picks are saved
-            automatically.
+            {locked
+              ? 'Турнир начался — прогнозы заблокированы'
+              : 'Предскажи результаты групповой стадии и плей-офф. Пики сохраняются автоматически.'}
           </p>
         </div>
 
-        <button
-          onClick={handleReset}
-          className="
-            self-start flex items-center gap-2
-            px-4 py-2.5 rounded-2xl
-            border border-red-500/20 bg-red-500/10
-            text-red-400 text-sm font-semibold
-            hover:bg-red-500/20 transition-all
-          "
-        >
-          <RotateCcw size={14} />
-          Reset all
-        </button>
+        <div className="flex items-center gap-2 self-start">
+          {/* Save button */}
+          <button
+            onClick={handleSave}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-cyan/20 bg-cyan/10 text-cyan text-sm font-semibold hover:bg-cyan/20 transition-all"
+          >
+            <Save size={14} />
+            Сохранить прогноз
+          </button>
+
+          {/* Reset — hidden when locked */}
+          {!locked && (
+            <button
+              onClick={handleReset}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 text-red-400 text-sm font-semibold hover:bg-red-500/20 transition-all"
+            >
+              <RotateCcw size={14} />
+              Сброс
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* ── LOCK BANNER ── */}
+      {locked && (
+        <div className="flex items-center gap-3 rounded-2xl border border-red-400/20 bg-red-400/5 px-5 py-4">
+          <Lock size={18} className="text-red-400 flex-shrink-0" />
+          <div>
+            <div className="font-black text-red-300">Приём прогнозов закрыт</div>
+            <div className="text-xs text-white/40 mt-0.5">Турнир уже начался — ниже твой сохранённый прогноз</div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PREDICTED CHAMPION ── */}
+      {champTeam ? (
+        <div className="rounded-3xl border border-yellow-400/25 bg-yellow-400/5 p-5 flex flex-col sm:flex-row items-center gap-4">
+          <Trophy size={28} className="text-yellow-400 flex-shrink-0" />
+          <div className="flex-1 text-center sm:text-left">
+            <div className="text-xs font-black text-yellow-400/60 uppercase tracking-widest mb-1">
+              Ваш победитель турнира
+            </div>
+            <div className="text-2xl font-black text-yellow-300">{champTeam.name}</div>
+          </div>
+          <img
+            src={champTeam.logo}
+            alt={champTeam.name}
+            className="w-16 h-16 rounded-2xl object-cover bg-white/10 flex-shrink-0"
+          />
+        </div>
+      ) : (
+        <div className="rounded-3xl border border-dashed border-white/10 px-5 py-4 text-center text-white/30 text-sm">
+          <Trophy size={16} className="inline mr-2 opacity-40" />
+          Победитель не выбран — заполни сетку плей-офф до Финала
+        </div>
+      )}
 
       {/* ── PROGRESS CARDS ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2">
           <div className="flex items-center gap-2">
             <Target size={14} className="text-cyan" />
-            <span className="text-sm font-semibold">Group stage</span>
+            <span className="text-sm font-semibold">Групповой этап</span>
             <span className="ml-auto text-xs text-white/40 tabular-nums">
               {totalGroupPicks}/{maxGroupPicks}
             </span>
@@ -96,7 +152,7 @@ export default function PredictionsPage() {
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 space-y-2">
           <div className="flex items-center gap-2">
             <Target size={14} className="text-orange" />
-            <span className="text-sm font-semibold">Playoff bracket</span>
+            <span className="text-sm font-semibold">Сетка плей-офф</span>
             <span className="ml-auto text-xs text-white/40 tabular-nums">
               {totalBracketPicks}/{maxBracketPicks}
             </span>
@@ -107,14 +163,25 @@ export default function PredictionsPage() {
 
       {/* ── GROUP STAGE ── */}
       <section>
-        <h2 className="text-xl font-black mb-4">Group Stage</h2>
-        <GroupStage />
+        <h2 className="text-xl font-black mb-4">Групповой этап</h2>
+        <GroupStage disabled={locked} />
       </section>
 
       {/* ── PLAYOFF BRACKET ── */}
       <section>
-        <PlayoffBracket />
+        <PlayoffBracket disabled={locked} />
       </section>
+
+      {/* ── BOTTOM SAVE BUTTON ── */}
+      <div className="flex justify-center pb-4">
+        <button
+          onClick={handleSave}
+          className="flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-cyan text-black font-black text-base hover:bg-cyan/90 transition-all shadow-[0_0_30px_rgba(0,229,255,0.2)]"
+        >
+          <Save size={18} />
+          Сохранить прогноз на турнир
+        </button>
+      </div>
     </motion.div>
   )
 }

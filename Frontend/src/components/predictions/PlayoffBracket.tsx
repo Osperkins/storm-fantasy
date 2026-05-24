@@ -85,7 +85,7 @@ function TeamSlot({ team, isWinner, canPick, onPick }: TeamSlotProps) {
 
 // ── Main bracket ─────────────────────────────────────────────────
 
-export default function PlayoffBracket() {
+export default function PlayoffBracket({ disabled = false }: { disabled?: boolean }) {
   const { groupPlacements, bracketPicks, setBracketPick } = usePredictionsStore(
     useShallow((s) => ({
       groupPlacements: selectGroupPlacements(s),
@@ -93,6 +93,7 @@ export default function PlayoffBracket() {
       setBracketPick:  s.setBracketPick,
     }))
   )
+  const pick = disabled ? () => {} : setBracketPick
 
   const qualified  = getQualifiedTeams(groupPlacements)
   const groupsDone = Object.values(groupPlacements).filter((v) => v > 0).length === 8
@@ -119,22 +120,30 @@ export default function PlayoffBracket() {
   const totalPicks = ['qf1','qf2','qf3','qf4','sf1','sf2','gf1'].filter((id) => bracketPicks[id]).length
 
   return (
-    <div className="rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 max-w-5xl mx-auto">
+    <div className={`rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 max-w-5xl mx-auto ${disabled ? 'pointer-events-none' : ''}`}>
 
       {/* ── Header ── */}
       <div className="flex items-center justify-between mb-5">
         <div>
           <h2 className="text-2xl font-black">Плей-офф</h2>
           <p className="mt-1 text-sm text-white/40">
-            {groupsDone
-              ? 'Нажми на команду — выбери победителя матча'
-              : 'Сначала заполни групповую стадию'}
+            {disabled
+              ? 'Прогнозирование закрыто — турнир начался'
+              : groupsDone
+                ? 'Нажми на команду — выбери победителя матча'
+                : 'Сначала заполни групповую стадию'}
           </p>
         </div>
         <span className="text-xs text-white/40 font-medium tabular-nums">{totalPicks}/7 пиков</span>
       </div>
 
-      {!groupsDone && (
+      {disabled && (
+        <div className="mb-5 rounded-2xl border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300/80 text-center font-semibold">
+          🔒 Приём прогнозов закрыт — турнир начался
+        </div>
+      )}
+
+      {!disabled && !groupsDone && (
         <div className="mb-5 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-3 text-sm text-orange/80">
           Заполни места в группах — матчи ЧФ появятся автоматически.
         </div>
@@ -150,7 +159,7 @@ export default function PlayoffBracket() {
           <div className="flex flex-col gap-2">
             {qfMatches.map((m) => (
               <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB}
-                winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
+                winnerId={bracketPicks[m.id] ?? null} onPick={pick} label={m.label} />
             ))}
           </div>
         </div>
@@ -160,7 +169,7 @@ export default function PlayoffBracket() {
           <div className="flex flex-col gap-2">
             {sfMatches.map((m) => (
               <MatchCard key={m.id} matchId={m.id} teamA={m.teamA} teamB={m.teamB}
-                winnerId={bracketPicks[m.id] ?? null} onPick={setBracketPick} label={m.label} />
+                winnerId={bracketPicks[m.id] ?? null} onPick={pick} label={m.label} />
             ))}
           </div>
         </div>
@@ -168,7 +177,7 @@ export default function PlayoffBracket() {
         <div>
           <div className="text-[10px] font-black text-orange/70 uppercase tracking-wider mb-2">Гранд Финал</div>
           <MatchCard matchId={gfMatch.id} teamA={gfMatch.teamA} teamB={gfMatch.teamB}
-            winnerId={bracketPicks[gfMatch.id] ?? null} onPick={setBracketPick} label={gfMatch.label} />
+            winnerId={bracketPicks[gfMatch.id] ?? null} onPick={pick} label={gfMatch.label} />
         </div>
 
       </div>
@@ -196,16 +205,16 @@ export default function PlayoffBracket() {
             {/* Верхняя пара → SF1 */}
             <div className="flex flex-col gap-2">
               <MatchCard matchId="qf1" teamA={qfMatches[0].teamA} teamB={qfMatches[0].teamB}
-                winnerId={bracketPicks['qf1'] ?? null} onPick={setBracketPick} label={qfMatches[0].label} />
+                winnerId={bracketPicks['qf1'] ?? null} onPick={pick} label={qfMatches[0].label} />
               <MatchCard matchId="qf2" teamA={qfMatches[1].teamA} teamB={qfMatches[1].teamB}
-                winnerId={bracketPicks['qf2'] ?? null} onPick={setBracketPick} label={qfMatches[1].label} />
+                winnerId={bracketPicks['qf2'] ?? null} onPick={pick} label={qfMatches[1].label} />
             </div>
             {/* Нижняя пара → SF2 */}
             <div className="flex flex-col gap-2">
               <MatchCard matchId="qf3" teamA={qfMatches[2].teamA} teamB={qfMatches[2].teamB}
-                winnerId={bracketPicks['qf3'] ?? null} onPick={setBracketPick} label={qfMatches[2].label} />
+                winnerId={bracketPicks['qf3'] ?? null} onPick={pick} label={qfMatches[2].label} />
               <MatchCard matchId="qf4" teamA={qfMatches[3].teamA} teamB={qfMatches[3].teamB}
-                winnerId={bracketPicks['qf4'] ?? null} onPick={setBracketPick} label={qfMatches[3].label} />
+                winnerId={bracketPicks['qf4'] ?? null} onPick={pick} label={qfMatches[3].label} />
             </div>
           </div>
 
@@ -229,14 +238,14 @@ export default function PlayoffBracket() {
             <div className="flex-1 flex items-center py-3">
               <div className="w-full">
                 <MatchCard matchId="sf1" teamA={sfMatches[0].teamA} teamB={sfMatches[0].teamB}
-                  winnerId={bracketPicks['sf1'] ?? null} onPick={setBracketPick} label={sfMatches[0].label} />
+                  winnerId={bracketPicks['sf1'] ?? null} onPick={pick} label={sfMatches[0].label} />
               </div>
             </div>
             {/* SF2 — центр нижней половины */}
             <div className="flex-1 flex items-center py-3">
               <div className="w-full">
                 <MatchCard matchId="sf2" teamA={sfMatches[1].teamA} teamB={sfMatches[1].teamB}
-                  winnerId={bracketPicks['sf2'] ?? null} onPick={setBracketPick} label={sfMatches[1].label} />
+                  winnerId={bracketPicks['sf2'] ?? null} onPick={pick} label={sfMatches[1].label} />
               </div>
             </div>
           </div>
@@ -253,7 +262,7 @@ export default function PlayoffBracket() {
           <div className="w-[29%] flex items-center">
             <div className="w-full">
               <MatchCard matchId="gf1" teamA={gfMatch.teamA} teamB={gfMatch.teamB}
-                winnerId={bracketPicks['gf1'] ?? null} onPick={setBracketPick} label={gfMatch.label} />
+                winnerId={bracketPicks['gf1'] ?? null} onPick={pick} label={gfMatch.label} />
             </div>
           </div>
 

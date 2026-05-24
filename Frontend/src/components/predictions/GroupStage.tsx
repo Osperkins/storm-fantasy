@@ -13,7 +13,7 @@ const PLACE_LABELS: Record<number, string> = {
 
 const groups = generateGroups()
 
-export default function GroupStage() {
+export default function GroupStage({ disabled = false }: { disabled?: boolean }) {
   const { groupPlacements, setGroupPlacement } = usePredictionsStore(
     useShallow((s) => ({
       groupPlacements: selectGroupPlacements(s),
@@ -22,6 +22,7 @@ export default function GroupStage() {
   )
 
   const handlePick = (teamId: number, place: number, groupStandings: { team: { id: number } }[]) => {
+    if (disabled) return
     // Swap: if another team in this group already has this place, clear it
     const conflict = groupStandings.find(
       (s) => s.team.id !== teamId && groupPlacements[s.team.id] === place
@@ -38,7 +39,7 @@ export default function GroupStage() {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div className={`grid grid-cols-1 lg:grid-cols-2 gap-4 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
       {groups.map((group) => {
         return (
           <div
