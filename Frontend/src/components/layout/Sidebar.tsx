@@ -1,4 +1,4 @@
-import { Home, Trophy, Shield, Target, Settings, LogOut, TrendingUp } from 'lucide-react'
+import { Home, Trophy, Shield, Target, Settings, LogOut, TrendingUp, BookOpen } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
@@ -43,10 +43,11 @@ function TopPlayersBlock() {
 }
 
 const NAV_LINKS = [
-  { name: 'Главная',      icon: Home,   path: '/'            },
-  { name: 'Фэнтези',      icon: Shield, path: '/fantasy'     },
-  { name: 'Предсказания', icon: Target, path: '/predictions' },
-  { name: 'Лидерборд',    icon: Trophy, path: '/leaderboard' },
+  { name: 'Главная',      icon: Home,     path: '/'            },
+  { name: 'Фэнтези',      icon: Shield,   path: '/fantasy'     },
+  { name: 'Предсказания', icon: Target,   path: '/predictions' },
+  { name: 'Лидерборд',    icon: Trophy,   path: '/leaderboard' },
+  { name: 'Правила',      icon: BookOpen, path: '/rules'       },
 ]
 
 export default function Sidebar() {
@@ -61,7 +62,7 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="hidden lg:flex w-64 min-h-screen border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0">
+    <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">
 
       <NavLink to="/" className="block mb-8">
         <div className="text-2xl font-black text-cyan drop-shadow-[0_0_12px_rgba(0,229,255,0.7)]">STORM</div>

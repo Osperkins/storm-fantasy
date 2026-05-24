@@ -1,6 +1,8 @@
 import { LogOut, User } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import SocialLinks from './SocialLinks'
+import { useUserStore } from '../../store/userStore'
+import { useLeaderboardStore } from '../../store/leaderboardStore'
 
 const PAGE_TITLES: Record<string, string> = {
   '/':            'Главная',
@@ -9,16 +11,22 @@ const PAGE_TITLES: Record<string, string> = {
   '/leaderboard': 'Лидерборд',
   '/profile':     'Профиль',
   '/admin':       'Админ-панель',
+  '/rules':       'Правила',
 }
-import { useUserStore } from '../../store/userStore'
 
 export default function Topbar() {
   const user     = useUserStore((s) => s.user)
   const logout   = useUserStore((s) => s.logout)
   const navigate = useNavigate()
   const location = useLocation()
+  const entries  = useLeaderboardStore((s) => s.entries)
 
   const title = PAGE_TITLES[location.pathname] ?? ''
+
+  // Find current user rank from leaderboard entries
+  const userRank = user
+    ? entries.find((e) => e.login.toLowerCase() === user.login.toLowerCase())?.rank ?? null
+    : null
 
   const handleLogout = () => {
     logout()   // userStore.logout() now calls syncUserId('anonymous') internally
@@ -45,6 +53,11 @@ export default function Topbar() {
               onError={(e) => { e.currentTarget.style.display = 'none' }}
             />
             <span className="hidden sm:block text-sm font-semibold">{user.login}</span>
+            {userRank !== null && (
+              <span className="hidden sm:block text-xs font-black text-cyan/70 bg-cyan/10 border border-cyan/20 px-2 py-0.5 rounded-lg tabular-nums">
+                #{userRank}
+              </span>
+            )}
           </button>
           <button
             onClick={handleLogout}

@@ -8,6 +8,7 @@ import LeaderboardPage from '../pages/Leaderboard/LeaderboardPage'
 import PredictionsPage from '../pages/predictions/PredictionsPage'
 import ProfilePage     from '../pages/Profile/ProfilePage'
 import AdminPage       from '../pages/Admin/AdminPage'
+import RulesPage       from '../pages/Rules/RulesPage'
 import ProtectedRoute  from '../guards/ProtectedRoute'
 
 // FIX #14: global error boundary — replaces the default React white-screen crash
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
     errorElement: <ErrorBoundary />,
     children: [
       { index: true,         element: <HomePage /> },
+      { path: 'rules',       element: <RulesPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },
       { path: 'predictions', element: <PredictionsPage /> },
 

@@ -29,18 +29,6 @@ const FEATURES = [
   },
 ]
 
-const SCORING = [
-  { stat: 'Убийство',   pts: '+3.0'   },
-  { stat: 'Смерть',     pts: '−1.0'   },
-  { stat: 'Помощь',     pts: '+1.5'   },
-  { stat: 'Last Hit',   pts: '+0.003' },
-  { stat: 'GPM',        pts: '+0.002' },
-  { stat: 'Урон герою', pts: '+0.00005' },
-  { stat: 'Урон башне', pts: '+0.0001' },
-  { stat: 'Лечение',    pts: '+0.0001' },
-  { stat: 'Капитан',    pts: '×2'     },
-]
-
 const TIMELINE = [
   { day: '30 мая', time: '10:00', label: 'День 1 — старт матчей', lock: 'Лок ростеров в 10:00' },
   { day: '31 мая', time: '11:00', label: 'День 2 — финальный день', lock: 'Лок ростеров в 11:00' },
@@ -77,7 +65,7 @@ export default function HomePage() {
             {' '}и победи
           </h1>
 
-          <p className="mt-6 text-white/55 text-lg md:text-xl max-w-2xl leading-relaxed">
+          <p className="mt-6 text-white/55 text-lg md:text-xl max-w-2xl leading-relaxed mx-auto">
             Выбери лучших игроков турнира, назначь капитана и следи за своей командой
             в реальном времени. Лимит MMR — 30 000. Лучший ростер забирает приз.
           </p>
@@ -157,26 +145,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── SCORING ── */}
-      <section className="px-6 pb-20">
-        <h2 className="text-2xl font-black mb-6 text-white/80">Система очков</h2>
-        <div className="rounded-3xl border border-white/5 bg-white/[0.03] overflow-hidden">
-          <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-y divide-white/5">
-            {SCORING.map(({ stat, pts }) => (
-              <div key={stat} className="p-4 flex items-center justify-between gap-2">
-                <span className="text-sm text-white/60">{stat}</span>
-                <span className={`text-sm font-black tabular-nums ${
-                  pts.startsWith('−') ? 'text-red-400' :
-                  pts === '×2'        ? 'text-yellow-400' :
-                  'text-cyan'
-                }`}>
-                  {pts}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
 
     </div>
   )

@@ -5,7 +5,7 @@ import { Outlet } from 'react-router-dom'
 
 export default function MainLayout() {
   return (
-    <div className="min-h-screen bg-background text-white flex">
+    <div className="h-screen overflow-hidden bg-background text-white flex">
       
       {/* SIDEBAR */}
       <Sidebar />
