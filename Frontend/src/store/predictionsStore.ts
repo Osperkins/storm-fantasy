@@ -254,11 +254,27 @@ export const usePredictionsStore = create<PredictionsStore>()(
           // Санитизация bracketPicks: только known match ID с валидным teamId.
           // НЕ вызываем validateBracketPicks здесь — структурная валидация
           // происходит только при активном изменении пика пользователем.
-          // Иначе при загрузке мы бы стирали корректные сохранённые пики.
           const bracketPicks: Record<string, number> = {}
           for (const [k, v] of Object.entries(data.bracket_picks ?? {})) {
             const teamId = Number(v)
             if (ALL_BRACKET_KEYS.has(k) && teamId > 0) bracketPicks[k] = teamId
+          }
+
+          // ── Защита от перезаписи ────────────────────────────────────────────
+          // Если локальное состояние содержит БОЛЬШЕ пиков чем бэкенд — значит
+          // либо бэкенд не получил последнее сохранение (рефреш во время дебаунса),
+          // либо данные на бэкенде были сброшены.
+          // В этом случае LOCAL WINS: оставляем localStorage и пушим его на сервер.
+          const existing   = getU(get().byUser, currentUserId)
+          const localTotal = Object.keys(existing.bracketPicks).length +
+                             Object.keys(existing.groupPlacements).length
+          const backendTotal = Object.keys(bracketPicks).length +
+                               Object.keys(groupPlacements).length
+
+          if (localTotal > backendTotal) {
+            // Локальных пиков больше — сохраняем их на сервер вместо перезаписи
+            _scheduleSave(get, 0)
+            return
           }
 
           set((state) => ({
@@ -269,8 +285,6 @@ export const usePredictionsStore = create<PredictionsStore>()(
           }))
 
           // Если бэкенд хранил грязные данные в groupPlacements — пушим очищенную версию обратно.
-          // bracketPicks намеренно НЕ проверяем через validateBracketPicks, чтобы не стереть
-          // корректно сохранённые пики пользователя.
           const rawG = Object.keys(data.group_placements ?? {}).length
           if (rawG > Object.keys(groupPlacements).length) {
             fetch('/api/predictions', {
