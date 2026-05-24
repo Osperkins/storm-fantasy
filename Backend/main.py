@@ -29,9 +29,16 @@ app = FastAPI(title="Storm Fantasy API", version="1.0.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+# On Vercel the frontend and API share one origin — no real CORS needed.
+# FRONTEND_URL covers custom domain or *.vercel.app preview URLs.
+_extra_origin = os.environ.get("FRONTEND_URL", "")
+_origins = ["http://localhost:5173", "http://localhost:3000", "https://stormfantasy.gg"]
+if _extra_origin:
+    _origins.append(_extra_origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000", "https://stormfantasy.gg"],
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
