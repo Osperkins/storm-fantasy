@@ -319,7 +319,8 @@ export default function AdminPage() {
   }
 
   const [syncDay, setSyncDay] = useState<'' | '1' | '2'>('')
-  const [showAllUsers, setShowAllUsers] = useState(false)
+  const [showAllUsers,        setShowAllUsers]        = useState(false)
+  const [showAllParticipants, setShowAllParticipants] = useState(false)
   const [predForm, setPredForm]         = useState({ userId: '', pts: '' })
   const [predLoading, setPredLoading]   = useState(false)
 
@@ -1038,9 +1039,20 @@ export default function AdminPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            {sorted.map((entry, i) => (
+            {(showAllParticipants ? sorted : sorted.slice(0, 5)).map((entry, i) => (
               <ParticipantRow key={entry.id} entry={entry} rank={i + 1} />
             ))}
+            {sorted.length > 5 && (
+              <button
+                onClick={() => setShowAllParticipants((v) => !v)}
+                className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
+              >
+                {showAllParticipants
+                  ? <><ChevronUp size={13} /> Свернуть</>
+                  : <><ChevronDown size={13} /> Показать ещё {sorted.length - 5} {(sorted.length - 5) === 1 ? 'участника' : (sorted.length - 5) < 5 ? 'участника' : 'участников'}</>
+                }
+              </button>
+            )}
           </div>
         )}
       </div>
