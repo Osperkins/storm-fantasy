@@ -43,12 +43,12 @@ export default function Sidebar() {
   const { t } = useT()
 
   const NAV_LINKS = [
-    { nameKey: 'nav_home'        as const, icon: Home,     path: '/'            },
-    { nameKey: 'nav_fantasy'     as const, icon: Shield,   path: '/fantasy'     },
-    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions' },
-    { nameKey: 'nav_leaderboard' as const, icon: Trophy,   path: '/leaderboard' },
-    { nameKey: 'nav_rules'       as const, icon: BookOpen, path: '/rules'       },
-  ]
+    { nameKey: 'nav_home'        as const, icon: Home,     path: '/',            adminOnly: false },
+    { nameKey: 'nav_fantasy'     as const, icon: Shield,   path: '/fantasy',     adminOnly: false },
+    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions', adminOnly: true  },
+    { nameKey: 'nav_leaderboard' as const, icon: Trophy,   path: '/leaderboard', adminOnly: false },
+    { nameKey: 'nav_rules'       as const, icon: BookOpen, path: '/rules',       adminOnly: false },
+  ].filter((l) => !l.adminOnly || isAdmin)
 
   return (
     <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">

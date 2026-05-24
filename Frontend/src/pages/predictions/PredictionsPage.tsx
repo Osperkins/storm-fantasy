@@ -6,8 +6,7 @@ import toast from 'react-hot-toast'
 
 import GroupStage from '../../components/predictions/GroupStage'
 import PlayoffBracket from '../../components/predictions/PlayoffBracket'
-import { usePredictionsStore } from '../../store/predictionsStore'
-import { selectGroupPlacements, selectBracketPicks } from '../../store/predictionsStore'
+import { usePredictionsStore, selectGroupPlacements, selectBracketPicks, VALID_BRACKET_KEYS } from '../../store/predictionsStore'
 import { isFantasyLockedForDay } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
 import { teams } from '../../data/teams'
@@ -60,11 +59,10 @@ export default function PredictionsPage() {
   useEffect(() => { loadRef.current() }, [])  // run once on mount
 
   // Progress — only count valid entries (guards against legacy corrupted data)
-  const VALID_BRACKET_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
   const maxGroupPicks     = 8   // 4 groups × 2 qualifiers
   const maxBracketPicks   = 7   // 4 QF + 2 SF + 1 GF
   const totalGroupPicks   = Math.min(maxGroupPicks,   Object.values(groupPlacements).filter((v) => v > 0).length)
-  const totalBracketPicks = Math.min(maxBracketPicks, Object.keys(bracketPicks).filter((k) => VALID_BRACKET_SLOTS.has(k)).length)
+  const totalBracketPicks = Math.min(maxBracketPicks, Object.keys(bracketPicks).filter((k) => VALID_BRACKET_KEYS.has(k)).length)
 
   // Predicted champion
   const champId   = bracketPicks['gf1'] ?? null

@@ -2,16 +2,19 @@ import { Home, Trophy, Shield, Target, User } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 
-const links = [
-  { name: 'Главная',  icon: Home,   path: '/'            },
-  { name: 'Фэнтези',  icon: Shield, path: '/fantasy'     },
-  { name: 'Прогноз',  icon: Target, path: '/predictions' },
-  { name: 'Топ',      icon: Trophy, path: '/leaderboard' },
+const ALL_LINKS = [
+  { name: 'Главная',  icon: Home,   path: '/',            adminOnly: false },
+  { name: 'Фэнтези',  icon: Shield, path: '/fantasy',     adminOnly: false },
+  { name: 'Прогноз',  icon: Target, path: '/predictions', adminOnly: true  },
+  { name: 'Топ',      icon: Trophy, path: '/leaderboard', adminOnly: false },
 ]
 
 export default function MobileNavbar() {
   const user     = useUserStore((s) => s.user)
+  const isAdmin  = useUserStore((s) => s.isAdmin())
   const navigate = useNavigate()
+
+  const links = ALL_LINKS.filter((l) => !l.adminOnly || isAdmin)
 
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-black/80 backdrop-blur-2xl">
