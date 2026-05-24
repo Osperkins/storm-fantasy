@@ -8,58 +8,7 @@ import { useFantasyStore } from '../../store/fantasyStore'
 import { isFantasyLockedForDay, msUntilLock } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
 
-// ── Small header countdown ───────────────────────────────────────────
-function LockCountdown({ day }: { day: 1 | 2 }) {
-  const { t } = useT()
-  const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
-  useTournamentStore()
-
-  useEffect(() => {
-    setMs(msUntilLock(day))
-    const id = setInterval(() => setMs(msUntilLock(day)), 1000)
-    return () => clearInterval(id)
-  }, [day])
-
-  if (ms === null || ms <= 0) return null
-
-  const totalSecs = Math.floor(ms / 1000)
-  const days  = Math.floor(totalSecs / 86400)
-  const hours = Math.floor((totalSecs % 86400) / 3600)
-  const mins  = Math.floor((totalSecs % 3600) / 60)
-  const secs  = totalSecs % 60
-  const pad   = (n: number) => String(n).padStart(2, '0')
-
-  const timeStr = days > 0
-    ? `${days}д ${pad(hours)}:${pad(mins)}:${pad(secs)}`
-    : `${pad(hours)}:${pad(mins)}:${pad(secs)}`
-
-  const urgent  = ms < 10 * 60 * 1000
-  const warning = ms < 60 * 60 * 1000
-
-  return (
-    <div className={`rounded-2xl border px-4 py-2 flex items-center gap-2.5 transition-colors ${
-      urgent
-        ? 'border-red-400/30 bg-red-400/10 animate-pulse'
-        : warning
-          ? 'border-yellow-400/30 bg-yellow-400/10'
-          : 'border-white/10 bg-white/5'
-    }`}>
-      <Clock size={14} className={urgent ? 'text-red-400' : warning ? 'text-yellow-400' : 'text-white/40'} />
-      <div>
-        <div className="text-[10px] text-white/40 uppercase tracking-wider leading-none mb-0.5">
-          {t('fantasy_lock_label')}
-        </div>
-        <div className={`text-xl font-black tabular-nums leading-none ${
-          urgent ? 'text-red-300' : warning ? 'text-yellow-300' : ''
-        }`}>
-          {timeStr}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ── Big countdown replacing DashboardStats ───────────────────────────
+// ── Big countdown ────────────────────────────────────────────────────
 function BigCountdown({ day }: { day: 1 | 2 }) {
   const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
   useTournamentStore()
@@ -87,11 +36,11 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
   if (ms === null) return null
 
   const totalSecs = Math.floor(ms / 1000)
-  const d     = Math.floor(totalSecs / 86400)
-  const h     = Math.floor((totalSecs % 86400) / 3600)
-  const m     = Math.floor((totalSecs % 3600) / 60)
-  const s     = totalSecs % 60
-  const pad   = (n: number) => String(n).padStart(2, '0')
+  const d   = Math.floor(totalSecs / 86400)
+  const h   = Math.floor((totalSecs % 86400) / 3600)
+  const m   = Math.floor((totalSecs % 3600) / 60)
+  const s   = totalSecs % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
 
   const urgent  = ms < 10 * 60 * 1000
   const warning = ms < 60 * 60 * 1000
@@ -158,7 +107,7 @@ export default function FantasyPage() {
         </div>
       </header>
 
-      {/* BIG COUNTDOWN (replaces DashboardStats) */}
+      {/* BIG COUNTDOWN */}
       <section className="max-w-[1240px] mx-auto w-full px-4 pt-4">
         <BigCountdown day={currentDay as 1 | 2} />
       </section>
