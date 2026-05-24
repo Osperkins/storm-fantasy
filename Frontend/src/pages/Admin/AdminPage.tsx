@@ -586,66 +586,6 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
   )
 }
 
-// ── Player Pick Statistics ────────────────────────────────
-
-/**
- * allPickNicknames: flat array of every player nickname picked across ALL
- * users and both days (fetched from /api/leaderboard/admin/all-rosters).
- */
-function PlayerPickStats({ allPickNicknames }: { allPickNicknames: string[] }) {
-  const counts: Record<string, number> = {}
-  let totalPicks = 0
-
-  allPickNicknames.forEach((nick) => {
-    counts[nick] = (counts[nick] ?? 0) + 1
-    totalPicks++
-  })
-
-  const top10 = Object.entries(counts)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10)
-
-  if (top10.length === 0) return (
-    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
-      Нет данных о составах
-    </div>
-  )
-
-  const medals = ['🥇', '🥈', '🥉']
-
-  return (
-    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-3">
-      <div className="flex items-baseline gap-3">
-        <h2 className="text-xl font-black flex items-center gap-2">
-          <Users size={20} className="text-cyan" />
-          Топ-10 самых популярных игроков
-        </h2>
-        <span className="text-xs text-white/30">
-          всего {totalPicks} пиков · оба дня
-        </span>
-      </div>
-
-      <div className="space-y-1">
-        {top10.map(([nick, count], i) => (
-          <div key={nick} className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]">
-            <span className="w-7 text-center flex-shrink-0">
-              {i < 3
-                ? <span className="text-base">{medals[i]}</span>
-                : <span className="text-xs font-bold text-white/25">#{i + 1}</span>
-              }
-            </span>
-            <span className="flex-1 text-sm font-bold text-white/80 truncate">{nick}</span>
-            <span className="text-lg font-black text-cyan tabular-nums flex-shrink-0">{count}</span>
-            <span className="text-xs text-white/30 flex-shrink-0 tabular-nums w-20 text-right">
-              из {totalPicks} пиков
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 // ── Prediction Completers List ────────────────────────────
 
 function PredictionCompletersList({ byUser }: { byUser: ByUser }) {
