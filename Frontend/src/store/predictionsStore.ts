@@ -69,10 +69,20 @@ export const usePredictionsStore = create<PredictionsStore>()(
       setGroupPlacement: (teamId, place) => {
         const { byUser, currentUserId } = get()
         const u = getU(byUser, currentUserId)
+        // place=0 means "clear" — delete the key entirely so zeros never accumulate
+        // in the store or get pushed to the backend.
+        let newGroupPlacements: Record<number, number>
+        if (place === 0) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { [teamId]: _removed, ...rest } = u.groupPlacements
+          newGroupPlacements = rest
+        } else {
+          newGroupPlacements = { ...u.groupPlacements, [teamId]: place }
+        }
         set({
           byUser: {
             ...byUser,
-            [currentUserId]: { ...u, groupPlacements: { ...u.groupPlacements, [teamId]: place } },
+            [currentUserId]: { ...u, groupPlacements: newGroupPlacements },
           },
         })
         // Auto-save after user changes a group pick (debounced via module-level timer)
@@ -134,18 +144,13 @@ export const usePredictionsStore = create<PredictionsStore>()(
         const { byUser, currentUserId } = get()
         if (currentUserId === 'anonymous') return
         const u = getU(byUser, currentUserId)
-        // Strip zero-value group placements (place=0 means "cleared") before saving.
-        // Storing zeros in the DB causes them to be counted as valid picks on reload.
-        const cleanGroupPlacements = Object.fromEntries(
-          Object.entries(u.groupPlacements).filter(([, v]) => Number(v) > 0)
-        )
         try {
           await fetch('/api/predictions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({
-              group_placements: cleanGroupPlacements,
+              group_placements: u.groupPlacements,
               bracket_picks:    u.bracketPicks,
             }),
           })
@@ -205,6 +210,14 @@ export const usePredictionsStore = create<PredictionsStore>()(
                 [currentUserId]: { groupPlacements, bracketPicks },
               },
             }))
+
+            // If backend had zero-value group entries (legacy bad data), they got
+            // filtered above and cleaned state is now in the store. Re-save so the
+            // backend is cleaned up too and won't cause issues on next load.
+            const rawGroupCount = Object.keys(data.group_placements ?? {}).length
+            if (rawGroupCount > Object.keys(groupPlacements).length) {
+              _scheduleSave(get, 0)
+            }
           }
         } catch {
           // silent
