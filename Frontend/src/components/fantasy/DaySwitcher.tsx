@@ -57,22 +57,18 @@ export default function DaySwitcher() {
         const locked = isFantasyLockedForDay(day)
 
         return (
-          <div key={day} className="flex flex-col gap-1">
-            <button
-              onClick={() => setCurrentDay(day)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold transition-all ${
-                active
-                  ? 'border-cyan/30 bg-cyan/15 text-cyan'
-                  : 'border-white/10 bg-white/5 text-white/50 hover:text-white/80'
-              }`}
-            >
-              Day {day}
-              {locked && <Lock size={12} className="text-red-400" />}
-            </button>
-
-            {/* Countdown shown under the active day tab */}
-            {active && <LockTimer day={day} />}
-          </div>
+          <button
+            key={day}
+            onClick={() => setCurrentDay(day)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold transition-all ${
+              active
+                ? 'border-cyan/30 bg-cyan/15 text-cyan'
+                : 'border-white/10 bg-white/5 text-white/50 hover:text-white/80'
+            }`}
+          >
+            День {day}
+            {locked && <Lock size={12} className="text-red-400" />}
+          </button>
         )
       })}
     </div>
