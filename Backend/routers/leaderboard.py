@@ -6,11 +6,21 @@ POST /api/leaderboard/roster       — save roster (requires active session)
 POST /api/leaderboard/admin/scores — update fantasy points (admin only)
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_pool
 from services.redis_cache import cache_get, cache_set
 from routers.auth import require_session, require_admin
-from Schemas import RosterSubmitBody, AdminScoreUpdate
+from Schemas import RosterSubmitBody, AdminScoreUpdate, AdminDeleteRosterRequest
+from rate_limit import limiter
+
+# Allowlist of permitted fantasy-point column names (SQL injection guard)
+_VALID_FANTASY_COLS = frozenset({"fantasy_pts_day1", "fantasy_pts_day2"})
+
+def _day_col(day: int) -> str:
+    col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+    if col not in _VALID_FANTASY_COLS:
+        raise ValueError(f"Invalid fantasy column: {col!r}")
+    return col
 
 router = APIRouter()
 
@@ -80,7 +90,7 @@ async def _calc_roster_pts(pool, player_ids: list, captain_id: int | None, day: 
     """
     if not player_ids:
         return 0.0
-    col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+    col  = _day_col(day)   # validated against allowlist
     rows = await pool.fetch(
         f"SELECT id, {col} AS pts FROM players WHERE id = ANY($1)",
         player_ids,
@@ -95,7 +105,8 @@ async def _calc_roster_pts(pool, player_ids: list, captain_id: int | None, day: 
 
 
 @router.post("/roster")
-async def submit_roster(body: RosterSubmitBody, session: dict = Depends(require_session)):
+@limiter.limit("10/minute")
+async def submit_roster(request: Request, body: RosterSubmitBody, session: dict = Depends(require_session)):
     """
     Save a user's final roster.
     - user_id comes from the server session (prevents impersonation).
@@ -109,6 +120,16 @@ async def submit_roster(body: RosterSubmitBody, session: dict = Depends(require_
 
     pool = await get_pool()
     user_id = session["nickname"]   # authoritative: from server session
+
+    # Validate all submitted player_ids actually exist in the DB
+    existing = await pool.fetch(
+        "SELECT id FROM players WHERE id = ANY($1)",
+        body.player_ids,
+    )
+    found_ids = {row["id"] for row in existing}
+    invalid   = set(body.player_ids) - found_ids
+    if invalid:
+        raise HTTPException(status_code=400, detail=f"Unknown player id(s): {sorted(invalid)}")
 
     # Calculate points server-side (captain × 2, others × 1).
     # If players have no fantasy_pts yet (no STRATZ matches synced), falls back to
@@ -141,7 +162,8 @@ async def submit_roster(body: RosterSubmitBody, session: dict = Depends(require_
 
 
 @router.post("/admin/recalculate")
-async def recalculate_all_rosters(_: dict = Depends(require_admin)):
+@limiter.limit("5/minute")
+async def recalculate_all_rosters(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: recalculate total_pts for ALL rosters in the DB
     using current player fantasy points.
@@ -156,7 +178,7 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
     updated: list[int] = []
 
     for day in (1, 2):
-        col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+        col = _day_col(day)   # validated against allowlist
 
         # Guard: don't wipe manual scores when no match data exists yet.
         max_pts = await pool.fetchval(f"SELECT MAX({col}) FROM players")
@@ -203,13 +225,13 @@ async def recalculate_all_rosters(_: dict = Depends(require_admin)):
 
 
 @router.post("/admin/delete-roster")
-async def delete_roster(body: dict, _: dict = Depends(require_admin)):
+async def delete_roster(body: AdminDeleteRosterRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: completely remove all roster rows for a user (e.g. accidental stub).
     Body: { "user_id": "..." }
     Using POST (not DELETE) for reliable serverless routing.
     """
-    user_id = (body.get("user_id") or "").strip()
+    user_id = body.user_id.strip()
     if not user_id:
         raise HTTPException(status_code=400, detail="user_id is required")
     pool = await get_pool()
@@ -237,7 +259,8 @@ async def clear_all_rosters(_: dict = Depends(require_admin)):
 
 
 @router.post("/admin/scores")
-async def update_scores(body: AdminScoreUpdate, _: dict = Depends(require_admin)):
+@limiter.limit("30/minute")
+async def update_scores(request: Request, body: AdminScoreUpdate, _: dict = Depends(require_admin)):
     """
     Admin-only: set total_pts for a user's day roster after manual calculation.
     If the user has no roster row yet (submission failed), creates a stub row

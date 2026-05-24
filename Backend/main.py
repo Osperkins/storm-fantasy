@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -7,6 +8,8 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 load_dotenv()
+
+DEV_MODE = os.environ.get("DEV_MODE", "false").lower() == "true"
 
 # ── Rate limiter (shared across all routers via app.state) ─────────
 from rate_limit import limiter
@@ -39,6 +42,20 @@ app.include_router(players.router,     prefix="/api/players",     tags=["players
 app.include_router(matches.router,     prefix="/api/match",       tags=["matches"])
 app.include_router(leaderboard.router, prefix="/api/leaderboard", tags=["leaderboard"])
 app.include_router(backup.router,      prefix="/api/admin",       tags=["admin"])
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Attach security headers to every response."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"]  = "nosniff"
+    response.headers["X-Frame-Options"]          = "DENY"
+    response.headers["Referrer-Policy"]          = "strict-origin-when-cross-origin"
+    response.headers["X-XSS-Protection"]         = "1; mode=block"
+    if not DEV_MODE:
+        # HSTS: tell browsers to use HTTPS for 1 year
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
 
 @app.get("/health")
 async def health():

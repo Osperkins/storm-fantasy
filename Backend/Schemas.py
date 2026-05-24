@@ -74,6 +74,19 @@ class AuthResponse(BaseModel):
     nickname: str
     role: str
 
+
+# ── Admin request bodies ──────────────────────────────────────────
+
+class AdminSetPasswordRequest(BaseModel):
+    nickname:     str = Field(min_length=2, max_length=50)
+    new_password: str = Field(min_length=8, max_length=128)
+
+class AdminDeleteUserRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=50)
+
+class AdminDeleteRosterRequest(BaseModel):
+    user_id: str = Field(min_length=1, max_length=100)
+
 class LeaderboardEntry(BaseModel):
     id: str
     rank: int

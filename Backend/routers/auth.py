@@ -24,6 +24,7 @@ from Schemas import (
     NicknameCheckRequest, NicknameCheckResponse,
     AuthRegisterRequest, AuthLoginRequest, AuthResponse,
     PasswordResetRequest,
+    AdminSetPasswordRequest, AdminDeleteUserRequest,
 )
 from database import get_pool
 from services.redis_cache import get_redis
@@ -38,6 +39,15 @@ SESSION_TTL        = 60 * 60 * 24 * 7   # 7 days in seconds
 COOKIE_NAME        = "session_id"
 ADMIN_NICKS        = {n.lower() for n in os.environ.get("ADMIN_NICKNAMES", "0speryll").split(",")}
 REGISTRATION_CODE  = os.environ.get("REGISTRATION_CODE", "")   # empty = code check disabled
+
+# Pre-computed dummy hash used in login to guarantee constant-time
+# response regardless of whether the user account exists (timing attack guard).
+# Format: salt_hex$iterations$dk_hex — always fails verification.
+_TIMING_DUMMY_HASH = (
+    "00112233445566778899aabbccddeeff"   # 16-byte salt (hex)
+    "$260000$"
+    "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899"  # 32-byte dk (hex)
+)
 
 # ── Password helpers ──────────────────────────────────────────────
 
@@ -202,7 +212,12 @@ async def login(request: Request, body: AuthLoginRequest, response: Response):
         "SELECT nickname, password_hash, role FROM users WHERE nickname_lower = $1",
         body.nickname.lower(),
     )
-    if row is None or not _verify_password(body.password, row["password_hash"]):
+    # Always run _verify_password even when user doesn't exist so response
+    # time is constant — prevents timing-based username enumeration.
+    hash_to_check = row["password_hash"] if row is not None else _TIMING_DUMMY_HASH
+    password_ok   = _verify_password(body.password, hash_to_check)
+
+    if row is None or not password_ok:
         # Same error for both: don't leak which field was wrong
         raise HTTPException(status_code=401, detail="Неверный никнейм или пароль")
 
@@ -251,27 +266,20 @@ async def list_users(_: dict = Depends(require_admin)):
 
 
 @router.post("/admin/set-password")
-async def admin_set_password(body: dict, _: dict = Depends(require_admin)):
+async def admin_set_password(body: AdminSetPasswordRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: set a new password for any user.
     Does NOT require REGISTRATION_CODE — uses admin session instead.
     """
-    nickname    = (body.get("nickname") or "").strip()
-    new_password = (body.get("new_password") or "").strip()
-    if not nickname:
-        raise HTTPException(status_code=400, detail="nickname is required")
-    if len(new_password) < 8:
-        raise HTTPException(status_code=400, detail="Пароль минимум 8 символов")
-
     pool = await get_pool()
-    nick_lower = nickname.lower()
+    nick_lower = body.nickname.strip().lower()
     row = await pool.fetchrow(
         "SELECT nickname FROM users WHERE nickname_lower = $1", nick_lower
     )
     if not row:
-        raise HTTPException(status_code=404, detail=f"Пользователь «{nickname}» не найден")
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
 
-    pw_hash = _hash_password(new_password)
+    pw_hash = _hash_password(body.new_password)
     await pool.execute(
         "UPDATE users SET password_hash = $1 WHERE nickname_lower = $2",
         pw_hash, nick_lower,
@@ -280,17 +288,13 @@ async def admin_set_password(body: dict, _: dict = Depends(require_admin)):
 
 
 @router.post("/admin/delete-user")
-async def delete_user(body: dict, _: dict = Depends(require_admin)):
+async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: permanently delete a user account and all their rosters.
     Body: { "nickname": "..." }
     Using POST (not DELETE) for reliable serverless routing.
     """
-    nickname = (body.get("nickname") or "").strip()
-    if not nickname:
-        raise HTTPException(status_code=400, detail="nickname is required")
-
-    nick_lower = nickname.lower()
+    nick_lower = body.nickname.strip().lower()
 
     pool = await get_pool()
 

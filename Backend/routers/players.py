@@ -17,6 +17,19 @@ POINTS_URL  = f"https://opensheet.elk.sh/{SHEET_ID}/FantasyPoints"
 
 _VALID_ROLES = {"Carry", "Mid", "Offlane", "Support"}
 
+# Allowlist of permitted fantasy-point column names.
+# Used as a belt-and-suspenders guard before any f-string interpolation
+# so that a future refactor cannot accidentally introduce SQL injection.
+_VALID_FANTASY_COLS = frozenset({"fantasy_pts_day1", "fantasy_pts_day2"})
+
+
+def _day_col(day: int) -> str:
+    """Return the validated column name for fantasy points of the given day."""
+    col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+    if col not in _VALID_FANTASY_COLS:
+        raise ValueError(f"Invalid fantasy column: {col!r}")
+    return col
+
 
 def _stable_id(s: str) -> int:
     """djb2 hash — identical to frontend's stableId(nickname+':'+team)."""
@@ -50,8 +63,7 @@ async def get_players(day: int = Query(default=1, ge=1, le=2)):  # FIX #10
         return cached
 
     pool = await get_pool()
-    # FIX: use parameterised col selection to avoid SQL injection risk
-    col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+    col  = _day_col(day)   # validated against allowlist
 
     rows = await pool.fetch(f"""
         SELECT id, nickname, team, role, country, mmr,
