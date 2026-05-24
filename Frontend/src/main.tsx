@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import { useUserStore } from './store/userStore'
 import { initTheme } from './store/themeStore'
+import AppErrorBoundary from './components/ui/AppErrorBoundary'
 
 import { router } from './router'
 
@@ -18,7 +19,9 @@ ReactDOM.createRoot(
   document.getElementById('root')!
 ).render(
   <React.StrictMode>
-    <RouterProvider router={router} />
+    <AppErrorBoundary>
+      <RouterProvider router={router} />
+    </AppErrorBoundary>
 
     <Toaster
       position="top-right"
@@ -32,4 +35,5 @@ ReactDOM.createRoot(
       }}
     />
   </React.StrictMode>
+
 )

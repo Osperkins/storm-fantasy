@@ -1,4 +1,5 @@
-import { createBrowserRouter, Navigate, useRouteError, isRouteErrorResponse } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useRouteError, isRouteErrorResponse, useNavigate, useLocation } from 'react-router-dom'
+import { RefreshCw, Home, AlertTriangle, SearchX } from 'lucide-react'
 
 import MainLayout      from '../layouts/MainLayout'
 import AuthPage        from '../pages/Auth/AuthPage'
@@ -11,36 +12,94 @@ import AdminPage       from '../pages/Admin/AdminPage'
 import RulesPage       from '../pages/Rules/RulesPage'
 import ProtectedRoute  from '../guards/ProtectedRoute'
 
-// FIX #14: global error boundary — replaces the default React white-screen crash
-function ErrorBoundary() {
-  const error = useRouteError()
-  let message = 'Что-то пошло не так'
-  let detail  = ''
+// Standalone 404 page — rendered by the catch-all '*' route
+function NotFoundPage() {
+  const navigate  = useNavigate()
+  const location  = useLocation()
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-5 p-8 text-center bg-[#0A0A0F]">
+      <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center">
+        <SearchX size={28} className="text-white/40" />
+      </div>
+      <div className="space-y-2">
+        <h1 className="text-2xl font-black text-white">Страница не найдена</h1>
+        <p className="text-white/40 text-sm max-w-xs leading-relaxed">
+          Путь <span className="text-white/60 font-mono">{location.pathname}</span> не существует.
+        </p>
+      </div>
+      <button
+        onClick={() => navigate('/')}
+        className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
+      >
+        <Home size={14} />
+        На главную
+      </button>
+    </div>
+  )
+}
 
-  if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? 'Страница не найдена' : `Ошибка ${error.status}`
-    detail  = error.statusText
-  } else if (error instanceof Error) {
-    message = 'Что-то пошло не так'
-    // Only show technical detail in local dev; never expose stack trace to users
-    if (import.meta.env.DEV) detail = error.stack ?? error.message
-  }
+// Route-level error boundary — handles 404s, route crashes, loader errors.
+// Component render errors are caught by AppErrorBoundary in main.tsx.
+function ErrorBoundary() {
+  const error    = useRouteError()
+  const navigate = useNavigate()
+
+  const is404 = isRouteErrorResponse(error) && error.status === 404
+  const detail = import.meta.env.DEV && error instanceof Error
+    ? (error.stack ?? error.message)
+    : ''
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center bg-background">
-      <div className="text-6xl">💥</div>
-      <h1 className="text-2xl font-black text-white">{message}</h1>
-      {detail && import.meta.env.DEV && (
-        <pre className="max-w-lg text-xs text-white/30 whitespace-pre-wrap text-left bg-white/5 rounded-2xl p-4">
+    <div className="min-h-screen flex flex-col items-center justify-center gap-5 p-8 text-center bg-[#0A0A0F]">
+
+      <div className={`w-16 h-16 rounded-2xl flex items-center justify-center border ${
+        is404
+          ? 'bg-white/5 border-white/10'
+          : 'bg-red-500/10 border-red-500/20'
+      }`}>
+        {is404
+          ? <SearchX size={28} className="text-white/40" />
+          : <AlertTriangle size={28} className="text-red-400" />
+        }
+      </div>
+
+      <div className="space-y-2">
+        <h1 className="text-2xl font-black text-white">
+          {is404 ? 'Страница не найдена' : 'Что-то пошло не так'}
+        </h1>
+        <p className="text-white/40 text-sm max-w-xs leading-relaxed">
+          {is404
+            ? 'Такой страницы не существует. Возможно, ссылка устарела.'
+            : 'Произошла непредвиденная ошибка. Попробуй перезагрузить страницу.'
+          }
+        </p>
+      </div>
+
+      {detail && (
+        <pre className="max-w-md text-xs text-white/25 whitespace-pre-wrap text-left bg-white/5 rounded-2xl p-4 border border-white/5">
           {detail}
         </pre>
       )}
-      <a
-        href="/"
-        className="px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
-      >
-        На главную
-      </a>
+
+      <div className="flex gap-3">
+        {!is404 && (
+          <button
+            onClick={() => window.location.reload()}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
+          >
+            <RefreshCw size={14} />
+            Перезагрузить
+          </button>
+        )}
+        <button
+          onClick={() => navigate('/')}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 font-semibold text-sm hover:bg-white/10 transition-all"
+        >
+          <Home size={14} />
+          На главную
+        </button>
+      </div>
+
     </div>
   )
 }
@@ -74,6 +133,9 @@ export const router = createBrowserRouter([
 
       // Results removed from nav — content moved to /profile
       { path: 'results', element: <Navigate to="/profile" replace /> },
+
+      // Catch-all 404
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
 ])
