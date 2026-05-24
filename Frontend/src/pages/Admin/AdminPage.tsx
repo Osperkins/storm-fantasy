@@ -1388,11 +1388,14 @@ export default function AdminPage() {
             {backendByUser ? 'Обновить предсказания' : 'Загрузить предсказания'}
           </button>
         </div>
-        <PredictionCompletersList byUser={backendByUser ?? byUser} />
+        {predsFetching
+          ? <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm animate-pulse">Загрузка предсказаний…</div>
+          : <PredictionCompletersList byUser={backendByUser ?? {} as ByUser} />
+        }
       </div>
 
       {/* ─── Extended Prediction Statistics ────────────────────────────── */}
-      <PredictionStats byUser={backendByUser ?? byUser} actualResults={actualResults} />
+      {!predsFetching && <PredictionStats byUser={backendByUser ?? {} as ByUser} actualResults={actualResults} />}
 
       {/* All participants with rosters */}
       <div>

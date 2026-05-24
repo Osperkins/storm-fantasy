@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from 'react'
+import { useMemo, useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { Crown, Star, Target, Trophy, Swords, Users, Check, X } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
@@ -227,15 +227,26 @@ function BracketPredictionsCard({ bracketPicks, actualResults }: {
 export default function ProfilePage() {
   const user            = useUserStore((s) => s.user)
   const days            = useFantasyStore(selectDays)
-  const groupPlacements = usePredictionsStore(selectGroupPlacements)
-  const bracketPicks    = usePredictionsStore(selectBracketPicks)
-  const actualResults   = usePredictionsStore((s) => s.actualResults)
-  const getScore        = usePredictionsStore((s) => s.getScore)
+  const groupPlacements  = usePredictionsStore(selectGroupPlacements)
+  const bracketPicks     = usePredictionsStore(selectBracketPicks)
+  const actualResults    = usePredictionsStore((s) => s.actualResults)
+  const getScore         = usePredictionsStore((s) => s.getScore)
+  const loadFromBackend  = usePredictionsStore((s) => s.loadFromBackend)
+  const currentUserId    = usePredictionsStore((s) => s.currentUserId)
 
   const entries         = useLeaderboardStore((s) => s.entries)
   const fetchLeaderboard = useLeaderboardStore((s) => s.fetchLeaderboard)
 
   const score = useMemo(() => getScore(), [getScore, groupPlacements, bracketPicks, actualResults])
+
+  // Load predictions from backend on mount so profile shows up-to-date data
+  // even if the user hasn't visited the predictions page yet in this session.
+  const stableLoad = useCallback(() => {
+    if (currentUserId !== 'anonymous') loadFromBackend()
+  }, [currentUserId, loadFromBackend])
+  const loadRef = useRef(stableLoad)
+  loadRef.current = stableLoad
+  useEffect(() => { loadRef.current() }, [])
 
   // Refresh leaderboard to get accurate rank
   useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
