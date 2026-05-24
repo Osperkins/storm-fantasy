@@ -108,7 +108,7 @@ export const teams: Team[] = [
 
   {
     id: 16,
-    name: 'Darkest Souls',
+    name: 'Primal dance',
     logo:
       'https://placehold.co/64x64',
   },

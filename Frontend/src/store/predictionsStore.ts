@@ -251,14 +251,15 @@ export const usePredictionsStore = create<PredictionsStore>()(
             if (id > 0 && (place === 1 || place === 2)) groupPlacements[id] = place
           }
 
-          // Санитизация bracketPicks: только known match ID с валидным teamId,
-          // затем полная структурная валидация через bracketConfig
-          let bracketPicks: Record<string, number> = {}
+          // Санитизация bracketPicks: только known match ID с валидным teamId.
+          // НЕ вызываем validateBracketPicks здесь — структурная валидация
+          // происходит только при активном изменении пика пользователем.
+          // Иначе при загрузке мы бы стирали корректные сохранённые пики.
+          const bracketPicks: Record<string, number> = {}
           for (const [k, v] of Object.entries(data.bracket_picks ?? {})) {
             const teamId = Number(v)
             if (ALL_BRACKET_KEYS.has(k) && teamId > 0) bracketPicks[k] = teamId
           }
-          bracketPicks = validateBracketPicks(bracketPicks, getQualified(groupPlacements))
 
           set((state) => ({
             byUser: {
@@ -267,10 +268,11 @@ export const usePredictionsStore = create<PredictionsStore>()(
             },
           }))
 
-          // Если бэкенд хранил грязные данные — пушим очищенную версию обратно
+          // Если бэкенд хранил грязные данные в groupPlacements — пушим очищенную версию обратно.
+          // bracketPicks намеренно НЕ проверяем через validateBracketPicks, чтобы не стереть
+          // корректно сохранённые пики пользователя.
           const rawG = Object.keys(data.group_placements ?? {}).length
-          const rawB = Object.keys(data.bracket_picks ?? {}).length
-          if (rawG > Object.keys(groupPlacements).length || rawB > Object.keys(bracketPicks).length) {
+          if (rawG > Object.keys(groupPlacements).length) {
             fetch('/api/predictions', {
               method:  'POST',
               headers: { 'Content-Type': 'application/json' },
