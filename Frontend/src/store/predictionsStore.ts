@@ -1,103 +1,56 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import toast from 'react-hot-toast'
+
 import { calcPredictionScore } from '../services/predictions/predictionScoring'
 import type { PredictionResults, PredictionScore } from '../services/predictions/predictionScoring'
+
 import { getQualifiedTeams } from '../services/predictions/getQualifiedTeams'
+import { generateGroups }    from '../services/predictions/generateGroups'
+import {
+  ALL_BRACKET_KEYS,
+  validateBracketPicks,
+} from '../services/predictions/bracketConfig'
+import type { QualifiedMap } from '../services/predictions/bracketConfig'
 
-// ── Constants ─────────────────────────────────────────────────────────────────
-
-export const VALID_BRACKET_KEYS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
-
-// ── Bracket structure ─────────────────────────────────────────────────────────
+// ── Предвычисление групп (статично на всё время жизни приложения) ──────────────
 //
-// Which group positions feed each QF match.
-// Must mirror the matchup layout in PlayoffBracket.tsx.
-const QF_GROUP_SOURCES: Record<string, [string, string]> = {
-  qf1: ['A1', 'D2'],
-  qf2: ['B1', 'C2'],
-  qf3: ['C1', 'B2'],
-  qf4: ['D1', 'A2'],
-}
+// Нужно для swap-логики: зная teamId, сразу находим всех тиммейтов по группе.
+// generateGroups() — чистая функция от статичных teams → вызываем один раз.
 
-// Which two QF matches feed each SF match.
-const SF_FROM_QF: Record<string, [string, string]> = {
-  sf1: ['qf1', 'qf2'],
-  sf2: ['qf3', 'qf4'],
-}
+const _groups = generateGroups()
 
-// ── Bracket validation ────────────────────────────────────────────────────────
-//
-// After ANY pick change (group or bracket), run this function to strip
-// downstream picks that became inconsistent.  Returns a cleaned copy —
-// never mutates the input object.
-//
-// Invariants enforced (checked in order so each layer can depend on the one above):
-//   QF pick  ∈ {teamA, teamB} of that QF match (derived from group placements)
-//   SF pick  ∈ {winner of upstream QF-A, winner of upstream QF-B}
-//   GF pick  ∈ {winner of SF1, winner of SF2}
+/** teamId → [id других команд в той же группе] */
+const _groupmates = new Map<number, number[]>()
+_groups.forEach((group) => {
+  const ids = group.standings.map((s) => s.team.id)
+  ids.forEach((id) => _groupmates.set(id, ids.filter((x) => x !== id)))
+})
 
-function validateBracketPicks(
-  bracketPicks: Record<string, number>,
-  groupPlacements: Record<number, number>,
-): Record<string, number> {
-  const qualified = getQualifiedTeams(groupPlacements) as Record<string, { id: number } | null>
-  let p = { ...bracketPicks }
-
-  // 1. QF picks — must be one of the two teams in that match
-  for (const [qfId, [posA, posB]] of Object.entries(QF_GROUP_SOURCES)) {
-    const pick = p[qfId]
-    if (!pick) continue
-    const idA = qualified[posA]?.id
-    const idB = qualified[posB]?.id
-    if (pick !== idA && pick !== idB) delete p[qfId]
-  }
-
-  // 2. SF picks — must be the winner of one of the two upstream QFs
-  for (const [sfId, [qfA, qfB]] of Object.entries(SF_FROM_QF)) {
-    const pick = p[sfId]
-    if (!pick) continue
-    if (pick !== p[qfA] && pick !== p[qfB]) delete p[sfId]
-  }
-
-  // 3. GF pick — must be the winner of SF1 or SF2
-  if (p['gf1'] && p['gf1'] !== p['sf1'] && p['gf1'] !== p['sf2']) delete p['gf1']
-
-  return p
-}
-
-// ── Types ─────────────────────────────────────────────────────────────────────
+// ── Типы ──────────────────────────────────────────────────────────────────────
 
 interface UserPredictions {
-  /** teamId → place (only 1 or 2; key is absent if team not picked) */
+  /** teamId → место (только 1 или 2; ключ отсутствует если не выбрано) */
   groupPlacements: Record<number, number>
-  /** matchId → teamId (only keys from VALID_BRACKET_KEYS) */
+  /** matchId → teamId; только ключи из ALL_BRACKET_KEYS */
   bracketPicks:    Record<string, number>
 }
 
-const EMPTY_PREDS: UserPredictions = { groupPlacements: {}, bracketPicks: {} }
-const EMPTY_ACTUAL: PredictionResults = {
-  actualGroupPlacements: {},
-  actualBracketResults:  {},
-}
+const EMPTY_PREDS: UserPredictions  = { groupPlacements: {}, bracketPicks: {} }
+const EMPTY_ACTUAL: PredictionResults = { actualGroupPlacements: {}, actualBracketResults: {} }
 
 function getU(byUser: Record<string, UserPredictions>, userId: string): UserPredictions {
   return byUser[userId] ?? EMPTY_PREDS
 }
 
-// ── Pending-save flag ─────────────────────────────────────────────────────────
+// ── Флаг ожидающего сохранения ─────────────────────────────────────────────────
 //
-// Set to true as soon as the user makes any pick (before the debounced save).
-// Set to false after saveToBackend completes (success or fail).
+// Устанавливается в true при любом изменении пика (до дебаунсированного сейва).
+// Сбрасывается после завершения saveToBackend (успех или ошибка).
 //
-// Used by loadFromBackend: if _pendingSave is true, we skip overwriting local
-// state with backend data — the user has unpersisted changes that are more
-// recent than what the server knows about.
-//
-// This is the only reliable guard against the race condition where navigating
-// between pages triggers loadFromBackend while a debounced save is in flight.
-// Count-based comparison (old approach) fails when the user CHANGES a pick
-// (count stays the same, so backend wins and overwrites the change).
+// Используется в loadFromBackend: если _pendingSave = true, не перезаписываем
+// локальное состояние данными бэкенда — у пользователя есть несохранённые
+// изменения, актуальнее того что знает сервер.
 
 let _saveTimer: ReturnType<typeof setTimeout> | null = null
 let _pendingSave = false
@@ -112,7 +65,13 @@ function _scheduleSave(get: () => PredictionsStore, delay = 400) {
   }, delay)
 }
 
-// ── Store interface ───────────────────────────────────────────────────────────
+// ── Хелпер: получить qualified-карту из groupPlacements ───────────────────────
+
+function getQualified(groupPlacements: Record<number, number>): QualifiedMap {
+  return getQualifiedTeams(groupPlacements) as QualifiedMap
+}
+
+// ── Интерфейс стора ──────────────────────────────────────────────────────────
 
 interface PredictionsStore {
   byUser:        Record<string, UserPredictions>
@@ -120,22 +79,29 @@ interface PredictionsStore {
   actualResults: PredictionResults
 
   setCurrentUser:       (userId: string) => void
+  /**
+   * Выбрать место (1 или 2) для команды в группе.
+   * - Повторный клик на ту же команду+место → снимает пик (toggle-off).
+   * - Если в группе уже есть команда на этом месте → она вытесняется (swap).
+   * - place = 0 → явный деселект (обратная совместимость).
+   * - Каскадно сбрасывает bracket-пики, ставшие невалидными.
+   */
   setGroupPlacement:    (teamId: number, place: number) => void
+  /**
+   * Выбрать победителя матча bracket.
+   * - Повторный клик на ту же команду → снимает пик (toggle-off).
+   * - Каскадно сбрасывает downstream пики, ставшие невалидными.
+   */
   setBracketPick:       (matchId: string, teamId: number) => void
   resetPredictions:     () => void
   setActualResults:     (r: PredictionResults) => void
   getScore:             () => PredictionScore
   migrateFromAnonymous: (userId: string) => void
-  /** Persist current user's picks to the backend (requires active session). */
   saveToBackend:        () => Promise<void>
-  /**
-   * Load current user's picks from the backend and replace local state.
-   * Skipped if there are unsaved local changes (_pendingSave = true).
-   */
   loadFromBackend:      () => Promise<void>
 }
 
-// ── Store ─────────────────────────────────────────────────────────────────────
+// ── Стор ──────────────────────────────────────────────────────────────────────
 
 export const usePredictionsStore = create<PredictionsStore>()(
   persist(
@@ -146,63 +112,58 @@ export const usePredictionsStore = create<PredictionsStore>()(
 
       setCurrentUser: (userId) => set({ currentUserId: userId }),
 
+      // ── setGroupPlacement ──────────────────────────────────────────────────
       setGroupPlacement: (teamId, place) => {
         const { byUser, currentUserId } = get()
         const u = getU(byUser, currentUserId)
 
-        // place=0 means "deselect" — delete the key so zeros never enter the store.
-        // This prevents zeros from being saved to the backend and causing
-        // "picks lost after refresh" bugs (zeros get filtered on load → empty groups).
-        let newGroupPlacements: Record<number, number>
-        if (place === 0) {
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { [teamId]: _removed, ...rest } = u.groupPlacements
-          newGroupPlacements = rest
+        let newGroup = { ...u.groupPlacements }
+
+        if (place === 0 || newGroup[teamId] === place) {
+          // Деселект: place=0 (явный) или toggle-off (повторный клик)
+          delete newGroup[teamId]
         } else {
-          newGroupPlacements = { ...u.groupPlacements, [teamId]: place }
+          // Swap: если в этой же группе уже занято это место — вытесняем
+          const mates = _groupmates.get(teamId) ?? []
+          const conflict = mates.find((id) => newGroup[id] === place)
+          if (conflict !== undefined) delete newGroup[conflict]
+          newGroup[teamId] = place
         }
 
-        // Cascade: when group placements change, qualified teams change, so
-        // QF matchups change. Revalidate the whole bracket to drop any picks
-        // that no longer match the updated matchups.
-        const newBracketPicks = validateBracketPicks(u.bracketPicks, newGroupPlacements)
+        // Каскад: пересчитываем qualified и валидируем bracket
+        const newBracket = validateBracketPicks(u.bracketPicks, getQualified(newGroup))
 
         set({
           byUser: {
             ...byUser,
-            [currentUserId]: { ...u, groupPlacements: newGroupPlacements, bracketPicks: newBracketPicks },
+            [currentUserId]: { groupPlacements: newGroup, bracketPicks: newBracket },
           },
         })
         _scheduleSave(get)
       },
 
+      // ── setBracketPick ─────────────────────────────────────────────────────
       setBracketPick: (matchId, teamId) => {
         const { byUser, currentUserId } = get()
         const u = getU(byUser, currentUserId)
 
-        const currentPick = u.bracketPicks[matchId]
+        let newBracket = { ...u.bracketPicks }
 
-        // Toggle off: clicking the already-selected winner deselects it
-        // (mirrors GroupStage behaviour; avoids phantom saves with no visible change).
-        let newBracketPicks: Record<string, number>
-        if (currentPick === teamId) {
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          const { [matchId]: _removed, ...rest } = u.bracketPicks
-          newBracketPicks = rest
-          // No toast on deselect — the pick is gone, nothing to confirm.
+        if (newBracket[matchId] === teamId) {
+          // Toggle-off: повторный клик снимает пик
+          delete newBracket[matchId]
         } else {
-          newBracketPicks = { ...u.bracketPicks, [matchId]: teamId }
+          newBracket[matchId] = teamId
           toast.success('Пик сохранён')
         }
 
-        // Cascade: strip any downstream picks that became invalid because
-        // this match's winner changed (or was cleared).
-        newBracketPicks = validateBracketPicks(newBracketPicks, u.groupPlacements)
+        // Каскад: downstream пики, которые зависели от этого матча
+        newBracket = validateBracketPicks(newBracket, getQualified(u.groupPlacements))
 
         set({
           byUser: {
             ...byUser,
-            [currentUserId]: { ...u, bracketPicks: newBracketPicks },
+            [currentUserId]: { ...u, bracketPicks: newBracket },
           },
         })
         _scheduleSave(get)
@@ -212,7 +173,6 @@ export const usePredictionsStore = create<PredictionsStore>()(
         const { byUser, currentUserId } = get()
         set({ byUser: { ...byUser, [currentUserId]: EMPTY_PREDS } })
         toast.success('Предсказания сброшены')
-        // Immediately save the empty state so the backend is also cleared.
         _scheduleSave(get, 0)
       },
 
@@ -229,6 +189,7 @@ export const usePredictionsStore = create<PredictionsStore>()(
           const anonData = state.byUser['anonymous']
           const userData = state.byUser[userId]
           if (!anonData) return {}
+
           const anonHasPicks =
             Object.keys(anonData.groupPlacements).length > 0 ||
             Object.keys(anonData.bracketPicks).length > 0
@@ -236,7 +197,9 @@ export const usePredictionsStore = create<PredictionsStore>()(
             userData &&
             (Object.keys(userData.groupPlacements).length > 0 ||
              Object.keys(userData.bracketPicks).length > 0)
+
           if (!anonHasPicks || userHasPicks) return {}
+
           return {
             byUser: {
               ...state.byUser,
@@ -253,7 +216,7 @@ export const usePredictionsStore = create<PredictionsStore>()(
         const u = getU(byUser, currentUserId)
         try {
           await fetch('/api/predictions', {
-            method: 'POST',
+            method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({
@@ -262,17 +225,14 @@ export const usePredictionsStore = create<PredictionsStore>()(
             }),
           })
         } catch {
-          // Silent — backend unavailable during local dev or network hiccup.
+          // Silent — бэкенд недоступен в локальной разработке или сбой сети
         }
       },
 
       loadFromBackend: async () => {
         const { currentUserId } = get()
         if (currentUserId === 'anonymous') return
-
-        // User has unsaved local changes — skip overwriting to avoid losing them.
-        // The debounced save will complete within 400 ms and update the backend.
-        if (_pendingSave) return
+        if (_pendingSave) return   // есть несохранённые локальные изменения
 
         try {
           const res = await fetch('/api/predictions/my', { credentials: 'include' })
@@ -283,31 +243,23 @@ export const usePredictionsStore = create<PredictionsStore>()(
             bracket_picks:    Record<string, number>
           }
 
-          // Sanitize group placements:
-          //   - convert string keys to numbers
-          //   - only accept place 1 or 2 (anything else is invalid or a legacy zero)
+          // Санитизация groupPlacements: строковые ключи → числовые, только place 1|2
           const groupPlacements: Record<number, number> = {}
           for (const [k, v] of Object.entries(data.group_placements ?? {})) {
             const id    = Number(k)
             const place = Number(v)
-            if (id > 0 && (place === 1 || place === 2)) {
-              groupPlacements[id] = place
-            }
+            if (id > 0 && (place === 1 || place === 2)) groupPlacements[id] = place
           }
 
-          // Sanitize bracket picks: only keep known match IDs with valid team IDs,
-          // then run validateBracketPicks to enforce structural consistency.
+          // Санитизация bracketPicks: только known match ID с валидным teamId,
+          // затем полная структурная валидация через bracketConfig
           let bracketPicks: Record<string, number> = {}
           for (const [k, v] of Object.entries(data.bracket_picks ?? {})) {
             const teamId = Number(v)
-            if (VALID_BRACKET_KEYS.has(k) && teamId > 0) {
-              bracketPicks[k] = teamId
-            }
+            if (ALL_BRACKET_KEYS.has(k) && teamId > 0) bracketPicks[k] = teamId
           }
-          bracketPicks = validateBracketPicks(bracketPicks, groupPlacements)
+          bracketPicks = validateBracketPicks(bracketPicks, getQualified(groupPlacements))
 
-          // Backend is source of truth — replace local state.
-          // (_pendingSave guard above ensures no unsaved picks are overwritten)
           set((state) => ({
             byUser: {
               ...state.byUser,
@@ -315,24 +267,15 @@ export const usePredictionsStore = create<PredictionsStore>()(
             },
           }))
 
-          // If backend had dirty entries (legacy zeros, invalid keys, or now-invalid
-          // bracket picks), they were silently dropped above. Push the clean version
-          // back so the backend is repaired and future loads don't filter out anything.
-          const rawGroupCount   = Object.keys(data.group_placements ?? {}).length
-          const rawBracketCount = Object.keys(data.bracket_picks ?? {}).length
-          const cleanGroupCount   = Object.keys(groupPlacements).length
-          const cleanBracketCount = Object.keys(bracketPicks).length
-
-          if (rawGroupCount > cleanGroupCount || rawBracketCount > cleanBracketCount) {
-            // Fire-and-forget: don't set _pendingSave so loadFromBackend isn't blocked
+          // Если бэкенд хранил грязные данные — пушим очищенную версию обратно
+          const rawG = Object.keys(data.group_placements ?? {}).length
+          const rawB = Object.keys(data.bracket_picks ?? {}).length
+          if (rawG > Object.keys(groupPlacements).length || rawB > Object.keys(bracketPicks).length) {
             fetch('/api/predictions', {
-              method: 'POST',
+              method:  'POST',
               headers: { 'Content-Type': 'application/json' },
               credentials: 'include',
-              body: JSON.stringify({
-                group_placements: groupPlacements,
-                bracket_picks:    bracketPicks,
-              }),
+              body: JSON.stringify({ group_placements: groupPlacements, bracket_picks: bracketPicks }),
             }).catch(() => {})
           }
         } catch {
@@ -344,10 +287,13 @@ export const usePredictionsStore = create<PredictionsStore>()(
   )
 )
 
-// ── Selectors ─────────────────────────────────────────────────────────────────
+// ── Экспортируемые константы и селекторы ──────────────────────────────────────
+
+/** Все допустимые ключи bracket-матчей (переиспользуется в PredictionsPage) */
+export { ALL_BRACKET_KEYS as VALID_BRACKET_KEYS }
 
 export const selectGroupPlacements = (s: ReturnType<typeof usePredictionsStore.getState>) =>
-  getU(s.byUser, s.currentUserId).groupPlacements
+  (s.byUser[s.currentUserId] ?? EMPTY_PREDS).groupPlacements
 
 export const selectBracketPicks = (s: ReturnType<typeof usePredictionsStore.getState>) =>
-  getU(s.byUser, s.currentUserId).bracketPicks
+  (s.byUser[s.currentUserId] ?? EMPTY_PREDS).bracketPicks
