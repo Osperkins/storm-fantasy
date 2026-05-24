@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import SocialLinks from './SocialLinks'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
-import { useLanguageStore } from '../../store/languageStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 
@@ -25,9 +24,6 @@ export default function Topbar() {
   const navigate = useNavigate()
   const location = useLocation()
   const entries  = useLeaderboardStore((s) => s.entries)
-  const lang     = useLanguageStore((s) => s.lang)
-  const setLang  = useLanguageStore((s) => s.setLang)
-
   const [isLight, setIsLight] = useState(
     () => document.documentElement.classList.contains('light')
   )
