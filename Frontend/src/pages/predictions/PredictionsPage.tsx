@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { RotateCcw, Target, Trophy, Save, Lock } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -33,14 +34,38 @@ export default function PredictionsPage() {
   useTournamentStore()
   const locked = isFantasyLockedForDay(1)
 
-  const { groupPlacements, bracketPicks, resetPredictions } =
+  const { groupPlacements, bracketPicks, resetPredictions, currentUserId, saveToBackend, loadFromBackend } =
     usePredictionsStore(
       useShallow((s) => ({
-        groupPlacements: selectGroupPlacements(s),
-        bracketPicks:    selectBracketPicks(s),
+        groupPlacements:  selectGroupPlacements(s),
+        bracketPicks:     selectBracketPicks(s),
         resetPredictions: s.resetPredictions,
+        currentUserId:    s.currentUserId,
+        saveToBackend:    s.saveToBackend,
+        loadFromBackend:  s.loadFromBackend,
       }))
     )
+
+  // On mount (and when user changes): load latest picks from backend
+  useEffect(() => {
+    if (currentUserId !== 'anonymous') {
+      loadFromBackend()
+    }
+  }, [currentUserId, loadFromBackend])
+
+  // Auto-save to backend 600ms after any pick change (debounced)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (currentUserId === 'anonymous') return
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => {
+      saveToBackend()
+    }, 600)
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupPlacements, bracketPicks])
 
   // Progress
   const totalGroupPicks   = Object.values(groupPlacements).filter((v) => v > 0).length
@@ -57,7 +82,8 @@ export default function PredictionsPage() {
     if (window.confirm('Сбросить все предсказания?')) resetPredictions()
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    await saveToBackend()
     toast.success('Прогноз сохранён ✓', { duration: 2000 })
   }
 

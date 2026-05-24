@@ -35,6 +35,10 @@ interface PredictionsStore {
   setActualResults:     (r: PredictionResults) => void
   getScore:             () => PredictionScore
   migrateFromAnonymous: (userId: string) => void
+  /** Save current user's picks to the backend (requires active session). */
+  saveToBackend:        () => Promise<void>
+  /** Load current user's picks from the backend and merge into store. */
+  loadFromBackend:      () => Promise<void>
 }
 
 export const usePredictionsStore = create<PredictionsStore>()(
@@ -102,6 +106,63 @@ export const usePredictionsStore = create<PredictionsStore>()(
             },
           }
         })
+      },
+
+      saveToBackend: async () => {
+        const { byUser, currentUserId } = get()
+        if (currentUserId === 'anonymous') return
+        const u = getU(byUser, currentUserId)
+        try {
+          await fetch('/api/predictions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              group_placements: u.groupPlacements,
+              bracket_picks:    u.bracketPicks,
+            }),
+          })
+        } catch {
+          // silent: backend unavailable during local dev
+        }
+      },
+
+      loadFromBackend: async () => {
+        const { currentUserId } = get()
+        if (currentUserId === 'anonymous') return
+        try {
+          const res = await fetch('/api/predictions/my', { credentials: 'include' })
+          if (!res.ok) return
+          const data = await res.json() as {
+            group_placements: Record<string, number>
+            bracket_picks:    Record<string, number>
+          }
+          // JSON object keys are always strings; convert back to numbers for groupPlacements
+          const groupPlacements: Record<number, number> = {}
+          for (const [k, v] of Object.entries(data.group_placements ?? {})) {
+            groupPlacements[Number(k)] = Number(v)
+          }
+          const bracketPicks: Record<string, number> = {}
+          for (const [k, v] of Object.entries(data.bracket_picks ?? {})) {
+            bracketPicks[k] = Number(v)
+          }
+          // Prefer backend if it has equal or more picks than local state
+          const localU = getU(get().byUser, currentUserId)
+          const localTotal   = Object.keys(localU.groupPlacements).length +
+                               Object.keys(localU.bracketPicks).length
+          const backendTotal = Object.keys(groupPlacements).length +
+                               Object.keys(bracketPicks).length
+          if (backendTotal >= localTotal) {
+            set((state) => ({
+              byUser: {
+                ...state.byUser,
+                [currentUserId]: { groupPlacements, bracketPicks },
+              },
+            }))
+          }
+        } catch {
+          // silent
+        }
       },
     }),
     { name: 'storm-predictions-v3', storage: createJSONStorage(() => localStorage) }

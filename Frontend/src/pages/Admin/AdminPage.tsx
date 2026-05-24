@@ -588,20 +588,17 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
 
 // ── Player Pick Statistics ────────────────────────────────
 
-function PlayerPickStats({ entries }: { entries: import('../../store/leaderboardStore').LeaderboardEntry[] }) {
-  // Total individual roster slots filled across all users and both days
+/**
+ * allPickNicknames: flat array of every player nickname picked across ALL
+ * users and both days (fetched from /api/leaderboard/admin/all-rosters).
+ */
+function PlayerPickStats({ allPickNicknames }: { allPickNicknames: string[] }) {
   const counts: Record<string, number> = {}
   let totalPicks = 0
 
-  entries.forEach((e) => {
-    e.day1?.playerNicknames.forEach((nick) => {
-      counts[nick] = (counts[nick] ?? 0) + 1
-      totalPicks++
-    })
-    e.day2?.playerNicknames.forEach((nick) => {
-      counts[nick] = (counts[nick] ?? 0) + 1
-      totalPicks++
-    })
+  allPickNicknames.forEach((nick) => {
+    counts[nick] = (counts[nick] ?? 0) + 1
+    totalPicks++
   })
 
   const top10 = Object.entries(counts)
@@ -732,8 +729,28 @@ export default function AdminPage() {
   const locked            = useTournamentStore((s) => s.fantasyLocked)
   const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
 
-  // Refresh leaderboard data every time the admin page is opened
-  useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
+  // ── Backend predictions (all users) ──────────────────────
+  const [backendByUser,        setBackendByUser]        = useState<ByUser | null>(null)
+  const [predsFetching,        setPredsFetching]        = useState(false)
+
+  const fetchBackendPredictions = useCallback(async () => {
+    setPredsFetching(true)
+    try {
+      const res = await fetch('/api/predictions/admin/all', { credentials: 'include' })
+      if (res.ok) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        setBackendByUser(await res.json() as any as ByUser)
+      }
+    } catch { /* ignore */ } finally {
+      setPredsFetching(false)
+    }
+  }, [])
+
+  // Refresh all data every time the admin page is opened
+  useEffect(() => {
+    fetchLeaderboard()
+    fetchBackendPredictions()
+  }, [fetchLeaderboard, fetchBackendPredictions])
 
   if (!isAdmin) return <Navigate to="/" replace />
 
@@ -1076,7 +1093,8 @@ export default function AdminPage() {
 
       {/* Stats */}
       {(() => {
-        const predCount = Object.values(byUser).filter(
+        const effectiveByUser = backendByUser ?? byUser
+        const predCount = Object.values(effectiveByUser).filter(
           (u) => Object.keys(u.bracketPicks).length > 0 || Object.keys(u.groupPlacements).length > 0
         ).length
         return (
@@ -1381,13 +1399,22 @@ export default function AdminPage() {
       </div>
 
       {/* ─── Who filled predictions ─────────────────────────────────── */}
-      <PredictionCompletersList byUser={byUser} />
+      <div className="space-y-1">
+        <div className="flex items-center justify-end">
+          <button
+            onClick={fetchBackendPredictions}
+            disabled={predsFetching}
+            className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
+          >
+            <RefreshCw size={12} className={predsFetching ? 'animate-spin' : ''} />
+            {backendByUser ? 'Обновить предсказания' : 'Загрузить предсказания'}
+          </button>
+        </div>
+        <PredictionCompletersList byUser={backendByUser ?? byUser} />
+      </div>
 
       {/* ─── Extended Prediction Statistics ────────────────────────────── */}
-      <PredictionStats byUser={byUser} actualResults={actualResults} />
-
-      {/* ─── Player Pick Statistics ──────────────────────────────────── */}
-      <PlayerPickStats entries={entries} />
+      <PredictionStats byUser={backendByUser ?? byUser} actualResults={actualResults} />
 
       {/* All participants with rosters */}
       <div>

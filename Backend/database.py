@@ -61,6 +61,12 @@ CREATE TABLE IF NOT EXISTS users (
     role         TEXT NOT NULL DEFAULT 'player',
     created_at   TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS predictions (
+    user_id          TEXT NOT NULL UNIQUE,
+    group_placements JSONB NOT NULL DEFAULT '{}',
+    bracket_picks    JSONB NOT NULL DEFAULT '{}',
+    updated_at       TIMESTAMPTZ DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS idx_pms_player  ON player_match_stats(player_id);
 CREATE INDEX IF NOT EXISTS idx_pms_match   ON player_match_stats(match_id);
 CREATE INDEX IF NOT EXISTS idx_rosters_user ON rosters(user_id);

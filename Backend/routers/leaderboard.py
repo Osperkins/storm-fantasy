@@ -244,6 +244,46 @@ async def delete_roster(body: AdminDeleteRosterRequest, _: dict = Depends(requir
     return {"ok": True, "deleted_rows": deleted}
 
 
+@router.get("/admin/all-rosters")
+async def get_all_rosters_admin(_: dict = Depends(require_admin)):
+    """
+    Admin-only: return every submitted roster with resolved player nicknames.
+    Used by the admin panel to compute accurate player-pick statistics
+    across all users (not just the current browser's local snapshots).
+
+    Returns a flat list of { user_id, day, player_nicknames }.
+    """
+    pool = await get_pool()
+
+    rows = await pool.fetch(
+        "SELECT user_id, day, player_ids FROM rosters ORDER BY user_id, day"
+    )
+    if not rows:
+        return []
+
+    # Collect every player id referenced in any roster (one DB round-trip)
+    all_ids: set[int] = set()
+    for row in rows:
+        all_ids.update(row["player_ids"] or [])
+
+    id_to_nick: dict[int, str] = {}
+    if all_ids:
+        player_rows = await pool.fetch(
+            "SELECT id, nickname FROM players WHERE id = ANY($1)",
+            list(all_ids),
+        )
+        id_to_nick = {r["id"]: r["nickname"] for r in player_rows}
+
+    return [
+        {
+            "user_id":          row["user_id"],
+            "day":              row["day"],
+            "player_nicknames": [id_to_nick.get(pid, f"#{pid}") for pid in (row["player_ids"] or [])],
+        }
+        for row in rows
+    ]
+
+
 @router.post("/admin/clear-all-rosters")
 async def clear_all_rosters(_: dict = Depends(require_admin)):
     """
