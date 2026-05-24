@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, BarChart3, TrendingUp } from 'lucide-react'
-import { PREDICTION_SCORES } from '../../services/predictions/predictionScoring'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { usePredictionsStore } from '../../store/predictionsStore'
@@ -296,374 +295,8 @@ function ActualResultsEditor() {
   )
 }
 
-// ── Prediction Statistics (expanded) ──────────────────────
+type ByUser = Record<string, { groupPlacements: Record<number, number>; bracketPicks: Record<string, number> }>
 
-type ByUser = Record<string, { groupPlacements: Record<number,number>; bracketPicks: Record<string,number> }>
-type ActualResults = { actualGroupPlacements: Record<number,number>; actualBracketResults: Record<string,number> }
-
-const SLOT_LABELS: Record<string,string> = {
-  qf1:'ЧФ 1', qf2:'ЧФ 2', qf3:'ЧФ 3', qf4:'ЧФ 4',
-  sf1:'ПФ 1', sf2:'ПФ 2', gf1:'Финал',
-}
-const SLOT_PTS: Record<string,number> = {
-  qf1: PREDICTION_SCORES.qf, qf2: PREDICTION_SCORES.qf, qf3: PREDICTION_SCORES.qf, qf4: PREDICTION_SCORES.qf,
-  sf1: PREDICTION_SCORES.sf, sf2: PREDICTION_SCORES.sf,
-  gf1: PREDICTION_SCORES.final,
-}
-
-function BarRow({
-  name, count, total, correct, wrong,
-}: { name: string; count: number; total: number; correct?: boolean; wrong?: boolean }) {
-  const pct = total > 0 ? Math.round((count / total) * 100) : 0
-  return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0">
-        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all ${
-              correct ? 'bg-green-400/70' : wrong ? 'bg-red-400/50' : 'bg-purple-400/60'
-            }`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
-      <span className="text-xs text-white/60 truncate w-[90px] flex-shrink-0">{name}</span>
-      <span className={`text-xs font-black w-8 text-right flex-shrink-0 tabular-nums ${
-        correct ? 'text-green-400' : wrong ? 'text-red-400/70' : 'text-white/70'
-      }`}>{pct}%</span>
-      <span className="text-[10px] text-white/25 w-8 text-right flex-shrink-0 tabular-nums">{count}</span>
-    </div>
-  )
-}
-
-function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResults: ActualResults }) {
-  // Valid bracket slot keys — ignore any corrupted/legacy keys
-  const VALID_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
-
-  // Only count users who actually made at least one VALID pick
-  const allPreds = Object.values(byUser).filter(
-    (u) =>
-      Object.keys(u.bracketPicks).some((k) => VALID_SLOTS.has(k)) ||
-      Object.values(u.groupPlacements).some((v) => v > 0)
-  )
-  const total = allPreds.length
-  if (total === 0) return (
-    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
-      Нет данных о предсказаниях
-    </div>
-  )
-
-  const hasGroupResults  = Object.keys(actualResults.actualGroupPlacements).length > 0
-  const hasBracketResults = Object.keys(actualResults.actualBracketResults).length > 0
-
-  // ── Bracket counts (only valid slots) ─────────────────────
-  const bracketCounts: Record<string, Record<number, number>> = {}
-  allPreds.forEach(({ bracketPicks }) => {
-    Object.entries(bracketPicks).forEach(([mid, teamId]) => {
-      if (!VALID_SLOTS.has(mid)) return  // skip corrupted keys
-      if (!bracketCounts[mid]) bracketCounts[mid] = {}
-      bracketCounts[mid][teamId] = (bracketCounts[mid][teamId] ?? 0) + 1
-    })
-  })
-
-  // ── Group stage counts ──────────────────────────────────
-  const groups = generateGroups()
-  // groupAdvanceCounts[teamId] = how many users picked this team to advance (top 2)
-  const groupAdvanceCounts: Record<number, number> = {}
-  allPreds.forEach(({ groupPlacements }) => {
-    Object.entries(groupPlacements).forEach(([teamId, place]) => {
-      if (place > 0 && place <= 2) {
-        const id = Number(teamId)
-        groupAdvanceCounts[id] = (groupAdvanceCounts[id] ?? 0) + 1
-      }
-    })
-  })
-
-  // ── Per-user accuracy ───────────────────────────────────
-  const userAccuracy = allPreds.map(({ bracketPicks, groupPlacements }) => {
-    let correct = 0, possible = 0
-    // Bracket
-    Object.entries(bracketPicks).forEach(([mid, teamId]) => {
-      possible++
-      if (hasBracketResults && actualResults.actualBracketResults[mid] === teamId) correct++
-    })
-    // Group (each top-2 advance pick)
-    Object.entries(groupPlacements).forEach(([teamId, place]) => {
-      if (place > 0 && place <= 2) {
-        possible++
-        if (hasGroupResults) {
-          const actualPlace = actualResults.actualGroupPlacements[Number(teamId)]
-          if (actualPlace !== undefined && actualPlace <= 2) correct++
-        }
-      }
-    })
-    return { correct, possible }
-  })
-  const avgCorrect = userAccuracy.length > 0
-    ? (userAccuracy.reduce((s, a) => s + a.correct, 0) / userAccuracy.length).toFixed(1)
-    : '—'
-  const avgPossible = userAccuracy.length > 0
-    ? (userAccuracy.reduce((s, a) => s + a.possible, 0) / userAccuracy.length).toFixed(0)
-    : '—'
-
-  // Champion (gf1 pick)
-  const champCounts = bracketCounts['gf1'] ?? {}
-  const champEntries = Object.entries(champCounts)
-    .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
-    .filter((e) => e.team)
-    .sort((a, b) => b.count - a.count)
-
-  const bracketSlotGroups = [
-    { label: '1/4 финала', slots: ['qf1','qf2','qf3','qf4'], color: 'text-cyan' },
-    { label: '1/2 финала', slots: ['sf1','sf2'],             color: 'text-orange' },
-    { label: 'Финал',      slots: ['gf1'],                   color: 'text-yellow-400' },
-  ]
-
-  return (
-    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-6">
-
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-black flex items-center gap-2">
-          <BarChart3 size={20} className="text-purple-400" />
-          Статистика предсказаний
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          <span className="px-3 py-1.5 rounded-xl bg-purple-400/10 border border-purple-400/20 text-purple-300 text-xs font-bold">
-            {total} участников заполнили
-          </span>
-          {(hasGroupResults || hasBracketResults) && (
-            <span className="px-3 py-1.5 rounded-xl bg-green-400/10 border border-green-400/20 text-green-300 text-xs font-bold">
-              Avg: {avgCorrect} / {avgPossible} верных
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Champion spotlight */}
-      {champEntries.length > 0 && (
-        <div>
-          <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-2 flex items-center gap-2">
-            <Trophy size={12} className="text-yellow-400" /> Фаворит на чемпионство (Финал)
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            {champEntries.slice(0, 4).map(({ team, count }, i) => {
-              const pct = Math.round((count / total) * 100)
-              const isActualChamp = hasBracketResults && actualResults.actualBracketResults['gf1'] === team!.id
-              return (
-                <div key={team!.id}
-                  className={`rounded-2xl border p-3 text-center transition-all ${
-                    isActualChamp
-                      ? 'border-yellow-400/40 bg-yellow-400/10'
-                      : i === 0
-                        ? 'border-purple-400/30 bg-purple-400/10'
-                        : 'border-white/5 bg-white/[0.02]'
-                  }`}>
-                  <div className={`text-2xl font-black tabular-nums ${
-                    isActualChamp ? 'text-yellow-300' : i === 0 ? 'text-purple-300' : 'text-white/60'
-                  }`}>{pct}%</div>
-                  <div className="text-xs text-white/60 truncate mt-0.5">{team!.name}</div>
-                  <div className="text-[10px] text-white/30">{count} пиков</div>
-                  {isActualChamp && (
-                    <div className="text-[10px] text-yellow-400 font-bold mt-1">✓ Победитель</div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Group stage */}
-      <div>
-        <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2">
-          <Users size={12} className="text-cyan" /> Групповой этап — кто выйдет
-        </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {groups.map((group) => {
-            const teamRows = group.standings
-              .map((s) => ({
-                team: s.team,
-                count: groupAdvanceCounts[s.team.id] ?? 0,
-                correct: hasGroupResults && (actualResults.actualGroupPlacements[s.team.id] ?? 99) <= 2,
-                wrong:   hasGroupResults && (actualResults.actualGroupPlacements[s.team.id] ?? 99) > 2
-                  && (groupAdvanceCounts[s.team.id] ?? 0) > 0,
-              }))
-              .sort((a, b) => b.count - a.count)
-            return (
-              <div key={group.name} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-                <div className="text-[10px] font-black text-cyan/60 uppercase tracking-wider mb-2">
-                  {group.name}
-                </div>
-                <div className="space-y-1.5">
-                  {teamRows.map(({ team, count, correct, wrong }) => (
-                    <BarRow
-                      key={team.id}
-                      name={team.name}
-                      count={count}
-                      total={total}
-                      correct={hasGroupResults && correct && count > 0}
-                      wrong={hasGroupResults && wrong}
-                    />
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Bracket QF + SF */}
-      {bracketSlotGroups.map(({ label, slots, color }) => (
-        <div key={label}>
-          <div className={`text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2`}>
-            <TrendingUp size={12} className={color} /> {label}
-            <span className="font-normal text-white/20 normal-case">+{SLOT_PTS[slots[0]]} pts за угаданный</span>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {slots.map((mid) => {
-              const counts = bracketCounts[mid] ?? {}
-              const slotEntries = Object.entries(counts)
-                .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
-                .filter((e) => e.team)
-                .sort((a, b) => b.count - a.count)
-              if (slotEntries.length === 0) return (
-                <div key={mid} className="rounded-2xl border border-dashed border-white/5 p-3 text-center text-white/20 text-xs">
-                  {SLOT_LABELS[mid]} — нет пиков
-                </div>
-              )
-              const actualWinner = actualResults.actualBracketResults[mid]
-              const correctCount = hasBracketResults && actualWinner
-                ? (counts[actualWinner] ?? 0)
-                : null
-              return (
-                <div key={mid} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="text-[10px] font-black text-white/40 uppercase tracking-wider">
-                      {SLOT_LABELS[mid]}
-                    </div>
-                    {correctCount !== null && (
-                      <span className="text-[10px] text-green-400 font-bold">
-                        {Math.round((correctCount / total) * 100)}% угадали
-                      </span>
-                    )}
-                  </div>
-                  <div className="space-y-1.5">
-                    {slotEntries.map(({ team, count }) => (
-                      <BarRow
-                        key={team!.id}
-                        name={team!.name}
-                        count={count}
-                        total={total}
-                        correct={hasBracketResults && actualResults.actualBracketResults[mid] === team!.id}
-                        wrong={hasBracketResults && !!actualResults.actualBracketResults[mid] && actualResults.actualBracketResults[mid] !== team!.id}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      ))}
-
-      {/* Accuracy distribution */}
-      {(hasGroupResults || hasBracketResults) && (
-        <div>
-          <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2">
-            <CheckCircle size={12} className="text-green-400" /> Точность участников
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[0,1,2,3,4,5,6,7].map((n) => {
-              const count = userAccuracy.filter((u) => u.correct === n).length
-              if (count === 0) return null
-              return (
-                <div key={n} className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-center">
-                  <div className="text-2xl font-black text-white/70">{count}</div>
-                  <div className="text-[10px] text-white/30 mt-0.5">{n} верных пиков</div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-    </div>
-  )
-}
-
-// ── Prediction Completers List ────────────────────────────
-
-function PredictionCompletersList({ byUser }: { byUser: ByUser }) {
-  const [showAll, setShowAll] = useState(false)
-
-  const VALID_BRACKET_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
-  const MAX_GROUP = 8
-
-  const list = Object.entries(byUser)
-    .map(([userId, u]) => {
-      // Only count valid bracket slots (qf1–gf1) to ignore corrupted data
-      const bracketCount = Object.keys(u.bracketPicks).filter((k) => VALID_BRACKET_SLOTS.has(k)).length
-      const groupCount   = Math.min(MAX_GROUP, Object.values(u.groupPlacements).filter((v) => v > 0).length)
-      return { userId, bracketCount, groupCount, total: bracketCount + groupCount }
-    })
-    .filter((e) => e.total > 0)
-    .sort((a, b) => b.total - a.total)
-
-  if (list.length === 0) return (
-    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
-      Никто ещё не заполнял предсказания
-    </div>
-  )
-
-  const displayed = showAll ? list : list.slice(0, 5)
-  const hidden = list.length - 5
-
-  return (
-    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-black flex items-center gap-2">
-          <Target size={20} className="text-purple-400" />
-          Кто заполнил предсказания
-          <span className="text-sm font-normal text-white/40 ml-1">{list.length} чел.</span>
-        </h2>
-      </div>
-
-      <div className="space-y-1.5">
-        {displayed.map((e, i) => (
-          <div key={e.userId} className="flex items-center gap-3 px-3 py-2 rounded-xl border border-white/5 bg-white/[0.02]">
-            <span className="text-white/30 text-xs w-6 flex-shrink-0">#{i + 1}</span>
-            <span className="font-semibold flex-1 text-sm truncate">{e.userId}</span>
-            <span className="text-[10px] text-white/40 flex-shrink-0">
-              Группы: <span className="text-white/60 font-bold">{e.groupCount}/8</span>
-            </span>
-            <span className="text-[10px] text-white/40 flex-shrink-0">
-              Плейофф: <span className="text-purple-400 font-bold">{e.bracketCount}/7</span>
-            </span>
-            <div className="w-16 h-1.5 rounded-full bg-white/10 overflow-hidden flex-shrink-0">
-              <div
-                className="h-full rounded-full bg-purple-400/60"
-                style={{ width: `${Math.round((e.total / 15) * 100)}%` }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {list.length > 5 && (
-        <button
-          onClick={() => setShowAll((v) => !v)}
-          className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
-        >
-          {showAll
-            ? <><ChevronUp size={13} /> Свернуть</>
-            : <><ChevronDown size={13} /> Показать ещё {hidden} {hidden === 1 ? 'участника' : hidden < 5 ? 'участника' : 'участников'}</>
-          }
-        </button>
-      )}
-    </div>
-  )
-}
 
 // ── Main ──────────────────────────────────────────────────
 
@@ -673,26 +306,21 @@ export default function AdminPage() {
   const fetchLeaderboard     = useLeaderboardStore((s) => s.fetchLeaderboard)
   const setPredictionPoints  = useLeaderboardStore((s) => s.setPredictionPoints)
   const byUser               = usePredictionsStore((s) => s.byUser)
-  const actualResults        = usePredictionsStore((s) => s.actualResults)
   const navigate             = useNavigate()
   const locked            = useTournamentStore((s) => s.fantasyLocked)
   const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
 
-  // ── Backend predictions (all users) ──────────────────────
-  const [backendByUser,        setBackendByUser]        = useState<ByUser | null>(null)
-  const [predsFetching,        setPredsFetching]        = useState(false)
+  // ── Backend predictions (all users) — used for predCount stat ───────────
+  const [backendByUser, setBackendByUser] = useState<ByUser | null>(null)
 
   const fetchBackendPredictions = useCallback(async () => {
-    setPredsFetching(true)
     try {
       const res = await fetch('/api/predictions/admin/all', { credentials: 'include' })
       if (res.ok) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         setBackendByUser(await res.json() as any as ByUser)
       }
-    } catch { /* ignore */ } finally {
-      setPredsFetching(false)
-    }
+    } catch { /* ignore */ }
   }, [])
 
   // Refresh all data every time the admin page is opened
@@ -1375,27 +1003,6 @@ export default function AdminPage() {
           )}
         </div>
       </div>
-
-      {/* ─── Who filled predictions ─────────────────────────────────── */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-end">
-          <button
-            onClick={fetchBackendPredictions}
-            disabled={predsFetching}
-            className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
-          >
-            <RefreshCw size={12} className={predsFetching ? 'animate-spin' : ''} />
-            {backendByUser ? 'Обновить предсказания' : 'Загрузить предсказания'}
-          </button>
-        </div>
-        {predsFetching
-          ? <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm animate-pulse">Загрузка предсказаний…</div>
-          : <PredictionCompletersList byUser={backendByUser ?? {} as ByUser} />
-        }
-      </div>
-
-      {/* ─── Extended Prediction Statistics ────────────────────────────── */}
-      {!predsFetching && <PredictionStats byUser={backendByUser ?? {} as ByUser} actualResults={actualResults} />}
 
       {/* All participants with rosters */}
       <div>
