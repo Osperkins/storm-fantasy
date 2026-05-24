@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, BarChart3 } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, BarChart3, TrendingUp } from 'lucide-react'
+import { PREDICTION_SCORES } from '../../services/predictions/predictionScoring'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { usePredictionsStore } from '../../store/predictionsStore'
@@ -295,6 +296,292 @@ function ActualResultsEditor() {
   )
 }
 
+// ── Prediction Statistics (expanded) ──────────────────────
+
+type ByUser = Record<string, { groupPlacements: Record<number,number>; bracketPicks: Record<string,number> }>
+type ActualResults = { actualGroupPlacements: Record<number,number>; actualBracketResults: Record<string,number> }
+
+const SLOT_LABELS: Record<string,string> = {
+  qf1:'ЧФ 1', qf2:'ЧФ 2', qf3:'ЧФ 3', qf4:'ЧФ 4',
+  sf1:'ПФ 1', sf2:'ПФ 2', gf1:'Финал',
+}
+const SLOT_PTS: Record<string,number> = {
+  qf1: PREDICTION_SCORES.qf, qf2: PREDICTION_SCORES.qf, qf3: PREDICTION_SCORES.qf, qf4: PREDICTION_SCORES.qf,
+  sf1: PREDICTION_SCORES.sf, sf2: PREDICTION_SCORES.sf,
+  gf1: PREDICTION_SCORES.final,
+}
+
+function BarRow({
+  name, count, total, correct, wrong,
+}: { name: string; count: number; total: number; correct?: boolean; wrong?: boolean }) {
+  const pct = total > 0 ? Math.round((count / total) * 100) : 0
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 min-w-0">
+        <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${
+              correct ? 'bg-green-400/70' : wrong ? 'bg-red-400/50' : 'bg-purple-400/60'
+            }`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+      <span className="text-xs text-white/60 truncate w-[90px] flex-shrink-0">{name}</span>
+      <span className={`text-xs font-black w-8 text-right flex-shrink-0 tabular-nums ${
+        correct ? 'text-green-400' : wrong ? 'text-red-400/70' : 'text-white/70'
+      }`}>{pct}%</span>
+      <span className="text-[10px] text-white/25 w-8 text-right flex-shrink-0 tabular-nums">{count}</span>
+    </div>
+  )
+}
+
+function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResults: ActualResults }) {
+  const allPreds = Object.values(byUser)
+  const total = allPreds.length
+  if (total === 0) return (
+    <div className="rounded-3xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
+      Нет данных о предсказаниях
+    </div>
+  )
+
+  const hasGroupResults  = Object.keys(actualResults.actualGroupPlacements).length > 0
+  const hasBracketResults = Object.keys(actualResults.actualBracketResults).length > 0
+
+  // ── Bracket counts ─────────────────────────────────────
+  const bracketCounts: Record<string, Record<number, number>> = {}
+  allPreds.forEach(({ bracketPicks }) => {
+    Object.entries(bracketPicks).forEach(([mid, teamId]) => {
+      if (!bracketCounts[mid]) bracketCounts[mid] = {}
+      bracketCounts[mid][teamId] = (bracketCounts[mid][teamId] ?? 0) + 1
+    })
+  })
+
+  // ── Group stage counts ──────────────────────────────────
+  const groups = generateGroups()
+  // groupAdvanceCounts[teamId] = how many users picked this team to advance (top 2)
+  const groupAdvanceCounts: Record<number, number> = {}
+  allPreds.forEach(({ groupPlacements }) => {
+    Object.entries(groupPlacements).forEach(([teamId, place]) => {
+      if (place <= 2) {
+        const id = Number(teamId)
+        groupAdvanceCounts[id] = (groupAdvanceCounts[id] ?? 0) + 1
+      }
+    })
+  })
+
+  // ── Per-user accuracy ───────────────────────────────────
+  const userAccuracy = allPreds.map(({ bracketPicks, groupPlacements }) => {
+    let correct = 0, possible = 0
+    // Bracket
+    Object.entries(bracketPicks).forEach(([mid, teamId]) => {
+      possible++
+      if (hasBracketResults && actualResults.actualBracketResults[mid] === teamId) correct++
+    })
+    // Group (each top-2 advance pick)
+    Object.entries(groupPlacements).forEach(([teamId, place]) => {
+      if (place <= 2) {
+        possible++
+        if (hasGroupResults) {
+          const actualPlace = actualResults.actualGroupPlacements[Number(teamId)]
+          if (actualPlace !== undefined && actualPlace <= 2) correct++
+        }
+      }
+    })
+    return { correct, possible }
+  })
+  const avgCorrect = userAccuracy.length > 0
+    ? (userAccuracy.reduce((s, a) => s + a.correct, 0) / userAccuracy.length).toFixed(1)
+    : '—'
+  const avgPossible = userAccuracy.length > 0
+    ? (userAccuracy.reduce((s, a) => s + a.possible, 0) / userAccuracy.length).toFixed(0)
+    : '—'
+
+  // Champion (gf1 pick)
+  const champCounts = bracketCounts['gf1'] ?? {}
+  const champEntries = Object.entries(champCounts)
+    .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
+    .filter((e) => e.team)
+    .sort((a, b) => b.count - a.count)
+
+  const bracketSlotGroups = [
+    { label: '1/4 финала', slots: ['qf1','qf2','qf3','qf4'], color: 'text-cyan' },
+    { label: '1/2 финала', slots: ['sf1','sf2'],             color: 'text-orange' },
+  ]
+
+  return (
+    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-6">
+
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-black flex items-center gap-2">
+          <BarChart3 size={20} className="text-purple-400" />
+          Статистика предсказаний
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <span className="px-3 py-1.5 rounded-xl bg-purple-400/10 border border-purple-400/20 text-purple-300 text-xs font-bold">
+            {total} участников заполнили
+          </span>
+          {(hasGroupResults || hasBracketResults) && (
+            <span className="px-3 py-1.5 rounded-xl bg-green-400/10 border border-green-400/20 text-green-300 text-xs font-bold">
+              Avg: {avgCorrect} / {avgPossible} верных
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Champion spotlight */}
+      {champEntries.length > 0 && (
+        <div>
+          <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-2 flex items-center gap-2">
+            <Trophy size={12} className="text-yellow-400" /> Фаворит на чемпионство (Финал)
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {champEntries.slice(0, 4).map(({ team, count }, i) => {
+              const pct = Math.round((count / total) * 100)
+              const isActualChamp = hasBracketResults && actualResults.actualBracketResults['gf1'] === team!.id
+              return (
+                <div key={team!.id}
+                  className={`rounded-2xl border p-3 text-center transition-all ${
+                    isActualChamp
+                      ? 'border-yellow-400/40 bg-yellow-400/10'
+                      : i === 0
+                        ? 'border-purple-400/30 bg-purple-400/10'
+                        : 'border-white/5 bg-white/[0.02]'
+                  }`}>
+                  <div className={`text-2xl font-black tabular-nums ${
+                    isActualChamp ? 'text-yellow-300' : i === 0 ? 'text-purple-300' : 'text-white/60'
+                  }`}>{pct}%</div>
+                  <div className="text-xs text-white/60 truncate mt-0.5">{team!.name}</div>
+                  <div className="text-[10px] text-white/30">{count} пиков</div>
+                  {isActualChamp && (
+                    <div className="text-[10px] text-yellow-400 font-bold mt-1">✓ Победитель</div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Group stage */}
+      <div>
+        <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2">
+          <Users size={12} className="text-cyan" /> Групповой этап — кто выйдет
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {groups.map((group) => {
+            const teamRows = group.standings
+              .map((s) => ({
+                team: s.team,
+                count: groupAdvanceCounts[s.team.id] ?? 0,
+                correct: hasGroupResults && (actualResults.actualGroupPlacements[s.team.id] ?? 99) <= 2,
+                wrong:   hasGroupResults && (actualResults.actualGroupPlacements[s.team.id] ?? 99) > 2
+                  && (groupAdvanceCounts[s.team.id] ?? 0) > 0,
+              }))
+              .sort((a, b) => b.count - a.count)
+            return (
+              <div key={group.name} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
+                <div className="text-[10px] font-black text-cyan/60 uppercase tracking-wider mb-2">
+                  {group.name}
+                </div>
+                <div className="space-y-1.5">
+                  {teamRows.map(({ team, count, correct, wrong }) => (
+                    <BarRow
+                      key={team.id}
+                      name={team.name}
+                      count={count}
+                      total={total}
+                      correct={hasGroupResults && correct && count > 0}
+                      wrong={hasGroupResults && wrong}
+                    />
+                  ))}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Bracket QF + SF */}
+      {bracketSlotGroups.map(({ label, slots, color }) => (
+        <div key={label}>
+          <div className={`text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2`}>
+            <TrendingUp size={12} className={color} /> {label}
+            <span className="font-normal text-white/20 normal-case">+{SLOT_PTS[slots[0]]} pts за угаданный</span>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {slots.map((mid) => {
+              const counts = bracketCounts[mid] ?? {}
+              const slotEntries = Object.entries(counts)
+                .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
+                .filter((e) => e.team)
+                .sort((a, b) => b.count - a.count)
+              if (slotEntries.length === 0) return (
+                <div key={mid} className="rounded-2xl border border-dashed border-white/5 p-3 text-center text-white/20 text-xs">
+                  {SLOT_LABELS[mid]} — нет пиков
+                </div>
+              )
+              const actualWinner = actualResults.actualBracketResults[mid]
+              const correctCount = hasBracketResults && actualWinner
+                ? (counts[actualWinner] ?? 0)
+                : null
+              return (
+                <div key={mid} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="text-[10px] font-black text-white/40 uppercase tracking-wider">
+                      {SLOT_LABELS[mid]}
+                    </div>
+                    {correctCount !== null && (
+                      <span className="text-[10px] text-green-400 font-bold">
+                        {Math.round((correctCount / total) * 100)}% угадали
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {slotEntries.map(({ team, count }) => (
+                      <BarRow
+                        key={team!.id}
+                        name={team!.name}
+                        count={count}
+                        total={total}
+                        correct={hasBracketResults && actualResults.actualBracketResults[mid] === team!.id}
+                        wrong={hasBracketResults && !!actualResults.actualBracketResults[mid] && actualResults.actualBracketResults[mid] !== team!.id}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+
+      {/* Accuracy distribution */}
+      {(hasGroupResults || hasBracketResults) && (
+        <div>
+          <div className="text-xs font-black text-white/40 uppercase tracking-widest mb-3 flex items-center gap-2">
+            <CheckCircle size={12} className="text-green-400" /> Точность участников
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[0,1,2,3,4,5,6,7].map((n) => {
+              const count = userAccuracy.filter((u) => u.correct === n).length
+              if (count === 0) return null
+              return (
+                <div key={n} className="rounded-xl border border-white/5 bg-white/[0.02] p-2.5 text-center">
+                  <div className="text-2xl font-black text-white/70">{count}</div>
+                  <div className="text-[10px] text-white/30 mt-0.5">{n} верных пиков</div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+    </div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -303,6 +590,7 @@ export default function AdminPage() {
   const fetchLeaderboard     = useLeaderboardStore((s) => s.fetchLeaderboard)
   const setPredictionPoints  = useLeaderboardStore((s) => s.setPredictionPoints)
   const byUser               = usePredictionsStore((s) => s.byUser)
+  const actualResults        = usePredictionsStore((s) => s.actualResults)
   const navigate             = useNavigate()
   const locked            = useTournamentStore((s) => s.fantasyLocked)
   const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
@@ -955,76 +1243,8 @@ export default function AdminPage() {
         </div>
       </div>
 
-      {/* Prediction stats */}
-      {(() => {
-        const allPreds = Object.values(byUser)
-        const total = allPreds.length
-        if (total === 0) return null
-
-        // Count picks per bracket slot
-        const bracketCounts: Record<string, Record<number, number>> = {}
-        allPreds.forEach(({ bracketPicks }) => {
-          Object.entries(bracketPicks).forEach(([mid, teamId]) => {
-            if (!bracketCounts[mid]) bracketCounts[mid] = {}
-            bracketCounts[mid][teamId] = (bracketCounts[mid][teamId] ?? 0) + 1
-          })
-        })
-
-        const slots = ['qf1','qf2','qf3','qf4','sf1','sf2','gf1']
-        const SLOT_LABELS: Record<string,string> = {
-          qf1:'ЧФ 1', qf2:'ЧФ 2', qf3:'ЧФ 3', qf4:'ЧФ 4',
-          sf1:'ПФ 1', sf2:'ПФ 2', gf1:'Финал',
-        }
-
-        return (
-          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
-            <h2 className="text-xl font-black mb-4 flex items-center gap-2">
-              <BarChart3 size={20} className="text-purple-400" />
-              Статистика предсказаний
-              <span className="text-sm font-normal text-white/30 ml-1">
-                ({total} участника заполнили)
-              </span>
-            </h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {slots.map((mid) => {
-                const counts = bracketCounts[mid] ?? {}
-                const entries = Object.entries(counts)
-                  .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
-                  .filter((e) => e.team)
-                  .sort((a, b) => b.count - a.count)
-                if (entries.length === 0) return null
-                return (
-                  <div key={mid} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-                    <div className="text-[10px] font-black text-white/40 uppercase tracking-wider mb-2">
-                      {SLOT_LABELS[mid]}
-                    </div>
-                    <div className="space-y-1.5">
-                      {entries.map(({ team, count }) => (
-                        <div key={team!.id} className="flex items-center gap-2">
-                          <div className="flex-1 min-w-0">
-                            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-purple-400/60 transition-all"
-                                style={{ width: `${Math.round((count / total) * 100)}%` }}
-                              />
-                            </div>
-                          </div>
-                          <span className="text-xs text-white/50 truncate max-w-[80px] flex-shrink-0">
-                            {team!.name}
-                          </span>
-                          <span className="text-xs font-bold text-white/70 flex-shrink-0 tabular-nums">
-                            {Math.round((count / total) * 100)}%
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )
-      })()}
+      {/* ─── Extended Prediction Statistics ────────────────────────────── */}
+      <PredictionStats byUser={byUser} actualResults={actualResults} />
 
       {/* All participants with rosters */}
       <div>

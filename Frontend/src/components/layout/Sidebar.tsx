@@ -2,6 +2,7 @@ import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen } from 'lu
 import { NavLink } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
+import { useT } from '../../i18n'
 import { useEffect } from 'react'
 
 // ── Топ-3 лидерборда ─────────────────────────────────────
@@ -37,16 +38,17 @@ function TopPlayersBlock() {
   )
 }
 
-const NAV_LINKS = [
-  { name: 'Главная',      icon: Home,     path: '/'            },
-  { name: 'Фэнтези',      icon: Shield,   path: '/fantasy'     },
-  { name: 'Предсказания', icon: Target,   path: '/predictions' },
-  { name: 'Лидерборд',    icon: Trophy,   path: '/leaderboard' },
-  { name: 'Правила',      icon: BookOpen, path: '/rules'       },
-]
-
 export default function Sidebar() {
   const isAdmin = useUserStore((s) => s.isAdmin())
+  const { t } = useT()
+
+  const NAV_LINKS = [
+    { nameKey: 'nav_home'        as const, icon: Home,     path: '/'            },
+    { nameKey: 'nav_fantasy'     as const, icon: Shield,   path: '/fantasy'     },
+    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions' },
+    { nameKey: 'nav_leaderboard' as const, icon: Trophy,   path: '/leaderboard' },
+    { nameKey: 'nav_rules'       as const, icon: BookOpen, path: '/rules'       },
+  ]
 
   return (
     <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">
@@ -57,9 +59,9 @@ export default function Sidebar() {
       </NavLink>
 
       <nav className="space-y-1 flex-1">
-        {NAV_LINKS.map(({ name, icon: Icon, path }) => (
+        {NAV_LINKS.map(({ nameKey, icon: Icon, path }) => (
           <NavLink
-            key={name} to={path} end={path === '/'}
+            key={nameKey} to={path} end={path === '/'}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
                 isActive
@@ -68,7 +70,7 @@ export default function Sidebar() {
               }`
             }
           >
-            <Icon size={18} />{name}
+            <Icon size={18} />{t(nameKey)}
           </NavLink>
         ))}
 
@@ -82,7 +84,7 @@ export default function Sidebar() {
               }`
             }
           >
-            <Settings size={18} />Админ-панель
+            <Settings size={18} />{t('nav_admin')}
           </NavLink>
         )}
       </nav>

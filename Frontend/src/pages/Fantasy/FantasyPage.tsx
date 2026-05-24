@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Clock } from 'lucide-react'
+import { useT } from '../../i18n'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
 import RosterPanel from '../../components/roster/RosterPanel'
@@ -12,6 +13,8 @@ import { useTournamentStore } from '../../store/tournamentStore'
 
 // ── Countdown to roster lock ─────────────────────────────────────────
 function LockCountdown({ day }: { day: 1 | 2 }) {
+  const { t } = useT()
+  const lockLabel = t('fantasy_lock_label')
   const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
   // Re-read whenever admin toggles the lock
   useTournamentStore()
@@ -51,7 +54,7 @@ function LockCountdown({ day }: { day: 1 | 2 }) {
       } />
       <div>
         <div className="text-[10px] text-white/40 uppercase tracking-wider leading-none mb-0.5">
-          До блокировки
+          {lockLabel}
         </div>
         <div className={`text-xl font-black tabular-nums leading-none ${
           urgent ? 'text-red-300' : warning ? 'text-yellow-300' : ''
@@ -64,6 +67,7 @@ function LockCountdown({ day }: { day: 1 | 2 }) {
 }
 
 export default function FantasyPage() {
+  const { t } = useT()
   const [playersCount, setPlayersCount] = useState(0)
   const [activeRole,   setActiveRole]   = useState<string | null>(null)
 
@@ -93,12 +97,12 @@ export default function FantasyPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="rounded-2xl border border-orange/20 bg-orange/10 px-4 py-2">
-              <div className="text-xs text-white/40">Fantasy Points</div>
+              <div className="text-xs text-white/40">{t('fantasy_pts_label')}</div>
               <div className="text-xl font-black text-orange">{totalPoints}</div>
             </div>
 
             <div className="rounded-2xl border border-cyan/20 bg-cyan/10 px-4 py-2">
-              <div className="text-xs text-white/40">Team MMR</div>
+              <div className="text-xs text-white/40">{t('fantasy_mmr_label')}</div>
               <div className="text-xl font-black text-cyan">
                 {totalMMR.toLocaleString()}/30,000
               </div>
@@ -106,13 +110,13 @@ export default function FantasyPage() {
 
             {locked ? (
               <div className="rounded-2xl border border-red-400/20 bg-red-400/10 px-4 py-2 text-sm font-semibold text-red-300">
-                🔒 Заявки закрыты
+                {t('fantasy_locked')}
               </div>
             ) : (
               <>
                 <LockCountdown day={currentDay as 1 | 2} />
                 <div className="rounded-2xl border border-green-400/20 bg-green-400/10 px-4 py-2 text-sm font-semibold text-green-300">
-                  ✅ Заявки открыты
+                  {t('fantasy_open')}
                 </div>
               </>
             )}
