@@ -1,4 +1,5 @@
-import { LogOut, User } from 'lucide-react'
+import { LogOut, User, Sun, Moon } from 'lucide-react'
+import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import SocialLinks from './SocialLinks'
 import { useUserStore } from '../../store/userStore'
@@ -21,6 +22,16 @@ export default function Topbar() {
   const location = useLocation()
   const entries  = useLeaderboardStore((s) => s.entries)
 
+  const [isLight, setIsLight] = useState(
+    () => document.documentElement.classList.contains('light')
+  )
+  const toggleTheme = () => {
+    const next = !isLight
+    setIsLight(next)
+    document.documentElement.classList.toggle('light', next)
+    try { localStorage.setItem('storm-theme', next ? 'light' : 'dark') } catch (_) {}
+  }
+
   const title = PAGE_TITLES[location.pathname] ?? ''
 
   // Find current user rank from leaderboard entries
@@ -39,6 +50,16 @@ export default function Topbar() {
         <span className="text-sm font-bold text-white/60 tracking-wide shrink-0">{title}</span>
         <SocialLinks direction="row" size="sm" />
       </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={toggleTheme}
+          title={isLight ? 'Тёмная тема' : 'Светлая тема'}
+          className="p-2 rounded-xl text-white/30 hover:text-white/70 hover:bg-white/5 transition-all"
+        >
+          {isLight ? <Moon size={16} /> : <Sun size={16} />}
+        </button>
+
       {user ? (
         <div className="flex items-center gap-2">
           <button
@@ -76,6 +97,7 @@ export default function Topbar() {
           Войти
         </button>
       )}
+      </div>{/* end right-side wrapper */}
     </header>
   )
 }

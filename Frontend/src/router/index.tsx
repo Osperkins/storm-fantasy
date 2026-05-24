@@ -9,6 +9,7 @@ import LeaderboardPage from '../pages/Leaderboard/LeaderboardPage'
 import PredictionsPage from '../pages/predictions/PredictionsPage'
 import ProfilePage     from '../pages/Profile/ProfilePage'
 import AdminPage       from '../pages/Admin/AdminPage'
+import ViewUserPage    from '../pages/Admin/ViewUserPage'
 import RulesPage       from '../pages/Rules/RulesPage'
 import ProtectedRoute  from '../guards/ProtectedRoute'
 
@@ -129,6 +130,10 @@ export const router = createBrowserRouter([
       {
         path: 'admin',
         element: <ProtectedRoute adminOnly><AdminPage /></ProtectedRoute>,
+      },
+      {
+        path: 'profile/:userId',
+        element: <ProtectedRoute adminOnly><ViewUserPage /></ProtectedRoute>,
       },
 
       // Results removed from nav — content moved to /profile

@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { Crown, Medal, ChevronDown, Shield } from 'lucide-react'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
+import { useUserStore } from '../../store/userStore'
 import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
 
 // ── Rank icon ─────────────────────────────────────────────────────
@@ -80,12 +81,14 @@ interface RowProps {
   rosterData:    UserRosterDay[] | null
   rosterLoading: boolean
   rosterError:   boolean
+  isMe:          boolean
 }
 
 function Row({
   entry, position, activeTab,
   isExpanded, onToggle,
   rosterData, rosterLoading, rosterError,
+  isMe,
 }: RowProps) {
   const isTop3          = position <= 3
   const isPredictionsTab = activeTab === 'predictions'
@@ -94,11 +97,13 @@ function Row({
   return (
     <div
       className={`rounded-2xl border transition-all overflow-hidden ${
-        isTop3
-          ? 'border-yellow-400/20 bg-yellow-400/5'
-          : isExpanded
-            ? 'border-cyan/20 bg-white/[0.02]'
-            : 'border-white/5 bg-white/[0.02]'
+        isMe
+          ? 'border-cyan/40 bg-cyan/5 shadow-[0_0_0_1px_rgba(0,229,255,0.15)]'
+          : isTop3
+            ? 'border-yellow-400/20 bg-yellow-400/5'
+            : isExpanded
+              ? 'border-cyan/20 bg-white/[0.02]'
+              : 'border-white/5 bg-white/[0.02]'
       }`}
     >
       {/* ── Row header (clickable) ── */}
@@ -124,7 +129,14 @@ function Row({
 
         {/* Name + captain */}
         <div className="flex-1 min-w-0">
-          <div className="font-bold truncate">{entry.login}</div>
+          <div className="flex items-center gap-2">
+            <span className="font-bold truncate">{entry.login}</span>
+            {isMe && (
+              <span className="text-[10px] font-black text-cyan bg-cyan/15 border border-cyan/25 px-1.5 py-0.5 rounded-md flex-shrink-0">
+                ты
+              </span>
+            )}
+          </div>
           {!isPredictionsTab && entry.captainNickname && (
             <div className="text-xs text-white/30 truncate">⚔ {entry.captainNickname}</div>
           )}
@@ -199,8 +211,10 @@ function Row({
 // ── Table ─────────────────────────────────────────────────────────
 
 export default function LeaderboardTable() {
-  const entries   = useLeaderboardStore((s) => s.entries)
-  const activeTab = useLeaderboardStore((s) => s.activeTab)
+  const entries      = useLeaderboardStore((s) => s.entries)
+  const activeTab    = useLeaderboardStore((s) => s.activeTab)
+  const currentUser  = useUserStore((s) => s.user)
+  const currentLogin = currentUser?.login.toLowerCase() ?? null
 
   // Expand / roster state — all local
   const [expandedId,    setExpandedId]    = useState<string | null>(null)
@@ -261,6 +275,7 @@ export default function LeaderboardTable() {
           rosterData={rosterCache[entry.id] ?? null}
           rosterLoading={loadingIds.has(entry.id)}
           rosterError={errorIds.has(entry.id)}
+          isMe={currentLogin !== null && entry.login.toLowerCase() === currentLogin}
         />
       ))}
     </div>

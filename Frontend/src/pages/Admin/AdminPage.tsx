@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, BarChart3 } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
+import { usePredictionsStore } from '../../store/predictionsStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
 import { getUserRoster } from '../../services/leaderboard/leaderboardApi'
 import type { UserRosterDay } from '../../services/leaderboard/leaderboardApi'
@@ -11,7 +12,7 @@ import { useTournamentStore } from '../../store/tournamentStore'
 import { generateGroups } from '../../services/predictions/generateGroups'
 import { getQualifiedTeams } from '../../services/predictions/getQualifiedTeams'
 import { teams } from '../../data/teams'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 
 // ── Participant row (fetches roster from backend on expand) ───────────────────────────────────────
@@ -298,10 +299,12 @@ function ActualResultsEditor() {
 // ── Main ──────────────────────────────────────────────────
 
 export default function AdminPage() {
-  const isAdmin           = useUserStore((s) => s.isAdmin())
+  const isAdmin              = useUserStore((s) => s.isAdmin())
   const entries              = useLeaderboardStore((s) => s.entries)
   const fetchLeaderboard     = useLeaderboardStore((s) => s.fetchLeaderboard)
   const setPredictionPoints  = useLeaderboardStore((s) => s.setPredictionPoints)
+  const byUser               = usePredictionsStore((s) => s.byUser)
+  const navigate             = useNavigate()
   const locked            = useTournamentStore((s) => s.fantasyLocked)
   const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
 
@@ -320,6 +323,25 @@ export default function AdminPage() {
   const [showAllUsers, setShowAllUsers] = useState(false)
   const [predForm, setPredForm]         = useState({ userId: '', pts: '' })
   const [predLoading, setPredLoading]   = useState(false)
+
+  // Health check state
+  const [health, setHealth] = useState<{ api: boolean | null; db: boolean | null }>({
+    api: null, db: null,
+  })
+  const [healthLoading, setHealthLoading] = useState(false)
+
+  const handleHealthCheck = async () => {
+    setHealthLoading(true)
+    setHealth({ api: null, db: null })
+    const [apiOk, dbOk] = await Promise.all([
+      fetch('/api/health', { credentials: 'include' })
+        .then((r) => r.ok).catch(() => false),
+      fetch('/api/players', { credentials: 'include' })
+        .then((r) => r.ok).catch(() => false),
+    ])
+    setHealth({ api: apiOk, db: dbOk })
+    setHealthLoading(false)
+  }
 
   const handleSyncPlayers = async () => {
     try {
@@ -628,26 +650,37 @@ export default function AdminPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
-          <div className="text-xs text-white/40">Зарегистрировано</div>
-          <div className="text-3xl font-black text-cyan">{usersLoading ? '…' : users.length}</div>
-        </div>
-        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Подали состав Д1</div>
-          <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
-        </div>
-        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Подали состав Д2</div>
-          <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
-        </div>
-        <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40">Статус</div>
-          <div className={`text-lg font-black ${locked ? 'text-red-400' : 'text-green-400'}`}>
-            {locked ? 'Закрыт' : 'Открыт'}
+      {(() => {
+        const predCount = Object.values(byUser).filter(
+          (u) => Object.keys(u.bracketPicks).length > 0 || Object.keys(u.groupPlacements).length > 0
+        ).length
+        return (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
+              <div className="text-xs text-white/40">Зарегистрировано</div>
+              <div className="text-3xl font-black text-cyan">{usersLoading ? '…' : users.length}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Состав Д1</div>
+              <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Состав Д2</div>
+              <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
+            </div>
+            <div className="rounded-2xl border border-purple-500/15 bg-purple-500/5 p-4 text-center">
+              <div className="text-xs text-white/40">Предсказания</div>
+              <div className="text-3xl font-black text-purple-400">{predCount}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Статус</div>
+              <div className={`text-lg font-black ${locked ? 'text-red-400' : 'text-green-400'}`}>
+                {locked ? 'Закрыт' : 'Открыт'}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        )
+      })()}
 
       {/* Registered users list */}
       <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
@@ -703,6 +736,13 @@ export default function AdminPage() {
                       {new Date(u.created_at).toLocaleDateString('ru')}
                     </span>
                   )}
+                  <button
+                    onClick={() => navigate(`/profile/${u.nickname}`)}
+                    title={`Просмотреть профиль ${u.nickname}`}
+                    className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-purple-400 hover:bg-purple-500/10 transition-all"
+                  >
+                    <Eye size={13} />
+                  </button>
                   <button
                     onClick={() => handleResetUserPassword(u.nickname)}
                     title={`Сбросить пароль ${u.nickname}`}
@@ -865,6 +905,126 @@ export default function AdminPage() {
           </button>
         </div>
       </div>
+
+      {/* Health check */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <Activity size={20} className="text-green-400" />
+            Состояние сервисов
+          </h2>
+          <button
+            onClick={handleHealthCheck}
+            disabled={healthLoading}
+            className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/70 transition-colors disabled:opacity-40"
+          >
+            <RefreshCw size={12} className={healthLoading ? 'animate-spin' : ''} />
+            Проверить
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          {([
+            { key: 'api', label: 'API / FastAPI' },
+            { key: 'db',  label: 'База данных' },
+          ] as const).map(({ key, label }) => {
+            const status = health[key]
+            return (
+              <div key={key}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold ${
+                  status === null
+                    ? 'border-white/10 bg-white/5 text-white/30'
+                    : status
+                      ? 'border-green-500/30 bg-green-500/10 text-green-300'
+                      : 'border-red-500/30 bg-red-500/10 text-red-400'
+                }`}>
+                {status === null
+                  ? <span className="w-3 h-3 rounded-full bg-white/20 flex-shrink-0" />
+                  : status
+                    ? <CheckCircle size={14} className="flex-shrink-0" />
+                    : <XCircle size={14} className="flex-shrink-0" />
+                }
+                {label}
+              </div>
+            )
+          })}
+          {health.api === null && health.db === null && (
+            <p className="text-xs text-white/25 self-center">
+              Нажми «Проверить» чтобы пингануть сервер
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Prediction stats */}
+      {(() => {
+        const allPreds = Object.values(byUser)
+        const total = allPreds.length
+        if (total === 0) return null
+
+        // Count picks per bracket slot
+        const bracketCounts: Record<string, Record<number, number>> = {}
+        allPreds.forEach(({ bracketPicks }) => {
+          Object.entries(bracketPicks).forEach(([mid, teamId]) => {
+            if (!bracketCounts[mid]) bracketCounts[mid] = {}
+            bracketCounts[mid][teamId] = (bracketCounts[mid][teamId] ?? 0) + 1
+          })
+        })
+
+        const slots = ['qf1','qf2','qf3','qf4','sf1','sf2','gf1']
+        const SLOT_LABELS: Record<string,string> = {
+          qf1:'ЧФ 1', qf2:'ЧФ 2', qf3:'ЧФ 3', qf4:'ЧФ 4',
+          sf1:'ПФ 1', sf2:'ПФ 2', gf1:'Финал',
+        }
+
+        return (
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+            <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+              <BarChart3 size={20} className="text-purple-400" />
+              Статистика предсказаний
+              <span className="text-sm font-normal text-white/30 ml-1">
+                ({total} участника заполнили)
+              </span>
+            </h2>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {slots.map((mid) => {
+                const counts = bracketCounts[mid] ?? {}
+                const entries = Object.entries(counts)
+                  .map(([id, n]) => ({ team: teams.find((t) => t.id === Number(id)), count: n }))
+                  .filter((e) => e.team)
+                  .sort((a, b) => b.count - a.count)
+                if (entries.length === 0) return null
+                return (
+                  <div key={mid} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
+                    <div className="text-[10px] font-black text-white/40 uppercase tracking-wider mb-2">
+                      {SLOT_LABELS[mid]}
+                    </div>
+                    <div className="space-y-1.5">
+                      {entries.map(({ team, count }) => (
+                        <div key={team!.id} className="flex items-center gap-2">
+                          <div className="flex-1 min-w-0">
+                            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-purple-400/60 transition-all"
+                                style={{ width: `${Math.round((count / total) * 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                          <span className="text-xs text-white/50 truncate max-w-[80px] flex-shrink-0">
+                            {team!.name}
+                          </span>
+                          <span className="text-xs font-bold text-white/70 flex-shrink-0 tabular-nums">
+                            {Math.round((count / total) * 100)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* All participants with rosters */}
       <div>
