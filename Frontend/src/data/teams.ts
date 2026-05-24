@@ -87,28 +87,28 @@ export const teams: Team[] = [
 
   {
     id: 13,
-    name: 'WC TEAM1',
+    name: 'STAK SOBAK',
     logo:
       'https://placehold.co/64x64',
   },
 
   {
     id: 14,
-    name: 'WC TEAM2',
+    name: 'nvl',
     logo:
       'https://placehold.co/64x64',
   },
 
   {
     id: 15,
-    name: 'WC TEAM3',
+    name: 'Team Banda',
     logo:
       'https://placehold.co/64x64',
   },
 
   {
     id: 16,
-    name: 'WC TEAM4',
+    name: 'Darkest Souls',
     logo:
       'https://placehold.co/64x64',
   },
