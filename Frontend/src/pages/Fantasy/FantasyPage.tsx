@@ -139,8 +139,7 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
 
 export default function FantasyPage() {
   const { t } = useT()
-  const [playersCount, setPlayersCount] = useState(0)
-  const [activeRole,   setActiveRole]   = useState<string | null>(null)
+  const [activeRole, setActiveRole] = useState<string | null>(null)
 
   const handleSlotClick = useCallback((role: string) => {
     setActiveRole((prev) => (prev === role ? null : role))
@@ -209,7 +208,7 @@ export default function FantasyPage() {
         </div>
 
         <div className="mt-4 rounded-3xl border border-white/5 bg-black/10 backdrop-blur-xl overflow-hidden">
-          <PlayerGrid onPlayersLoaded={setPlayersCount} externalRole={activeRole} />
+          <PlayerGrid externalRole={activeRole} />
         </div>
       </div>
     </motion.div>
