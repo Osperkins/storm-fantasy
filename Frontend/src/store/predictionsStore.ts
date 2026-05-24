@@ -134,13 +134,18 @@ export const usePredictionsStore = create<PredictionsStore>()(
         const { byUser, currentUserId } = get()
         if (currentUserId === 'anonymous') return
         const u = getU(byUser, currentUserId)
+        // Strip zero-value group placements (place=0 means "cleared") before saving.
+        // Storing zeros in the DB causes them to be counted as valid picks on reload.
+        const cleanGroupPlacements = Object.fromEntries(
+          Object.entries(u.groupPlacements).filter(([, v]) => Number(v) > 0)
+        )
         try {
           await fetch('/api/predictions', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
             body: JSON.stringify({
-              group_placements: u.groupPlacements,
+              group_placements: cleanGroupPlacements,
               bracket_picks:    u.bracketPicks,
             }),
           })
@@ -163,7 +168,8 @@ export const usePredictionsStore = create<PredictionsStore>()(
           // Valid bracket slot names — discard any corrupted/legacy keys
           const VALID_BRACKET_KEYS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
 
-          // Convert string keys → numbers for groupPlacements, skip non-numeric / zero values
+          // Convert string keys → numbers for groupPlacements.
+          // Skip zero-value entries (place=0 means "cleared" — not a real pick).
           const groupPlacements: Record<number, number> = {}
           for (const [k, v] of Object.entries(data.group_placements ?? {})) {
             const id = Number(k)
@@ -181,15 +187,25 @@ export const usePredictionsStore = create<PredictionsStore>()(
             }
           }
 
-          // Backend is the source of truth — always overwrite local state.
-          // This also clears stale/corrupted localStorage data when the admin
-          // resets predictions or when picks were never saved to the server.
-          set((state) => ({
-            byUser: {
-              ...state.byUser,
-              [currentUserId]: { groupPlacements, bracketPicks },
-            },
-          }))
+          // Compare VALID pick counts only (ignores corrupted/zero-value legacy entries).
+          // Backend wins if it has equal or more valid picks → covers the case where admin
+          // cleared predictions or user has fresh state.
+          // Local wins if it has MORE valid picks → user just made picks that haven't
+          // auto-saved yet (prevents race condition when navigating between pages).
+          const localU = getU(get().byUser, currentUserId)
+          const localValidGroup   = Object.entries(localU.groupPlacements).filter(([, v]) => Number(v) > 0).length
+          const localValidBracket = Object.keys(localU.bracketPicks).filter((k) => VALID_BRACKET_KEYS.has(k)).length
+          const localTotal   = localValidGroup + localValidBracket
+          const backendTotal = Object.keys(groupPlacements).length + Object.keys(bracketPicks).length
+
+          if (backendTotal >= localTotal) {
+            set((state) => ({
+              byUser: {
+                ...state.byUser,
+                [currentUserId]: { groupPlacements, bracketPicks },
+              },
+            }))
+          }
         } catch {
           // silent
         }

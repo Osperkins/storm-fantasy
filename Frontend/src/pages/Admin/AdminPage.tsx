@@ -372,7 +372,7 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
   const groupAdvanceCounts: Record<number, number> = {}
   allPreds.forEach(({ groupPlacements }) => {
     Object.entries(groupPlacements).forEach(([teamId, place]) => {
-      if (place <= 2) {
+      if (place > 0 && place <= 2) {
         const id = Number(teamId)
         groupAdvanceCounts[id] = (groupAdvanceCounts[id] ?? 0) + 1
       }
@@ -389,7 +389,7 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
     })
     // Group (each top-2 advance pick)
     Object.entries(groupPlacements).forEach(([teamId, place]) => {
-      if (place <= 2) {
+      if (place > 0 && place <= 2) {
         possible++
         if (hasGroupResults) {
           const actualPlace = actualResults.actualGroupPlacements[Number(teamId)]
