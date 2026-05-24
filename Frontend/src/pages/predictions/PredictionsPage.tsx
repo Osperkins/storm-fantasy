@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { RotateCcw, Target, Trophy, Save, Lock } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
@@ -46,26 +46,18 @@ export default function PredictionsPage() {
       }))
     )
 
-  // On mount (and when user changes): load latest picks from backend
-  useEffect(() => {
-    if (currentUserId !== 'anonymous') {
-      loadFromBackend()
-    }
+  // On mount (and when user changes): load latest picks from backend.
+  // NOTE: we intentionally do NOT auto-save here — that would push stale
+  // localStorage data to the server. Saves are triggered only by explicit
+  // user actions (setBracketPick / setGroupPlacement / resetPredictions).
+  const stableLoad = useCallback(() => {
+    if (currentUserId !== 'anonymous') loadFromBackend()
   }, [currentUserId, loadFromBackend])
 
-  // Auto-save to backend 600ms after any pick change (debounced)
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => {
-    if (currentUserId === 'anonymous') return
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      saveToBackend()
-    }, 600)
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupPlacements, bracketPicks])
+  // ref so the effect doesn't re-fire when stableLoad identity changes
+  const loadRef = useRef(stableLoad)
+  loadRef.current = stableLoad
+  useEffect(() => { loadRef.current() }, [])  // run once on mount
 
   // Progress
   const totalGroupPicks   = Object.values(groupPlacements).filter((v) => v > 0).length

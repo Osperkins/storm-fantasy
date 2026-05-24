@@ -23,6 +23,22 @@ function getU(byUser: Record<string, UserPredictions>, userId: string): UserPred
   return byUser[userId] ?? EMPTY_USER_PREDS
 }
 
+// Module-level debounce timer for backend saves.
+// Using a plain closure avoids React lifecycle issues — this fires only on
+// explicit user actions (setBracketPick / setGroupPlacement / resetPredictions),
+// never on mount or when loadFromBackend updates the store.
+let _saveTimer: ReturnType<typeof setTimeout> | null = null
+function _scheduleSave(
+  get: () => PredictionsStore,
+  delay = 400,
+) {
+  if (_saveTimer) clearTimeout(_saveTimer)
+  _saveTimer = setTimeout(() => {
+    const { currentUserId, saveToBackend } = get()
+    if (currentUserId !== 'anonymous') saveToBackend()
+  }, delay)
+}
+
 interface PredictionsStore {
   byUser:        Record<string, UserPredictions>
   currentUserId: string
@@ -59,6 +75,8 @@ export const usePredictionsStore = create<PredictionsStore>()(
             [currentUserId]: { ...u, groupPlacements: { ...u.groupPlacements, [teamId]: place } },
           },
         })
+        // Auto-save after user changes a group pick (debounced via module-level timer)
+        _scheduleSave(get)
       },
 
       setBracketPick: (matchId, teamId) => {
@@ -71,12 +89,16 @@ export const usePredictionsStore = create<PredictionsStore>()(
           },
         })
         toast.success('Пик сохранён')
+        // Auto-save immediately after user picks a bracket team
+        _scheduleSave(get)
       },
 
       resetPredictions: () => {
         const { byUser, currentUserId } = get()
         set({ byUser: { ...byUser, [currentUserId]: { groupPlacements: {}, bracketPicks: {} } } })
         toast.success('Предсказания сброшены')
+        // Clear backend data too
+        _scheduleSave(get, 0)
       },
 
       setActualResults: (r) => set({ actualResults: r }),

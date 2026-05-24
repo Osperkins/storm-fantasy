@@ -337,9 +337,14 @@ function BarRow({
 }
 
 function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResults: ActualResults }) {
-  // Only count users who actually made at least one pick
+  // Valid bracket slot keys — ignore any corrupted/legacy keys
+  const VALID_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
+
+  // Only count users who actually made at least one VALID pick
   const allPreds = Object.values(byUser).filter(
-    (u) => Object.keys(u.bracketPicks).length > 0 || Object.values(u.groupPlacements).some((v) => v > 0)
+    (u) =>
+      Object.keys(u.bracketPicks).some((k) => VALID_SLOTS.has(k)) ||
+      Object.values(u.groupPlacements).some((v) => v > 0)
   )
   const total = allPreds.length
   if (total === 0) return (
@@ -351,10 +356,11 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
   const hasGroupResults  = Object.keys(actualResults.actualGroupPlacements).length > 0
   const hasBracketResults = Object.keys(actualResults.actualBracketResults).length > 0
 
-  // ── Bracket counts ─────────────────────────────────────
+  // ── Bracket counts (only valid slots) ─────────────────────
   const bracketCounts: Record<string, Record<number, number>> = {}
   allPreds.forEach(({ bracketPicks }) => {
     Object.entries(bracketPicks).forEach(([mid, teamId]) => {
+      if (!VALID_SLOTS.has(mid)) return  // skip corrupted keys
       if (!bracketCounts[mid]) bracketCounts[mid] = {}
       bracketCounts[mid][teamId] = (bracketCounts[mid][teamId] ?? 0) + 1
     })
@@ -591,13 +597,17 @@ function PredictionStats({ byUser, actualResults }: { byUser: ByUser; actualResu
 function PredictionCompletersList({ byUser }: { byUser: ByUser }) {
   const [showAll, setShowAll] = useState(false)
 
+  const VALID_BRACKET_SLOTS = new Set(['qf1','qf2','qf3','qf4','sf1','sf2','gf1'])
+  const MAX_GROUP   = 8
+  const MAX_BRACKET = 7
+
   const list = Object.entries(byUser)
-    .map(([userId, u]) => ({
-      userId,
-      bracketCount: Object.keys(u.bracketPicks).length,
-      groupCount:   Object.values(u.groupPlacements).filter((v) => v > 0).length,
-      total:        Object.keys(u.bracketPicks).length + Object.values(u.groupPlacements).filter((v) => v > 0).length,
-    }))
+    .map(([userId, u]) => {
+      // Only count valid bracket slots (qf1–gf1) to ignore corrupted data
+      const bracketCount = Object.keys(u.bracketPicks).filter((k) => VALID_BRACKET_SLOTS.has(k)).length
+      const groupCount   = Math.min(MAX_GROUP, Object.values(u.groupPlacements).filter((v) => v > 0).length)
+      return { userId, bracketCount, groupCount, total: bracketCount + groupCount }
+    })
     .filter((e) => e.total > 0)
     .sort((a, b) => b.total - a.total)
 
