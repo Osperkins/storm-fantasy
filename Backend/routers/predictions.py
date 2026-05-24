@@ -64,6 +64,15 @@ async def get_my_predictions(session: dict = Depends(require_session)):
     }
 
 
+@router.post("/admin/clear-all")
+async def clear_all_predictions(_: dict = Depends(require_admin)):
+    """Admin-only: delete every user's predictions from the DB."""
+    pool = await get_pool()
+    result = await pool.execute("DELETE FROM predictions")
+    deleted = int(result.split()[-1])  # "DELETE N"
+    return {"ok": True, "deleted_rows": deleted}
+
+
 @router.get("/admin/all")
 async def get_all_predictions(_: dict = Depends(require_admin)):
     """

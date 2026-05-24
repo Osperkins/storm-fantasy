@@ -774,6 +774,27 @@ export default function AdminPage() {
     }
   }
 
+  const handleClearAllPredictions = async () => {
+    if (!window.confirm(
+      '⚠️ СБРОСИТЬ ВСЕ ПРЕДСКАЗАНИЯ?\n\nЭто удалит сетки прогнозов всех участников из базы данных. Используй только для очистки тестовых данных.\n\nПродолжить?'
+    )) return
+    try {
+      const res = await fetch('/api/predictions/admin/clear-all', {
+        method: 'POST', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`🗑 Предсказания удалены (${data.deleted_rows} записей)`)
+        setBackendByUser(null)
+        fetchBackendPredictions()
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }
+
   const handleRecalculate = async () => {
     try {
       const res = await fetch('/api/leaderboard/admin/recalculate', {
@@ -992,7 +1013,7 @@ export default function AdminPage() {
       </div>
 
       {/* Data management */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
         <a
           href="/api/admin/backup"
           download
@@ -1037,6 +1058,14 @@ export default function AdminPage() {
           <div className="text-left">
             <div>Очистить все ростеры</div>
             <div className="text-xs text-red-400/50 font-normal">Удалить все тестовые данные перед турниром</div>
+          </div>
+        </button>
+        <button onClick={handleClearAllPredictions}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm">
+          <RotateCcw size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Сбросить все предсказания</div>
+            <div className="text-xs text-red-400/50 font-normal">Удалить сетки прогнозов из базы данных</div>
           </div>
         </button>
       </div>
