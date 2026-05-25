@@ -24,7 +24,7 @@ from Schemas import (
     NicknameCheckRequest, NicknameCheckResponse,
     AuthRegisterRequest, AuthLoginRequest, AuthResponse,
     PasswordResetRequest,
-    AdminSetPasswordRequest, AdminDeleteUserRequest,
+    AdminSetPasswordRequest, AdminDeleteUserRequest, AdminSetRoleRequest,
 )
 from database import get_pool
 from services.redis_cache import get_redis
@@ -316,6 +316,29 @@ async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_ad
     await cache_del("leaderboard")
 
     return {"ok": True, "deleted": row["nickname"]}
+
+
+@router.post("/admin/set-role")
+async def admin_set_role(body: AdminSetRoleRequest, _: dict = Depends(require_admin)):
+    """
+    Admin-only: change a user's role in the database.
+    Body: { "nickname": "...", "role": "admin" | "player" }
+    Note: also update ADMIN_NICKNAMES env var for new sessions.
+    """
+    pool = await get_pool()
+    nick_lower = body.nickname.strip().lower()
+
+    row = await pool.fetchrow(
+        "SELECT nickname FROM users WHERE nickname_lower = $1", nick_lower
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail=f"Пользователь «{body.nickname}» не найден")
+
+    await pool.execute(
+        "UPDATE users SET role = $1 WHERE nickname_lower = $2",
+        body.role, nick_lower,
+    )
+    return {"ok": True, "nickname": row["nickname"], "role": body.role}
 
 
 @router.post("/reset", response_model=AuthResponse)

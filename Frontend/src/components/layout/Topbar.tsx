@@ -14,6 +14,7 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/profile':     'page_profile',
   '/admin':       'page_admin',
   '/rules':       'page_rules',
+  '/votes':       'page_votes',
 }
 
 export default function Topbar() {
@@ -42,11 +43,6 @@ export default function Topbar() {
   return (
     <header className="h-16 border-b border-white/5 bg-white/5 backdrop-blur-xl px-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
-        <img
-          src="/logo.png"
-          alt="STORM Cup"
-          className="h-8 w-auto flex-shrink-0 drop-shadow-[0_0_8px_rgba(0,229,255,0.4)]"
-        />
         <span className="text-sm font-bold text-white/60 tracking-wide shrink-0">{title}</span>
       </div>
 

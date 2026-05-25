@@ -7,6 +7,7 @@ export const ru = {
   nav_rules:       'Правила',
   nav_admin:       'Админ-панель',
   nav_profile:     'Профиль',
+  nav_votes:       'Номинации',
 
   // ── Page titles (Topbar) ───────────────────────────────────────
   page_home:        'Главная',
@@ -16,6 +17,7 @@ export const ru = {
   page_profile:     'Профиль',
   page_admin:       'Админ-панель',
   page_rules:       'Правила',
+  page_votes:       'Номинации',
 
   // ── Common ──────────────────────────────────────────────────────
   btn_continue: 'Продолжить',

@@ -11,6 +11,7 @@ import ProfilePage     from '../pages/Profile/ProfilePage'
 import AdminPage       from '../pages/Admin/AdminPage'
 import ViewUserPage    from '../pages/Admin/ViewUserPage'
 import RulesPage       from '../pages/Rules/RulesPage'
+import VotesPage       from '../pages/Votes/VotesPage'
 import ProtectedRoute  from '../guards/ProtectedRoute'
 
 // Standalone 404 page — rendered by the catch-all '*' route
@@ -137,6 +138,12 @@ export const router = createBrowserRouter([
       {
         path: 'profile/:userId',
         element: <ProtectedRoute adminOnly><ViewUserPage /></ProtectedRoute>,
+      },
+
+      // Votes / Nominations — admin-only
+      {
+        path: 'votes',
+        element: <ProtectedRoute adminOnly><VotesPage /></ProtectedRoute>,
       },
 
       // Results removed from nav — content moved to /profile

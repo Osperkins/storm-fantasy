@@ -9,6 +9,7 @@ export const en: Record<TranslationKey, string> = {
   nav_rules:       'Rules',
   nav_admin:       'Admin Panel',
   nav_profile:     'Profile',
+  nav_votes:       'Nominations',
 
   // ── Page titles (Topbar) ───────────────────────────────────────
   page_home:        'Home',
@@ -18,6 +19,7 @@ export const en: Record<TranslationKey, string> = {
   page_profile:     'Profile',
   page_admin:       'Admin Panel',
   page_rules:       'Rules',
+  page_votes:       'Nominations',
 
   // ── Common ──────────────────────────────────────────────────────
   btn_continue: 'Continue',

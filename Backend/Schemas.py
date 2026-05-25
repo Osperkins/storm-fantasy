@@ -80,3 +80,7 @@ class AdminDeleteUserRequest(BaseModel):
 
 class AdminDeleteRosterRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=100)
+
+class AdminSetRoleRequest(BaseModel):
+    nickname: str = Field(min_length=2, max_length=50)
+    role: str     = Field(pattern=r'^(admin|player)$')

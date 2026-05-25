@@ -1,79 +1,38 @@
-import type { Player, PlayerRole } from '../types/player'
+/**
+ * playersApi.ts
+ *
+ * Fetches the player list from the backend API (/api/players),
+ * which is the single source of truth for player IDs.
+ *
+ * WHY: the backend stores players with stable IDs (djb2 hash of "nick:team")
+ * that are validated when a roster is submitted. Going to Google Sheets
+ * directly and recomputing IDs client-side causes ID mismatches if the DB
+ * doesn't have an up-to-date copy of every player row.
+ *
+ * Admin workflow: run POST /api/players/sync-from-sheet after updating Sheets
+ * to refresh the DB (and optionally push new fantasy points for a given day).
+ */
 
-// Hardcoded fallback — works even if .env is not read by Vite
-const SHEET_ID    = import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'
-const PLAYERS_URL = `https://opensheet.elk.sh/${SHEET_ID}/FantasyPlayers`
-const POINTS_URL  = `https://opensheet.elk.sh/${SHEET_ID}/FantasyPoints`
-
-const VALID_ROLES: PlayerRole[] = ['Carry', 'Mid', 'Offlane', 'Support']
-
-function stableId(str: string): number {
-  let hash = 5381
-  for (let i = 0; i < str.length; i++) hash = (hash * 33) ^ str.charCodeAt(i)
-  return Math.abs(hash >>> 0)
-}
-
-function parseRole(raw?: string): PlayerRole {
-  if (!raw) return 'Support'
-  const r = raw.trim().charAt(0).toUpperCase() + raw.trim().slice(1).toLowerCase()
-  return VALID_ROLES.includes(r as PlayerRole) ? (r as PlayerRole) : 'Support'
-}
-
-async function fetchPoints(day: 1 | 2): Promise<Record<string, number>> {
-  try {
-    const res = await fetch(POINTS_URL)
-    if (!res.ok) return {}
-    const rows: Record<string, string>[] = await res.json()
-    const result: Record<string, number> = {}
-    for (const row of rows) {
-      const nick = row['Nickname']?.trim()
-      if (nick) result[nick] = parseFloat(row[`Day${day}`] ?? '0') || 0
-    }
-    return result
-  } catch {
-    return {}
-  }
-}
+import type { Player } from '../types/player'
 
 export async function fetchPlayers(day: 1 | 2 = 1): Promise<Player[]> {
-  // FIX #7: Promise.allSettled so a failed FantasyPoints sheet never prevents
-  // the player list from loading — we just show 0 pts as a graceful fallback.
-  const [playersResult, pointsResult] = await Promise.allSettled([
-    fetch(PLAYERS_URL),
-    fetchPoints(day),
-  ])
+  const res = await fetch(`/api/players?day=${day}`, { credentials: 'include' })
+  if (!res.ok) throw new Error(`Failed to load players: HTTP ${res.status}`)
 
-  if (playersResult.status === 'rejected')
-    throw new Error(`Failed to load players: ${String(playersResult.reason)}`)
+  const data: unknown = await res.json()
+  if (!Array.isArray(data)) throw new Error('Unexpected response from /api/players')
 
-  const playersRes = playersResult.value
-  const points     = pointsResult.status === 'fulfilled' ? pointsResult.value : {}
-
-  if (!playersRes.ok) throw new Error(`Failed to load players: HTTP ${playersRes.status}`)
-
-  const data: unknown = await playersRes.json()
-  if (!Array.isArray(data)) throw new Error('Unexpected response from Google Sheets')
-
-  return (data as Record<string, unknown>[])
-    .filter((row) =>
-      typeof row['Nickname'] === 'string' &&
-      (row['Nickname'] as string).trim().length > 0
-    )
-    .map((row): Player => {
-      const nickname = String(row['Nickname']).trim()
-      const team     = row['Team'] ? String(row['Team']).trim() : 'Free Agent'
-      const pts      = points[nickname] ?? 0
-
-      return {
-        id:            stableId(`${nickname}:${team}`),
-        nickname,
-        team,
-        role:          parseRole(row['Position'] as string | undefined),
-        country:       row['Country'] ? String(row['Country']).trim() : 'Unknown',
-        mmr:           Number(row['MMR']) || 0,
-        fantasyPoints: pts,
-        avatar:        `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(nickname)}`,
-        twitch:        '',
-      }
-    })
+  // The API already returns the shape that matches our Player interface.
+  // fantasyPoints → already correct field name from the backend serializer.
+  return (data as Record<string, unknown>[]).map((row) => ({
+    id:            Number(row['id']),
+    nickname:      String(row['nickname'] ?? ''),
+    team:          String(row['team'] ?? 'Free Agent'),
+    role:          (row['role'] as Player['role']) ?? 'Support',
+    country:       String(row['country'] ?? 'Unknown'),
+    mmr:           Number(row['mmr'] ?? 0),
+    fantasyPoints: Number(row['fantasyPoints'] ?? 0),
+    avatar:        row['avatar'] ? String(row['avatar']) : `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(String(row['nickname'] ?? ''))}`,
+    twitch:        row['twitch'] ? String(row['twitch']) : '',
+  }))
 }

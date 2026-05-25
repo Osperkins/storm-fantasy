@@ -19,7 +19,7 @@
 :root.light {
   --tw-white:   15  23  42;    /* slate-900 — dark text */
   --tw-black:   248 250 252;   /* slate-50  — near-white fallback */
-  --color-bg:   #EFF6FF;       /* sky-50 — faint blue page bg */
+  --color-bg:   #FFFFFF;       /* pure white page background */
   --color-panel:#FFFFFF;
   --color-text: #0F172A;
 }
@@ -37,6 +37,11 @@ body,
 body {
   margin: 0;
   overflow-x: hidden;
+  background: var(--color-bg);
+}
+
+/* Dark mode: subtle neon glow overlays on the page background */
+:root:not(.light) body {
   background:
     radial-gradient(circle at top left,  rgba(0,229,255,0.08), transparent 25%),
     radial-gradient(circle at bottom right, rgba(255,122,0,0.08), transparent 25%),
@@ -88,11 +93,9 @@ html.light {
   /* ── Scrollbar ── */
   ::-webkit-scrollbar-thumb { background: #94A3B8 !important; }
 
-  /* ── Body ── */
+  /* ── Body — clean white, no colour tints ── */
   body {
-    background:
-      linear-gradient(150deg, #F0F7FF 0%, #F8FAFC 45%, #FDF6EE 100%)
-      fixed !important;
+    background: #FFFFFF !important;
   }
 
   /* ── Brand accent text (WCAG AA on white) ── */
@@ -113,13 +116,36 @@ html.light {
   /* Sidebar */
   .bg-black\/30,
   .bg-black\/\[0\.3\] {
-    background-color: #FFFFFF !important;
+    background-color: #F8FAFC !important;
     box-shadow: 1px 0 0 #E2E8F0 !important;
+  }
+  /* Topbar */
+  .bg-white\/5.backdrop-blur-xl,
+  header.bg-white\/5 {
+    background-color: #F8FAFC !important;
+    border-bottom-color: #E2E8F0 !important;
   }
   /* Cards / page panels */
   .bg-black\/20 {
     background-color: #FFFFFF !important;
-    box-shadow: 0 1px 3px rgba(15,23,42,0.07), 0 1px 2px rgba(15,23,42,0.04) !important;
+    box-shadow: 0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.05) !important;
+  }
+
+  /* ── Primary action buttons (solid bg-cyan / bg-orange) ── */
+  /* Keep full saturation — they're the main call-to-action on white */
+  .bg-cyan {
+    background-color: #0EA5E9 !important;  /* sky-500 — more readable on white than cyan-500 */
+  }
+  .hover\:bg-cyan\/90:hover {
+    background-color: #0284C7 !important;  /* sky-600 */
+  }
+  .bg-orange {
+    background-color: #F97316 !important;  /* orange-500 */
+  }
+  /* Subtle shadow on primary buttons so they pop on white */
+  .bg-cyan,
+  .bg-orange {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12) !important;
   }
 
   /* ── Inner panels ── */

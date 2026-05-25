@@ -1,4 +1,4 @@
-import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen } from 'lucide-react'
+import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen, Star } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
@@ -54,9 +54,15 @@ export default function Sidebar() {
   return (
     <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">
 
-      <NavLink to="/" className="block mb-8">
-        <div className="text-2xl font-black text-cyan drop-shadow-[0_0_12px_rgba(0,229,255,0.7)]">STORM</div>
-        <div className="text-orange font-bold tracking-widest text-sm">FANTASY</div>
+      <NavLink to="/" className="flex items-center gap-3 mb-8 group">
+        <img
+          src="/logo.png"
+          alt="STORM"
+          className="h-10 w-auto drop-shadow-[0_0_14px_rgba(0,229,255,0.35)] group-hover:drop-shadow-[0_0_22px_rgba(0,229,255,0.55)] transition-all duration-300"
+        />
+        <span className="text-xl font-black text-orange tracking-widest drop-shadow-[0_0_8px_rgba(255,122,0,0.4)]">
+          Fantasy
+        </span>
       </NavLink>
 
       <nav className="space-y-1 flex-1">
@@ -76,17 +82,30 @@ export default function Sidebar() {
         ))}
 
         {isAdmin && (
-          <NavLink to="/admin"
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold mt-2 ${
-                isActive
-                  ? 'border-orange/30 bg-orange/10 text-orange'
-                  : 'border-orange/10 text-orange/60 hover:text-orange hover:bg-orange/5'
-              }`
-            }
-          >
-            <Settings size={18} />{t('nav_admin')}
-          </NavLink>
+          <>
+            <NavLink to="/votes"
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold mt-2 ${
+                  isActive
+                    ? 'border-yellow-400/30 bg-yellow-400/10 text-yellow-300'
+                    : 'border-yellow-400/10 text-yellow-400/60 hover:text-yellow-300 hover:bg-yellow-400/5'
+                }`
+              }
+            >
+              <Star size={18} />Номинации
+            </NavLink>
+            <NavLink to="/admin"
+              className={({ isActive }) =>
+                `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
+                  isActive
+                    ? 'border-orange/30 bg-orange/10 text-orange'
+                    : 'border-orange/10 text-orange/60 hover:text-orange hover:bg-orange/5'
+                }`
+              }
+            >
+              <Settings size={18} />{t('nav_admin')}
+            </NavLink>
+          </>
         )}
       </nav>
 
