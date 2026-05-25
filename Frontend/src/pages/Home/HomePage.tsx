@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Swords, Trophy, Target, ChevronRight, Clock, Users, Zap } from 'lucide-react'
+import { Swords, Trophy, Target, ChevronRight, Clock, Users } from 'lucide-react'
 import { TOURNAMENT } from '../../config/tournament'
 
 const FEATURES = [
@@ -60,11 +60,6 @@ export default function HomePage() {
               alt="STORM Cup Season 2"
               className="h-28 md:h-36 w-auto drop-shadow-[0_0_40px_rgba(0,229,255,0.35)]"
             />
-          </div>
-
-          <div className="inline-flex items-center gap-2 rounded-full border border-cyan/20 bg-cyan/10 px-4 py-1.5 text-sm text-cyan font-semibold mb-6">
-            <Zap size={14} />
-            STORM FANTASY — Dota 2 турнир
           </div>
 
           <h1 className="text-5xl md:text-7xl font-black leading-[1.05] tracking-tight">
