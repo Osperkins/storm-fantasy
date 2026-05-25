@@ -237,13 +237,15 @@ export default function ProfilePage() {
   const entries         = useLeaderboardStore((s) => s.entries)
   const fetchLeaderboard = useLeaderboardStore((s) => s.fetchLeaderboard)
 
+  const loadActualResults = usePredictionsStore((s) => s.loadActualResults)
+
   const score = useMemo(() => getScore(), [getScore, groupPlacements, bracketPicks, actualResults])
 
-  // Load predictions from backend on mount so profile shows up-to-date data
-  // even if the user hasn't visited the predictions page yet in this session.
+  // Load picks from backend (and actual results for scoring) on mount
   const stableLoad = useCallback(() => {
     if (currentUserId !== 'anonymous') loadFromBackend()
-  }, [currentUserId, loadFromBackend])
+    loadActualResults()  // always fetch — no auth required
+  }, [currentUserId, loadFromBackend, loadActualResults])
   const loadRef = useRef(stableLoad)
   loadRef.current = stableLoad
   useEffect(() => { loadRef.current() }, [])

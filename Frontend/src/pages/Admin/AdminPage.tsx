@@ -170,9 +170,52 @@ function ActualResultsEditor() {
     })
   }
 
-  const handleSave = () => {
+  const [saving,      setSaving]      = useState(false)
+  const [calculating, setCalculating] = useState(false)
+
+  const handleSave = async () => {
     setActualResults({ actualGroupPlacements: groupPlacements, actualBracketResults: bracketResults })
-    toast.success('Фактические результаты сохранены')
+    setSaving(true)
+    try {
+      const res = await fetch('/api/predictions/admin/set-results', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          group_placements: groupPlacements,
+          bracket_results:  bracketResults,
+        }),
+      })
+      if (res.ok) {
+        toast.success('Фактические результаты сохранены ✓')
+      } else {
+        toast.error('Ошибка сохранения на сервер')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleCalculate = async () => {
+    setCalculating(true)
+    try {
+      const res = await fetch('/api/predictions/admin/calculate-scores', {
+        method: 'POST',
+        credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(`✅ Рассчитано ${data.calculated} участников`)
+      } else {
+        toast.error(data.detail ?? 'Ошибка расчёта')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setCalculating(false)
+    }
   }
 
   const handleReset = () => {
@@ -180,6 +223,12 @@ function ActualResultsEditor() {
     setGroupPlacements({})
     setBracketResults({})
     setActualResults({ actualGroupPlacements: {}, actualBracketResults: {} })
+    fetch('/api/predictions/admin/set-results', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ group_placements: {}, bracket_results: {} }),
+    }).catch(() => {})
     toast.success('Результаты сброшены')
   }
 
@@ -278,10 +327,19 @@ function ActualResultsEditor() {
       <div className="flex flex-wrap gap-3">
         <button
           onClick={handleSave}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
+          disabled={saving}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all disabled:opacity-40"
         >
-          <Save size={15} />
+          {saving ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
           Сохранить результаты
+        </button>
+        <button
+          onClick={handleCalculate}
+          disabled={calculating}
+          className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-purple-300 font-bold text-sm hover:bg-purple-500/20 transition-all disabled:opacity-40"
+        >
+          {calculating ? <RefreshCw size={15} className="animate-spin" /> : <Calculator size={15} />}
+          Рассчитать очки за предсказания
         </button>
         <button
           onClick={handleReset}
@@ -520,14 +578,32 @@ export default function AdminPage() {
     }
   }
 
-  const handleSetPredPoints = () => {
+  const handleSetPredPoints = async () => {
     if (!predForm.userId.trim()) { toast.error('Введите никнейм'); return }
     const pts = parseFloat(predForm.pts)
     if (isNaN(pts) || pts < 0) { toast.error('Введите корректное число очков'); return }
-    setPredictionPoints(predForm.userId.trim(), pts)
-    toast.success(`⭐ ${predForm.userId} → ${pts} очков за предсказания`)
-    setPredLoading(false)
-    setPredForm((f) => ({ ...f, pts: '' }))
+    setPredLoading(true)
+    try {
+      const res = await fetch('/api/predictions/admin/set-user-score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user_id: predForm.userId.trim(), prediction_pts: pts }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setPredictionPoints(predForm.userId.trim(), pts)  // update local store too
+        toast.success(`⭐ ${predForm.userId} → ${pts} очков за предсказания`)
+        setPredForm((f) => ({ ...f, pts: '' }))
+        fetchLeaderboard()
+      } else {
+        toast.error(data.detail ?? 'Ошибка')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setPredLoading(false)
+    }
   }
 
   // ── Registered users list ─────────────────────────────────

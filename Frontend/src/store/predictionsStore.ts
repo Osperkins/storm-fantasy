@@ -99,6 +99,8 @@ interface PredictionsStore {
   migrateFromAnonymous: (userId: string) => void
   saveToBackend:        () => Promise<void>
   loadFromBackend:      () => Promise<void>
+  /** Fetch actual tournament results from backend and update store (for profile scoring). */
+  loadActualResults:    () => Promise<void>
 }
 
 // ── Стор ──────────────────────────────────────────────────────────────────────
@@ -296,6 +298,29 @@ export const usePredictionsStore = create<PredictionsStore>()(
           }
         } catch {
           // Silent
+        }
+      },
+
+      loadActualResults: async () => {
+        try {
+          const res = await fetch('/api/predictions/actual-results')
+          if (!res.ok) return
+          const data = await res.json() as {
+            group_placements: Record<string, number>
+            bracket_results:  Record<string, number>
+          }
+          // Convert string keys → number for group placements (store uses Record<number,number>)
+          const actualGroupPlacements: Record<number, number> = {}
+          for (const [k, v] of Object.entries(data.group_placements ?? {})) {
+            const id = Number(k); const place = Number(v)
+            if (id > 0 && place > 0) actualGroupPlacements[id] = place
+          }
+          get().setActualResults({
+            actualGroupPlacements,
+            actualBracketResults: data.bracket_results ?? {},
+          })
+        } catch {
+          // Silent — server may not have results yet
         }
       },
     }),

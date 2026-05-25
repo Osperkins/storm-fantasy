@@ -67,6 +67,20 @@ CREATE TABLE IF NOT EXISTS predictions (
     bracket_picks    JSONB NOT NULL DEFAULT '{}',
     updated_at       TIMESTAMPTZ DEFAULT NOW()
 );
+-- Single-row table for actual tournament results (id always = 1)
+CREATE TABLE IF NOT EXISTS tournament_results (
+    id               INTEGER PRIMARY KEY DEFAULT 1,
+    group_placements JSONB NOT NULL DEFAULT '{}',
+    bracket_results  JSONB NOT NULL DEFAULT '{}',
+    updated_at       TIMESTAMPTZ DEFAULT NOW(),
+    CONSTRAINT single_row CHECK (id = 1)
+);
+-- Per-user prediction score (calculated server-side after tournament)
+CREATE TABLE IF NOT EXISTS prediction_scores (
+    user_id        TEXT NOT NULL UNIQUE,
+    prediction_pts FLOAT DEFAULT 0,
+    updated_at     TIMESTAMPTZ DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS idx_pms_player  ON player_match_stats(player_id);
 CREATE INDEX IF NOT EXISTS idx_pms_match   ON player_match_stats(match_id);
 CREATE INDEX IF NOT EXISTS idx_rosters_user ON rosters(user_id);

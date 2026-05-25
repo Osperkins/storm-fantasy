@@ -68,6 +68,7 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             captainNickname: string | null
             hasDay1: boolean
             hasDay2: boolean
+            predictionPoints?: number
           }> = await res.json()
 
           // Merge server data with any locally-saved roster snapshots.
@@ -91,7 +92,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               day1Points,
               day2Points,
               totalPoints,
-              predictionPoints: local?.predictionPoints ?? 0,
+              // Backend value wins; fall back to locally-set value (manual admin override)
+              predictionPoints: row.predictionPoints ?? local?.predictionPoints ?? 0,
               captainNickname:  row.captainNickname,
               submittedAt:      local?.submittedAt ?? new Date().toISOString(),
               hasDay1:          row.hasDay1 ?? false,
