@@ -88,6 +88,26 @@ CREATE INDEX IF NOT EXISTS idx_rosters_day  ON rosters(day);
 CREATE INDEX IF NOT EXISTS idx_players_nick ON players(nickname);
 """
 
+MIGRATIONS = """
+-- Fix #14: older databases were created before the UNIQUE constraint was
+-- added to player_match_stats.  DO block makes this idempotent — it only
+-- adds the constraint when it doesn't already exist, so re-running init_db()
+-- on a fresh DB or an upgraded DB is always safe.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'player_match_stats_player_id_match_id_key'
+          AND conrelid = 'player_match_stats'::regclass
+    ) THEN
+        ALTER TABLE player_match_stats
+            ADD CONSTRAINT player_match_stats_player_id_match_id_key
+            UNIQUE (player_id, match_id);
+    END IF;
+END;
+$$;
+"""
+
 async def init_db():
     global _pool
     try:
@@ -102,6 +122,8 @@ async def init_db():
         ) from e
     async with _pool.acquire() as conn:
         await conn.execute(SCHEMA)
+        # Run idempotent migrations for existing databases.
+        await conn.execute(MIGRATIONS)
 
 async def get_pool() -> asyncpg.Pool:
     global _pool

@@ -1,7 +1,7 @@
 """
 Backend unit tests — Storm Fantasy.
 Run from Backend/ directory:
-    pip install pytest pytest-asyncio httpx
+    pip install pytest pytest-asyncio httpx slowapi
     pytest tests/ -v
 
 All tests mock DB and Redis so no running infrastructure is needed.
@@ -13,13 +13,31 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
+from starlette.requests import Request
 
 from routers.leaderboard import submit_roster, update_scores, recalculate_all_rosters
 from Schemas import RosterSubmitBody, AdminScoreUpdate
 
 
+def _fake_request() -> Request:
+    """
+    Build a minimal Starlette Request that satisfies slowapi's
+    isinstance(request, Request) guard and get_remote_address().
+    No real socket or ASGI connection needed.
+    """
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/",
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 9999),
+    }
+    return Request(scope)
+
+
 # ── Test 1: captain_id validation ─────────────────────────────────────────────
-# The guard fires BEFORE any DB call, so zero mocking needed.
+# The guard fires BEFORE any DB call, so only DB is mocked (pool not reached).
 
 async def test_submit_roster_validates_captain():
     """
@@ -34,7 +52,11 @@ async def test_submit_roster_validates_captain():
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        await submit_roster(body, session={"nickname": "testuser", "role": "player"})
+        await submit_roster(
+            _fake_request(),
+            body,
+            session={"nickname": "testuser", "role": "player"},
+        )
 
     assert exc_info.value.status_code == 400
     assert "captain" in exc_info.value.detail.lower()
@@ -54,12 +76,16 @@ async def test_admin_scores_upsert():
          patch("services.redis_cache.cache_del", AsyncMock()):
 
         body   = AdminScoreUpdate(user_id="shibala", day=1, total_pts=42.5)
-        result = await update_scores(body, _={"nickname": "admin", "role": "admin"})
+        result = await update_scores(
+            _fake_request(),
+            body,
+            _={"nickname": "admin", "role": "admin"},
+        )
 
     assert result == {"ok": True}
     mock_pool.execute.assert_awaited_once()
 
-    # execute(sql, user_id, day, total_pts) — verify args
+    # execute(sql, user_id, day, total_pts) — verify positional args
     positional = mock_pool.execute.call_args[0]
     sql: str   = positional[0]
     assert "INSERT INTO rosters" in sql
@@ -84,7 +110,10 @@ async def test_recalculate_skips_zeroed_days():
     with patch("routers.leaderboard.get_pool", AsyncMock(return_value=mock_pool)), \
          patch("services.redis_cache.cache_del", AsyncMock()):
 
-        result = await recalculate_all_rosters(_={"nickname": "admin", "role": "admin"})
+        result = await recalculate_all_rosters(
+            _fake_request(),
+            _={"nickname": "admin", "role": "admin"},
+        )
 
     assert result["ok"] is True
     assert 1 in result["skipped_days"]

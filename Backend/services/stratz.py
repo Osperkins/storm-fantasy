@@ -2,8 +2,11 @@
 STRATZ GraphQL service — async, no hardcoded keys.
 """
 import os
+import logging
 import aiohttp
 from functools import lru_cache
+
+logger = logging.getLogger(__name__)
 
 STRATZ_API = "https://api.stratz.com/graphql"
 
@@ -40,9 +43,22 @@ def calculate_fantasy_points(player: dict) -> float:
     return round(sum((player.get(s) or 0) * w for s, w in FANTASY_WEIGHTS.items()), 2)
 
 async def fetch_and_score_match(match_id: int) -> dict:
+    # Fix #7: log clearly when STRATZ_API_KEY is missing (e.g. Vercel cold start
+    # where env vars haven't propagated yet, or after a hot-reload that clears
+    # the @lru_cache before the new process has the env var).
+    try:
+        api_key = get_api_key()
+    except EnvironmentError as exc:
+        logger.error(
+            "fetch_and_score_match(%s) aborted: %s — "
+            "set STRATZ_API_KEY in environment variables.",
+            match_id, exc,
+        )
+        raise
+
     payload = {"query": MATCH_QUERY, "variables": {"matchId": match_id}}
     headers = {
-        "Authorization": f"Bearer {get_api_key()}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "User-Agent": "StormFantasy/1.0",
     }
