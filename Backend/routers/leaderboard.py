@@ -56,11 +56,13 @@ async def get_leaderboard():
             a.total_pts,
             a.has_day1,
             a.has_day2,
-            p.nickname                        AS captain_nickname,
-            COALESCE(ps.prediction_pts, 0)    AS prediction_pts
+            p.nickname                           AS captain_nickname,
+            COALESCE(ps.prediction_pts, 0)       AS prediction_pts,
+            pr.bracket_picks->>'gf1'             AS champion_pick_id
         FROM agg a
-        LEFT JOIN players p          ON p.id = a.captain_id
+        LEFT JOIN players p            ON p.id = a.captain_id
         LEFT JOIN prediction_scores ps ON ps.user_id = a.user_id
+        LEFT JOIN predictions pr       ON pr.user_id = a.user_id
         ORDER BY a.total_pts DESC
         LIMIT 100
     """)
@@ -78,6 +80,7 @@ async def get_leaderboard():
             "hasDay1":          bool(row["has_day1"]),
             "hasDay2":          bool(row["has_day2"]),
             "predictionPoints": float(row["prediction_pts"] or 0),
+            "championPickId":   int(row["champion_pick_id"]) if row["champion_pick_id"] else None,
         }
         for rank, row in enumerate(rows, start=1)
     ]

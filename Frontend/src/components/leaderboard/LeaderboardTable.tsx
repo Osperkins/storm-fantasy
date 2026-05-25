@@ -1,9 +1,10 @@
 import { useState, useMemo, useCallback } from 'react'
-import { Crown, Medal, ChevronDown, Shield } from 'lucide-react'
+import { Crown, Medal, ChevronDown, Shield, Trophy } from 'lucide-react'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
 import { useUserStore } from '../../store/userStore'
 import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
+import { teams } from '../../data/teams'
 
 // ── Rank icon ─────────────────────────────────────────────────────
 
@@ -144,11 +145,25 @@ function Row({
 
         {/* Points */}
         {isPredictionsTab ? (
-          <div className="text-right flex-shrink-0">
+          <div className="text-right flex-shrink-0 space-y-0.5">
             <div className="text-xs text-white/30">Предсказания</div>
             <div className="text-xl font-black text-purple-400">
               {entry.predictionPoints.toFixed(0)}
             </div>
+            {/* Champion pick */}
+            {(() => {
+              const team = entry.championPickId != null
+                ? teams.find((t) => t.id === entry.championPickId) ?? null
+                : null
+              return team ? (
+                <div className="flex items-center justify-end gap-1 text-[10px] text-yellow-400/80 font-semibold">
+                  <Trophy size={9} />
+                  {team.name}
+                </div>
+              ) : (
+                <div className="text-[10px] text-white/20">не выбрал</div>
+              )
+            })()}
           </div>
         ) : (
           <>

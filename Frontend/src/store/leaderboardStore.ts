@@ -23,6 +23,8 @@ export interface LeaderboardEntry {
   /** True when the backend has a roster row for this day (regardless of local snapshot). */
   hasDay1:          boolean
   hasDay2:          boolean
+  /** Team id the user picked as tournament champion (bracket_picks.gf1). Null = not picked. */
+  championPickId:   number | null
 }
 
 export type LeaderboardTab = 'total' | 'day1' | 'day2' | 'predictions'
@@ -77,6 +79,7 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             hasDay1: boolean
             hasDay2: boolean
             predictionPoints?: number
+            championPickId?: number | null
           }> = await res.json()
 
           // Merge server data with any locally-saved roster snapshots.
@@ -106,6 +109,7 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               submittedAt:      local?.submittedAt ?? new Date().toISOString(),
               hasDay1:          row.hasDay1 ?? false,
               hasDay2:          row.hasDay2 ?? false,
+              championPickId:   row.championPickId ?? null,
             }
           })
           set({ entries: merged, loading: false, lastFetchedAt: Date.now() })
@@ -173,6 +177,7 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             submittedAt:      new Date().toISOString(),
             hasDay1:          day === 1,
             hasDay2:          day === 2,
+            championPickId:   null,
           }
           return { entries: [...state.entries, stub] }
         })
