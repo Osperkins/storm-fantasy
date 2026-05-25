@@ -220,7 +220,8 @@ export default function LeaderboardTable() {
   const [expandedId,    setExpandedId]    = useState<string | null>(null)
   const [rosterCache,   setRosterCache]   = useState<Record<string, UserRosterDay[]>>({})
   const [loadingIds,    setLoadingIds]    = useState<Set<string>>(new Set())
-  const [errorIds,      setErrorIds]      = useState<Set<string>>(new Set())
+  // Map userId → timestamp of last fetch error, so we can retry after 30 seconds.
+  const [errorTimestamps, setErrorTimestamps] = useState<Record<string, number>>({})
 
   const sorted = useMemo(() => {
     return [...entries].sort((a, b) => {
@@ -239,20 +240,26 @@ export default function LeaderboardTable() {
     }
     setExpandedId(userId)
 
-    // Already loaded or errored — no need to fetch again
-    if (rosterCache[userId] !== undefined || errorIds.has(userId)) return
+    // Already successfully loaded — no need to fetch again
+    if (rosterCache[userId] !== undefined) return
+
+    // Errored: allow retry after 30 seconds
+    const lastError = errorTimestamps[userId]
+    if (lastError && Date.now() - lastError < 30_000) return
 
     // Fetch roster for this user
     setLoadingIds((prev) => new Set(prev).add(userId))
     try {
       const data = await getUserRoster(userId)
       setRosterCache((prev) => ({ ...prev, [userId]: data }))
+      // Clear error timestamp on success
+      setErrorTimestamps((prev) => { const s = { ...prev }; delete s[userId]; return s })
     } catch {
-      setErrorIds((prev) => new Set(prev).add(userId))
+      setErrorTimestamps((prev) => ({ ...prev, [userId]: Date.now() }))
     } finally {
       setLoadingIds((prev) => { const s = new Set(prev); s.delete(userId); return s })
     }
-  }, [expandedId, rosterCache, errorIds])
+  }, [expandedId, rosterCache, errorTimestamps])
 
   if (sorted.length === 0) {
     return (
@@ -274,7 +281,7 @@ export default function LeaderboardTable() {
           onToggle={() => handleToggle(entry.id)}
           rosterData={rosterCache[entry.id] ?? null}
           rosterLoading={loadingIds.has(entry.id)}
-          rosterError={errorIds.has(entry.id)}
+          rosterError={entry.id in errorTimestamps}
           isMe={currentLogin !== null && entry.login.toLowerCase() === currentLogin}
         />
       ))}

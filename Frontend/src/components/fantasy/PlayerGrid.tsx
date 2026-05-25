@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, memo } from 'react'
+import { useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { Player } from '../../types/player'
 import { fetchPlayers } from '../../api/playersApi'
 import { useFantasyStore } from '../../store/fantasyStore'
@@ -25,7 +25,12 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
   const refreshPoints     = useFantasyStore((s) => s.refreshPoints)
   const hydrateFromBackend = useFantasyStore((s) => s.hydrateFromBackend)
 
+  // Track whether we've already fetched the roster from the backend for the
+  // current day. Resets to false when currentDay changes (new useEffect call).
+  const hydratedRef = useRef(false)
+
   useEffect(() => {
+    hydratedRef.current = false   // reset for the new day
     let cancelled = false
     const load = async () => {
       try {
@@ -36,9 +41,12 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
           setPlayers(data)
           onPlayersLoaded?.(data.length)
           refreshPoints(data, currentDay)
-          // Restore roster from backend (no-op if local already has data
-          // or user is anonymous). Awaited so polling doesn't race.
-          await hydrateFromBackend(data, currentDay)
+          // Restore roster from backend only once per day-session — avoids an
+          // extra GET /roster/{day} on every 60s polling tick.
+          if (!hydratedRef.current) {
+            await hydrateFromBackend(data, currentDay)
+            hydratedRef.current = true
+          }
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load')

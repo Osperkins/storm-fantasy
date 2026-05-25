@@ -167,6 +167,12 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
   // Auto-save state for UI feedback
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
+  // Reset save banner when the user switches days — otherwise "Saved ✓" from
+  // Day 1 stays visible after switching to Day 2.
+  useEffect(() => {
+    setSaveStatus('idle')
+  }, [currentDay])
+
   // Auto-save: submit to backend whenever the roster is complete + captain is set.
   // We track a hash of (day + player ids + captain) so we only send once per change.
   const lastSavedRef = useRef('')

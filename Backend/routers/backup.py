@@ -44,6 +44,17 @@ async def download_backup(_: dict = Depends(require_admin)):
             "SELECT * FROM player_match_stats ORDER BY id"
         )]
 
+        # Prediction tables — may not exist on older deployments; guard gracefully.
+        async def fetch_if_exists(query: str) -> list:
+            try:
+                return [dict(r) for r in await conn.fetch(query)]
+            except Exception:
+                return []
+
+        predictions         = await fetch_if_exists("SELECT * FROM predictions         ORDER BY user_id, slot")
+        tournament_results  = await fetch_if_exists("SELECT * FROM tournament_results  ORDER BY id")
+        prediction_scores   = await fetch_if_exists("SELECT * FROM prediction_scores   ORDER BY user_id")
+
     payload = {
         "backup_at":  datetime.now(timezone.utc).isoformat(),
         "tables": {
@@ -52,6 +63,9 @@ async def download_backup(_: dict = Depends(require_admin)):
             "rosters":             len(rosters),
             "matches":             len(matches),
             "player_match_stats":  len(stats),
+            "predictions":         len(predictions),
+            "tournament_results":  len(tournament_results),
+            "prediction_scores":   len(prediction_scores),
         },
         "data": {
             "users":              users,
@@ -59,6 +73,9 @@ async def download_backup(_: dict = Depends(require_admin)):
             "rosters":            rosters,
             "matches":            matches,
             "player_match_stats": stats,
+            "predictions":        predictions,
+            "tournament_results": tournament_results,
+            "prediction_scores":  prediction_scores,
         },
     }
 

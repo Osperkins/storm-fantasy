@@ -1,16 +1,20 @@
 import { Lock } from 'lucide-react'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { isFantasyLockedForDay } from '../../config/tournament'
+import { useTournamentStore } from '../../store/tournamentStore'
 
 export default function DaySwitcher() {
   const currentDay    = useFantasyStore((s) => s.currentDay)
   const setCurrentDay = useFantasyStore((s) => s.setCurrentDay)
+  // Subscribe reactively so the lock icon updates immediately after admin toggles.
+  const adminLocked   = useTournamentStore((s) => s.fantasyLocked)
 
   return (
     <div className="flex items-center gap-3 mt-3 flex-wrap">
       {([1, 2] as const).map((day) => {
         const active = currentDay === day
-        const locked = isFantasyLockedForDay(day)
+        // Combine admin toggle (reactive) with time-based lock.
+        const locked = adminLocked || isFantasyLockedForDay(day)
 
         return (
           <button

@@ -239,7 +239,9 @@ export default function ProfilePage() {
 
   const loadActualResults = usePredictionsStore((s) => s.loadActualResults)
 
-  const score = useMemo(() => getScore(), [getScore, groupPlacements, bracketPicks, actualResults])
+  // getScore is a stable function ref from Zustand — no need to include it in deps.
+  // Including it caused a new closure on every store mutation unrelated to scoring.
+  const score = useMemo(() => getScore(), [groupPlacements, bracketPicks, actualResults])
 
   // Load picks from backend (and actual results for scoring) on mount
   const stableLoad = useCallback(() => {

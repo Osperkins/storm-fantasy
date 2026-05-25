@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { RefreshCw } from 'lucide-react'
 import LeaderboardTable from '../../components/leaderboard/LeaderboardTable'
@@ -17,6 +17,19 @@ export default function LeaderboardPage() {
   useEffect(() => {
     fetchLeaderboard()
   }, [fetchLeaderboard])
+
+  // Compute leader for the currently-active tab so the stat card is consistent
+  // with what the user sees in the sorted table.
+  const leader = useMemo(() => {
+    if (entries.length === 0) return '—'
+    const sorted = [...entries].sort((a, b) => {
+      if (activeTab === 'day1')        return b.day1Points       - a.day1Points
+      if (activeTab === 'day2')        return b.day2Points       - a.day2Points
+      if (activeTab === 'predictions') return b.predictionPoints - a.predictionPoints
+      return b.totalPoints - a.totalPoints
+    })
+    return sorted[0]?.login ?? '—'
+  }, [entries, activeTab])
 
   const TABS = [
     { key: 'total',       label: 'Итого'        },
@@ -42,7 +55,7 @@ export default function LeaderboardPage() {
         </div>
 
         <button
-          onClick={() => fetchLeaderboard()}
+          onClick={() => fetchLeaderboard(true)}
           disabled={loading}
           className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
         >
@@ -64,7 +77,7 @@ export default function LeaderboardPage() {
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40 mb-1">Лидер</div>
           <div className="text-lg font-black text-cyan truncate">
-            {entries[0]?.login ?? '—'}
+            {leader}
           </div>
         </div>
       </div>

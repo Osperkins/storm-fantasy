@@ -11,7 +11,9 @@ import { useTournamentStore } from '../../store/tournamentStore'
 // ── Big countdown ────────────────────────────────────────────────────
 function BigCountdown({ day }: { day: 1 | 2 }) {
   const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
-  useTournamentStore()
+  // Subscribe only to the field we care about — avoids re-rendering on
+  // unrelated store mutations (e.g. fetchTournamentStatus polling).
+  const adminLocked = useTournamentStore((s) => s.fantasyLocked)
 
   useEffect(() => {
     setMs(msUntilLock(day))
@@ -19,7 +21,8 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
     return () => clearInterval(id)
   }, [day])
 
-  const locked = isFantasyLockedForDay(day)
+  // adminLocked is reactive (selector); also check the time-based lock.
+  const locked = adminLocked || isFantasyLockedForDay(day)
 
   if (locked) {
     return (

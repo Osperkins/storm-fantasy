@@ -220,9 +220,13 @@ export default function AuthPage() {
               >
                 {loading ? t('auth_entering') : t('auth_enter_pwd_btn')}
               </button>
-              <p className="text-center text-xs text-white/25 py-1">
+              <button
+                type="button"
+                onClick={() => { setError(''); setPassword(''); setStep('reset-password') }}
+                className="w-full text-xs text-white/30 hover:text-white/60 transition-colors py-1"
+              >
                 {t('auth_forgot_pwd')}
-              </p>
+              </button>
               <Back label={t('btn_back')} onClick={back} />
             </>
           )}

@@ -32,9 +32,11 @@ interface LeaderboardStore {
   activeTab:        LeaderboardTab
   loading:          boolean
   error:            string | null
+  /** Timestamp (ms) of the last successful fetch. Used to debounce concurrent callers. */
+  lastFetchedAt:    number
 
   setTab:               (tab: LeaderboardTab) => void
-  fetchLeaderboard:     () => Promise<void>
+  fetchLeaderboard:     (force?: boolean) => Promise<void>
   submitRoster:         (entry: Omit<LeaderboardEntry, 'rank' | 'submittedAt' | 'predictionPoints'>) => void
   /** Save only the roster snapshot (player names) for one day, preserving other fields. */
   saveDaySnapshot:      (userId: string, day: 1 | 2, snapshot: RosterSnapshot) => void
@@ -45,14 +47,20 @@ interface LeaderboardStore {
 export const useLeaderboardStore = create<LeaderboardStore>()(
   persist(
     (set, get) => ({
-      entries:   [],
-      activeTab: 'total',
-      loading:   false,
-      error:     null,
+      entries:       [],
+      activeTab:     'total',
+      loading:       false,
+      error:         null,
+      lastFetchedAt: 0,
 
       setTab: (tab) => set({ activeTab: tab }),
 
-      fetchLeaderboard: async () => {
+      fetchLeaderboard: async (force = false) => {
+        // Debounce: skip if fetched less than 30 seconds ago and not forced.
+        // This prevents double-fetch when ProfilePage and Sidebar both mount.
+        const { lastFetchedAt, loading } = useLeaderboardStore.getState()
+        if (!force && (loading || Date.now() - lastFetchedAt < 30_000)) return
+
         set({ loading: true, error: null })
         try {
           const res = await fetch('/api/leaderboard')
@@ -100,7 +108,7 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               hasDay2:          row.hasDay2 ?? false,
             }
           })
-          set({ entries: merged, loading: false })
+          set({ entries: merged, loading: false, lastFetchedAt: Date.now() })
         } catch (e) {
           set({ loading: false, error: e instanceof Error ? e.message : 'Ошибка загрузки' })
         }
