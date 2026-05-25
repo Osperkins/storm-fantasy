@@ -109,7 +109,12 @@ export default function LeaderboardPage() {
 
       {/* Table / Panel */}
       {activeTab === 'predictions' ? (
-        <PredictionScorePanel />
+        // Show personal score breakdown + full ranked table so "my row" highlight
+        // is visible on the Predictions tab just like on all other tabs.
+        <div className="space-y-6">
+          <PredictionScorePanel />
+          <LeaderboardTable />
+        </div>
       ) : loading && entries.length === 0 ? (
         <div className="space-y-2">
           {Array.from({ length: 5 }).map((_, i) => (

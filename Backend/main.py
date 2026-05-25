@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import os
+from datetime import datetime, timezone
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -67,4 +68,38 @@ async def add_security_headers(request: Request, call_next):
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    """
+    Extended health check — verifies DB and Redis connectivity.
+    Returns 200 when both are reachable, 503 when either is degraded.
+    Used by load-balancers, Docker health checks, and the admin panel.
+    """
+    from database import get_pool
+    from services.redis_cache import get_redis
+
+    checks: dict[str, str] = {}
+    degraded = False
+
+    # ── PostgreSQL ────────────────────────────────────────────────────
+    try:
+        pool = await get_pool()
+        await pool.fetchval("SELECT 1")
+        checks["db"] = "ok"
+    except Exception as exc:
+        checks["db"] = f"error: {exc}"
+        degraded = True
+
+    # ── Redis ─────────────────────────────────────────────────────────
+    try:
+        r = get_redis()
+        await r.ping()
+        checks["redis"] = "ok"
+    except Exception as exc:
+        checks["redis"] = f"error: {exc}"
+        degraded = True
+
+    payload = {
+        "status":     "degraded" if degraded else "ok",
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        **checks,
+    }
+    return JSONResponse(content=payload, status_code=503 if degraded else 200)

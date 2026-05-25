@@ -1,4 +1,4 @@
-import { memo, useCallback } from 'react'
+import { memo, useCallback, useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Plus, Check, Star } from 'lucide-react'
 import { getCountryCode } from '../../utils/getCountryCode'
@@ -16,6 +16,19 @@ export default memo(function PlayerCard({ player }: Props) {
     useCallback((s) => selectRoster(s).some((p) => p.id === player.id), [player.id])
   )
 
+  // Track roster transitions to drive the flash animation.
+  // false→true  = player added   → green bounce
+  // true→false  = player removed → brief shrink
+  const [flash, setFlash] = useState<'add' | 'remove' | null>(null)
+  const prevExistsRef = useRef(exists)
+  useEffect(() => {
+    if (prevExistsRef.current === exists) return
+    setFlash(exists ? 'add' : 'remove')
+    const t = setTimeout(() => setFlash(null), 450)
+    prevExistsRef.current = exists
+    return () => clearTimeout(t)
+  }, [exists])
+
   const roleColor: Record<string, string> = {
     Carry: 'text-orange bg-orange/10',
     Mid: 'text-purple-400 bg-purple-400/10',
@@ -25,8 +38,18 @@ export default memo(function PlayerCard({ player }: Props) {
 
   return (
     <motion.div
-      whileHover={{ y: -2, scale: 1.01 }}
-      className="relative overflow-hidden rounded-2xl border border-white/5 bg-black/30 backdrop-blur-xl transition-all hover:border-cyan/20"
+      whileHover={exists ? {} : { y: -2, scale: 1.01 }}
+      animate={
+        flash === 'add'    ? { scale: [1, 1.06, 1] } :
+        flash === 'remove' ? { scale: [1, 0.95, 1] } :
+        { scale: 1 }
+      }
+      transition={{ duration: 0.38, ease: [0.34, 1.56, 0.64, 1] }}
+      className={`relative overflow-hidden rounded-2xl border transition-colors ${
+        exists
+          ? 'border-green-500/40 bg-green-500/5'
+          : 'border-white/5 bg-black/30 backdrop-blur-xl hover:border-cyan/20'
+      }`}
     >
       <div className="absolute inset-0 bg-gradient-to-br from-cyan/5 to-orange/5 opacity-0 hover:opacity-100 transition-all" />
 
