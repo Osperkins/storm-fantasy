@@ -520,6 +520,52 @@ export default function AdminPage() {
     toast.success('CSV экспортирован')
   }
 
+  const handleExportJSON = () => {
+    // Prefer server-fetched predictions (backendByUser) over local store data
+    const effectivePreds = backendByUser ?? byUser
+
+    const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
+
+    const participants = sorted.map((e, idx) => {
+      const preds = effectivePreds[e.login] ?? { groupPlacements: {}, bracketPicks: {} }
+      const gf1Id = preds.bracketPicks['gf1'] as number | undefined
+      const championTeam = gf1Id != null ? (teams.find((t) => t.id === gf1Id)?.name ?? null) : null
+
+      return {
+        rank:              idx + 1,
+        nickname:          e.login,
+        total_points:      e.totalPoints,
+        day1_points:       e.day1Points,
+        day2_points:       e.day2Points,
+        prediction_points: e.predictionPoints,
+        has_day1:          e.hasDay1,
+        has_day2:          e.hasDay2,
+        champion_pick:     championTeam,
+        predictions: {
+          group_placements: preds.groupPlacements,
+          bracket_picks:    preds.bracketPicks,
+        },
+      }
+    })
+
+    const payload = {
+      exported_at:        new Date().toISOString(),
+      total_participants: participants.length,
+      participants,
+    }
+
+    const blob = new Blob(
+      [JSON.stringify(payload, null, 2)],
+      { type: 'application/json;charset=utf-8' },
+    )
+    const url = URL.createObjectURL(blob)
+    const a   = document.createElement('a')
+    const ts  = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-')
+    a.href = url; a.download = `storm-fantasy-predictions-${ts}.json`; a.click()
+    URL.revokeObjectURL(url)
+    toast.success('JSON с предсказаниями экспортирован')
+  }
+
   // ── Manual score override ──────────────────────────────────
   const [scoreForm, setScoreForm] = useState({ userId: '', day: 1 as 1 | 2, pts: '' })
   const [scoreLoading, setScoreLoading] = useState(false)
@@ -706,6 +752,12 @@ export default function AdminPage() {
           className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all">
           <RefreshCw size={24} />
           Экспорт CSV
+        </button>
+
+        <button onClick={handleExportJSON}
+          className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-purple-500/20 bg-purple-500/5 text-purple-300 hover:bg-purple-500/10 font-bold transition-all">
+          <Download size={24} />
+          Экспорт JSON
         </button>
 
         <a href={sheetUrl} target="_blank" rel="noopener noreferrer"
