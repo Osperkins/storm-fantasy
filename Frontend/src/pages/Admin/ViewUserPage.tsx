@@ -274,7 +274,7 @@ export default function ViewUserPage() {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="p-4 md:p-6 max-w-[1100px] mx-auto space-y-6"
+      className="p-4 md:p-6 max-w-5xl mx-auto space-y-6"
     >
       {/* Back */}
       <button

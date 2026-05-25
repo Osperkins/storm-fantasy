@@ -43,7 +43,7 @@ export default function LeaderboardPage() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="p-4 md:p-6 max-w-[960px] mx-auto space-y-6"
+      className="p-4 md:p-6 max-w-5xl mx-auto space-y-6"
     >
       {/* Header */}
       <div className="flex items-end justify-between gap-4">

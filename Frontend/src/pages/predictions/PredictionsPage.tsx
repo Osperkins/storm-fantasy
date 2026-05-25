@@ -83,7 +83,7 @@ export default function PredictionsPage() {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto"
+      className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto"
     >
       {/* ── HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">

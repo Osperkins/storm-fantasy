@@ -4,6 +4,7 @@ import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { useT } from '../../i18n'
 import { useEffect } from 'react'
+import SocialLinks from './SocialLinks'
 
 // ── Топ-3 лидерборда ─────────────────────────────────────
 function TopPlayersBlock() {
@@ -45,7 +46,7 @@ export default function Sidebar() {
   const NAV_LINKS = [
     { nameKey: 'nav_home'        as const, icon: Home,     path: '/',            adminOnly: false },
     { nameKey: 'nav_fantasy'     as const, icon: Shield,   path: '/fantasy',     adminOnly: false },
-    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions', adminOnly: true  },
+    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions', adminOnly: false },
     { nameKey: 'nav_leaderboard' as const, icon: Trophy,   path: '/leaderboard', adminOnly: false },
     { nameKey: 'nav_rules'       as const, icon: BookOpen, path: '/rules',       adminOnly: false },
   ].filter((l) => !l.adminOnly || isAdmin)
@@ -89,9 +90,10 @@ export default function Sidebar() {
         )}
       </nav>
 
-      {/* Топ лидерборда — внизу сайдбара */}
-      <div className="mt-4">
+      {/* Топ лидерборда + соцсети — внизу сайдбара */}
+      <div className="mt-4 space-y-3">
         <TopPlayersBlock />
+        <SocialLinks direction="row" size="sm" />
       </div>
 
     </aside>

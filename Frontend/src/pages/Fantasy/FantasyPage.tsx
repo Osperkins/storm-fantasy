@@ -101,27 +101,18 @@ export default function FantasyPage() {
       animate={{ opacity: 1 }}
       className="min-h-screen bg-background text-white overflow-x-hidden"
     >
-      {/* HEADER */}
-      <header className="border-b border-white/5 px-4 py-3">
-        <div className="max-w-[1450px] mx-auto">
-          <h1 className="text-2xl md:text-3xl font-black">STORM FANTASY</h1>
-          <p className="mt-1 text-sm text-white/50">Собери идеальный фэнтези-состав</p>
-          <DaySwitcher />
-        </div>
-      </header>
+      <div className="max-w-7xl mx-auto px-4 pb-8 space-y-4 pt-4">
+        {/* Day switcher */}
+        <DaySwitcher />
 
-      {/* BIG COUNTDOWN */}
-      <section className="max-w-[1240px] mx-auto w-full px-4 pt-4">
+        {/* Countdown */}
         <BigCountdown day={currentDay as 1 | 2} />
-      </section>
 
-      {/* MAIN */}
-      <div className="max-w-[1400px] mx-auto px-3 pb-8">
-        <div className="mt-4">
-          <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} />
-        </div>
+        {/* Roster slots */}
+        <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} />
 
-        <div className="mt-4 rounded-3xl border border-white/5 bg-black/10 backdrop-blur-xl overflow-hidden">
+        {/* Player grid */}
+        <div className="rounded-3xl border border-white/5 bg-black/10 backdrop-blur-xl overflow-hidden">
           <PlayerGrid externalRole={activeRole} />
         </div>
       </div>

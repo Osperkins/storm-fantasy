@@ -52,6 +52,13 @@ body {
   outline: none;
 }
 
+/* Единый focus-кольцо для всех интерактивных элементов при Tab-навигации */
+:focus-visible {
+  outline: 2px solid rgba(0, 229, 255, 0.65);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
 }

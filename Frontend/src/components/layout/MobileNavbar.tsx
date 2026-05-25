@@ -3,10 +3,10 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 
 const ALL_LINKS = [
-  { name: 'Главная',  icon: Home,   path: '/',            adminOnly: false },
-  { name: 'Фэнтези',  icon: Shield, path: '/fantasy',     adminOnly: false },
-  { name: 'Прогноз',  icon: Target, path: '/predictions', adminOnly: true  },
-  { name: 'Топ',      icon: Trophy, path: '/leaderboard', adminOnly: false },
+  { name: 'Главная',       icon: Home,   path: '/',            adminOnly: false },
+  { name: 'Фэнтези',       icon: Shield, path: '/fantasy',     adminOnly: false },
+  { name: 'Предсказания',  icon: Target, path: '/predictions', adminOnly: false },
+  { name: 'Топ',           icon: Trophy, path: '/leaderboard', adminOnly: false },
 ]
 
 export default function MobileNavbar() {
@@ -45,9 +45,9 @@ export default function MobileNavbar() {
         >
           {user ? (
             <>
-              <img src={user.avatar} alt="" className="w-5 h-5 rounded-full"
+              <img src={user.avatar} alt="" className="w-6 h-6 rounded-full"
                 onError={(e) => { e.currentTarget.style.display='none' }} />
-              <span className="truncate max-w-[40px]">{user.login.slice(0,6)}</span>
+              <span className="truncate max-w-[48px]">{user.login}</span>
             </>
           ) : (
             <>

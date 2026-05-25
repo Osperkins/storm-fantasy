@@ -1,6 +1,5 @@
 import { LogOut, User, Sun, Moon } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import SocialLinks from './SocialLinks'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { useThemeStore } from '../../store/themeStore'
@@ -49,7 +48,6 @@ export default function Topbar() {
           className="h-8 w-auto flex-shrink-0 drop-shadow-[0_0_8px_rgba(0,229,255,0.4)]"
         />
         <span className="text-sm font-bold text-white/60 tracking-wide shrink-0">{title}</span>
-        <SocialLinks direction="row" size="sm" />
       </div>
 
       <div className="flex items-center gap-2">
