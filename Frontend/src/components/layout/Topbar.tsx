@@ -5,6 +5,7 @@ import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { useThemeStore } from '../../store/themeStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
+import SocialLinks from './SocialLinks'
 
 const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/':            'page_home',
@@ -64,6 +65,11 @@ export default function Topbar() {
             </button>
           ))}
         </div> */}
+
+        {/* Social links — скрыты на мобиле */}
+        <div className="hidden md:flex">
+          <SocialLinks direction="row" size="sm" />
+        </div>
 
         {/* Theme toggle */}
         <button

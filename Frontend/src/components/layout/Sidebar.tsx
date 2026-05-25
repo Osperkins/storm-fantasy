@@ -4,7 +4,6 @@ import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { useT } from '../../i18n'
 import { useEffect } from 'react'
-import SocialLinks from './SocialLinks'
 
 // ── Топ-3 лидерборда ─────────────────────────────────────
 function TopPlayersBlock() {
@@ -109,10 +108,9 @@ export default function Sidebar() {
         )}
       </nav>
 
-      {/* Топ лидерборда + соцсети — внизу сайдбара */}
-      <div className="mt-4 space-y-3">
+      {/* Топ лидерборда — внизу сайдбара */}
+      <div className="mt-4">
         <TopPlayersBlock />
-        <SocialLinks direction="row" size="sm" />
       </div>
 
     </aside>
