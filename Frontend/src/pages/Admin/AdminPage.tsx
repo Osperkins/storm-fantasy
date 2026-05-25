@@ -520,50 +520,56 @@ export default function AdminPage() {
     toast.success('CSV экспортирован')
   }
 
-  const handleExportJSON = () => {
-    // Prefer server-fetched predictions (backendByUser) over local store data
-    const effectivePreds = backendByUser ?? byUser
+  const [backupLoading, setBackupLoading] = useState(false)
 
-    const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
+  const handleDownloadBackup = async () => {
+    setBackupLoading(true)
+    try {
+      const res = await fetch('/api/admin/backup', { credentials: 'include' })
+      if (!res.ok) { toast.error(`Ошибка бекапа: HTTP ${res.status}`); return }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const backup: any = await res.json()
 
-    const participants = sorted.map((e, idx) => {
-      const preds = effectivePreds[e.login] ?? { groupPlacements: {}, bracketPicks: {} }
-      const gf1Id = preds.bracketPicks['gf1'] as number | undefined
-      const championTeam = gf1Id != null ? (teams.find((t) => t.id === gf1Id)?.name ?? null) : null
+      // Merge: add human-readable participants_summary with resolved team names
+      const effectivePreds = backendByUser ?? byUser
+      const sorted = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
+      const participants = sorted.map((e, idx) => {
+        const preds = effectivePreds[e.login] ?? { groupPlacements: {}, bracketPicks: {} }
+        const gf1Id = preds.bracketPicks['gf1'] as number | undefined
+        const championTeam = gf1Id != null ? (teams.find((t) => t.id === gf1Id)?.name ?? null) : null
+        return {
+          rank:              idx + 1,
+          nickname:          e.login,
+          total_points:      e.totalPoints,
+          day1_points:       e.day1Points,
+          day2_points:       e.day2Points,
+          prediction_points: e.predictionPoints,
+          has_day1:          e.hasDay1,
+          has_day2:          e.hasDay2,
+          champion_pick:     championTeam,
+          predictions: {
+            group_placements: preds.groupPlacements,
+            bracket_picks:    preds.bracketPicks,
+          },
+        }
+      })
+      backup.participants_summary = participants
 
-      return {
-        rank:              idx + 1,
-        nickname:          e.login,
-        total_points:      e.totalPoints,
-        day1_points:       e.day1Points,
-        day2_points:       e.day2Points,
-        prediction_points: e.predictionPoints,
-        has_day1:          e.hasDay1,
-        has_day2:          e.hasDay2,
-        champion_pick:     championTeam,
-        predictions: {
-          group_placements: preds.groupPlacements,
-          bracket_picks:    preds.bracketPicks,
-        },
-      }
-    })
-
-    const payload = {
-      exported_at:        new Date().toISOString(),
-      total_participants: participants.length,
-      participants,
+      const blob = new Blob(
+        [JSON.stringify(backup, null, 2)],
+        { type: 'application/json;charset=utf-8' },
+      )
+      const url = URL.createObjectURL(blob)
+      const a   = document.createElement('a')
+      const ts  = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-')
+      a.href = url; a.download = `storm-fantasy-backup-${ts}.json`; a.click()
+      URL.revokeObjectURL(url)
+      toast.success('Бекап скачан')
+    } catch {
+      toast.error('Ошибка скачивания бекапа')
+    } finally {
+      setBackupLoading(false)
     }
-
-    const blob = new Blob(
-      [JSON.stringify(payload, null, 2)],
-      { type: 'application/json;charset=utf-8' },
-    )
-    const url = URL.createObjectURL(blob)
-    const a   = document.createElement('a')
-    const ts  = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-')
-    a.href = url; a.download = `storm-fantasy-predictions-${ts}.json`; a.click()
-    URL.revokeObjectURL(url)
-    toast.success('JSON с предсказаниями экспортирован')
   }
 
   // ── Manual score override ──────────────────────────────────
@@ -754,12 +760,6 @@ export default function AdminPage() {
           Экспорт CSV
         </button>
 
-        <button onClick={handleExportJSON}
-          className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-purple-500/20 bg-purple-500/5 text-purple-300 hover:bg-purple-500/10 font-bold transition-all">
-          <Download size={24} />
-          Экспорт JSON
-        </button>
-
         <a href={sheetUrl} target="_blank" rel="noopener noreferrer"
           className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-white/10 bg-white/5 text-white/60 hover:text-white hover:bg-white/10 font-bold transition-all">
           <ExternalLink size={24} />
@@ -769,17 +769,17 @@ export default function AdminPage() {
 
       {/* Data management */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-        <a
-          href="/api/admin/backup"
-          download
-          className="flex items-center gap-3 p-4 rounded-3xl border border-green-500/20 bg-green-500/5 text-green-300 hover:bg-green-500/15 font-bold transition-all text-sm"
+        <button
+          onClick={handleDownloadBackup}
+          disabled={backupLoading}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-green-500/20 bg-green-500/5 text-green-300 hover:bg-green-500/15 font-bold transition-all text-sm disabled:opacity-50"
         >
-          <Download size={20} className="flex-shrink-0" />
+          <Download size={20} className={`flex-shrink-0 ${backupLoading ? 'animate-bounce' : ''}`} />
           <div className="text-left">
-            <div>Скачать бекап БД</div>
-            <div className="text-xs text-green-400/60 font-normal">JSON-файл: юзеры, ростеры, игроки</div>
+            <div>{backupLoading ? 'Скачивание…' : 'Скачать бекап БД'}</div>
+            <div className="text-xs text-green-400/60 font-normal">JSON: юзеры, ростеры, игроки, предсказания</div>
           </div>
-        </a>
+        </button>
         <div className="flex flex-col gap-2 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5">
           <button onClick={handleSyncPlayers}
             className="flex items-center gap-3 text-purple-300 hover:text-purple-100 font-bold transition-all text-sm">
