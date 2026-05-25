@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, Fragment } from 'react'
 import { motion } from 'framer-motion'
 import { Clock, Lock } from 'lucide-react'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
@@ -67,8 +67,8 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
 
       <div className="flex items-end justify-center gap-1 md:gap-3">
         {units.map(({ val, label }, i) => (
-          <>
-            <div key={label} className="flex flex-col items-center min-w-[3rem] md:min-w-[5rem]">
+          <Fragment key={label}>
+            <div className="flex flex-col items-center min-w-[3rem] md:min-w-[5rem]">
               <div className={`text-4xl md:text-6xl lg:text-7xl font-black tabular-nums leading-none ${numCls}`}>
                 {pad(val)}
               </div>
@@ -77,7 +77,7 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
             {i < units.length - 1 && (
               <div className={`text-4xl md:text-6xl lg:text-7xl font-black leading-none mb-5 ${sepCls}`}>:</div>
             )}
-          </>
+          </Fragment>
         ))}
       </div>
     </div>

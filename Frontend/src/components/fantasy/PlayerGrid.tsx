@@ -21,8 +21,9 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
   const [role, setRole]       = useState('All')
   const [sort, setSort]       = useState('mmr')
 
-  const currentDay    = useFantasyStore((s) => s.currentDay)
-  const refreshPoints = useFantasyStore((s) => s.refreshPoints)
+  const currentDay        = useFantasyStore((s) => s.currentDay)
+  const refreshPoints     = useFantasyStore((s) => s.refreshPoints)
+  const hydrateFromBackend = useFantasyStore((s) => s.hydrateFromBackend)
 
   useEffect(() => {
     let cancelled = false
@@ -35,6 +36,9 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
           setPlayers(data)
           onPlayersLoaded?.(data.length)
           refreshPoints(data, currentDay)
+          // Restore roster from backend (no-op if local already has data
+          // or user is anonymous). Awaited so polling doesn't race.
+          await hydrateFromBackend(data, currentDay)
         }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load')

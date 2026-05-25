@@ -60,6 +60,8 @@ export async function submitRoster(payload: RosterSubmitPayload): Promise<Roster
 /**
  * Получить мой собственный ростер на день.
  * Возвращает {player_ids: [], captain_id: null}, если ничего не сохранено.
+ * Используется при логине на новом устройстве, чтобы восстановить ростер
+ * из БД (localStorage там пустой).
  */
 export async function getMyRoster(day: 1 | 2): Promise<MyRoster> {
   return apiCall<MyRoster>(`/api/leaderboard/roster/${day}`)

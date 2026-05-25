@@ -8,6 +8,7 @@ import {
   calculateTotalMMR,
 } from '../services/fantasy/engine'
 import { isFantasyLockedForDay } from '../config/tournament'
+import { getMyRoster } from '../services/fantasy/rosterApi'
 
 type Day = 1 | 2
 
@@ -54,6 +55,13 @@ interface FantasyStore {
    * then clear anonymous. Called right after setCurrentUser on login.
    */
   migrateFromAnonymous: (userId: string) => void
+  /**
+   * Restore roster from backend for the current day.
+   * Used after login on a fresh device — localStorage is empty there but the
+   * backend has the user's roster. NO-OP if local state already has players
+   * for that day (local-wins to protect unsaved changes).
+   */
+  hydrateFromBackend:  (players: Player[], day: Day) => Promise<void>
 }
 
 function getDay(byUser: Record<string, UserFantasy>, userId: string, day: Day): DayState {
@@ -180,6 +188,55 @@ export const useFantasyStore = create<FantasyStore>()(
             },
           }
         })
+      },
+
+      hydrateFromBackend: async (players, day) => {
+        const { byUser, currentUserId } = get()
+        if (currentUserId === 'anonymous') return
+        // Local-wins: if user already has players for this day, don't overwrite.
+        const existing = (byUser[currentUserId] ?? emptyUserFantasy()).days[day]
+        if (existing.roster.length > 0) return
+
+        try {
+          const data = await getMyRoster(day)
+          if (!data.player_ids.length) return  // backend has nothing → nothing to restore
+
+          // Reconstruct Player objects from the just-loaded players list.
+          // Skip ids that aren't found (e.g. roster references a player that was
+          // removed from the sheet) — better to restore partial than nothing.
+          const byId  = new Map(players.map((p) => [p.id, p]))
+          const roster = data.player_ids
+            .map((id) => byId.get(id))
+            .filter((p): p is Player => p !== undefined)
+
+          if (roster.length === 0) return
+
+          const captainId = data.captain_id && roster.some((p) => p.id === data.captain_id)
+            ? data.captain_id
+            : null
+
+          const { byUser: byUserNow } = get()
+          const userData = byUserNow[currentUserId] ?? emptyUserFantasy()
+          set({
+            byUser: {
+              ...byUserNow,
+              [currentUserId]: {
+                ...userData,
+                days: {
+                  ...userData.days,
+                  [day]: {
+                    roster,
+                    captainId,
+                    totalMMR:    calculateTotalMMR(roster),
+                    totalPoints: calculateFantasyPoints(roster, captainId),
+                  },
+                },
+              },
+            },
+          })
+        } catch {
+          // Silent — backend unreachable or 401; localStorage stays as-is
+        }
       },
 
       refreshPoints: (players, day) => {

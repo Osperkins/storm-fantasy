@@ -4,6 +4,7 @@ import { RefreshCw } from 'lucide-react'
 import LeaderboardTable from '../../components/leaderboard/LeaderboardTable'
 import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
+import { TOURNAMENT } from '../../config/tournament'
 
 export default function LeaderboardPage() {
   const entries         = useLeaderboardStore((s) => s.entries)
@@ -58,7 +59,7 @@ export default function LeaderboardPage() {
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40 mb-1">Призовой фонд</div>
-          <div className="text-3xl font-black text-orange">$1,300+</div>
+          <div className="text-3xl font-black text-orange">{TOURNAMENT.prizePool}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
           <div className="text-xs text-white/40 mb-1">Лидер</div>

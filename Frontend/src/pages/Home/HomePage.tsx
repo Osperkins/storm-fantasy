@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Swords, Trophy, Target, ChevronRight, Clock, Users, Zap } from 'lucide-react'
+import { TOURNAMENT } from '../../config/tournament'
 
 const FEATURES = [
   {
@@ -99,7 +100,7 @@ export default function HomePage() {
             {[
               { icon: Users,  label: '5 игроков',  sub: 'в ростере' },
               { icon: Clock,  label: '2 дня',       sub: '30–31 мая' },
-              { icon: Trophy, label: '$1,300+',      sub: 'призовой фонд' },
+              { icon: Trophy, label: TOURNAMENT.prizePool, sub: 'призовой фонд' },
             ].map(({ icon: Icon, label, sub }) => (
               <div key={label} className="flex items-center gap-2.5 text-white/60">
                 <Icon size={16} className="text-cyan" />

@@ -60,7 +60,7 @@ export default memo(function PlayerCard({ player }: Props) {
               {player.fantasyPoints > 0 && (
                 <span className="rounded-lg bg-yellow-400/10 px-2 py-0.5 text-[10px] font-semibold text-yellow-300 flex items-center gap-0.5">
                   <Star size={8} />
-                  {player.fantasyPoints}
+                  {player.fantasyPoints.toFixed(1)}
                 </span>
               )}
             </div>

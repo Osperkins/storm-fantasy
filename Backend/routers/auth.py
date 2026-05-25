@@ -303,7 +303,7 @@ async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_ad
         nick_lower,
     )
     if not row:
-        raise HTTPException(status_code=404, detail=f"Пользователь «{nickname}» не найден")
+        raise HTTPException(status_code=404, detail=f"Пользователь «{body.nickname}» не найден")
     if row["role"] == "admin":
         raise HTTPException(status_code=403, detail="Нельзя удалить администратора")
 

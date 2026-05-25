@@ -24,12 +24,6 @@ class MatchSyncResponse(BaseModel):
     duration: int
     radiant_win: bool
 
-class RosterSubmitRequest(BaseModel):
-    user_id: str
-    day: int = Field(ge=1, le=2)
-    player_ids: list[int] = Field(min_length=5, max_length=5)
-    captain_id: int
-
 # Used by POST /api/leaderboard/roster (user submitting their roster).
 # total_pts is optional: server always recalculates from players.fantasy_pts_day*.
 # If the DB has no match data yet (pre-tournament), the client-computed value is
@@ -86,13 +80,3 @@ class AdminDeleteUserRequest(BaseModel):
 
 class AdminDeleteRosterRequest(BaseModel):
     user_id: str = Field(min_length=1, max_length=100)
-
-class LeaderboardEntry(BaseModel):
-    id: str
-    rank: int
-    twitchLogin: str
-    twitchAvatar: str
-    day1Points: float
-    day2Points: float
-    totalPoints: float
-    captainNickname: Optional[str]

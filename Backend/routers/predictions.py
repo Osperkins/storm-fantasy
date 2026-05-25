@@ -21,7 +21,7 @@ router = APIRouter()
 
 # ── Scoring constants (must match Frontend/src/services/predictions/predictionScoring.ts) ──
 
-_SCORE_GROUP = 1    # per correctly predicted top-2 team in group
+_SCORE_GROUP = 2    # per correctly predicted top-2 team in group
 _SCORE_QF    = 3    # correct QF winner
 _SCORE_SF    = 5    # correct SF winner
 _SCORE_FINAL = 10   # correct Grand Final winner

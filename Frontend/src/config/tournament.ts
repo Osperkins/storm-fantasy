@@ -20,6 +20,7 @@ export const TOURNAMENT = {
 
   rosterSize: 5,
   mmrCap: 30000,
+  prizePool: '$1,300+',
 }
 
 export function msUntilLock(day: 1 | 2): number | null {

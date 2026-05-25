@@ -330,6 +330,35 @@ async def update_scores(request: Request, body: AdminScoreUpdate, _: dict = Depe
     return {"ok": True}
 
 
+@router.get("/roster/{day}")
+async def get_my_roster(day: int, session: dict = Depends(require_session)):
+    """
+    Return the current user's roster for the given day so the frontend can
+    restore it after login on a fresh device (localStorage is empty there).
+    Returns empty arrays if nothing is saved yet.
+    """
+    if day not in (1, 2):
+        raise HTTPException(status_code=400, detail="day must be 1 or 2")
+    pool    = await get_pool()
+    user_id = session["nickname"]
+    row     = await pool.fetchrow(
+        """
+        SELECT player_ids, captain_id, total_pts
+        FROM rosters
+        WHERE user_id = $1 AND day = $2
+        """,
+        user_id, day,
+    )
+    if not row:
+        return {"day": day, "player_ids": [], "captain_id": None, "total_pts": 0.0}
+    return {
+        "day":        day,
+        "player_ids": list(row["player_ids"] or []),
+        "captain_id": row["captain_id"],
+        "total_pts":  float(row["total_pts"] or 0),
+    }
+
+
 @router.get("/user-roster/{user_id}")
 async def get_user_roster(user_id: str):
     """

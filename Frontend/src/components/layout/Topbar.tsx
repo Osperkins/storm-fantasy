@@ -1,9 +1,9 @@
 import { LogOut, User, Sun, Moon } from 'lucide-react'
-import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import SocialLinks from './SocialLinks'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
+import { useThemeStore } from '../../store/themeStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 
@@ -23,16 +23,10 @@ export default function Topbar() {
   const logout   = useUserStore((s) => s.logout)
   const navigate = useNavigate()
   const location = useLocation()
-  const entries  = useLeaderboardStore((s) => s.entries)
-  const [isLight, setIsLight] = useState(
-    () => document.documentElement.classList.contains('light')
-  )
-  const toggleTheme = () => {
-    const next = !isLight
-    setIsLight(next)
-    document.documentElement.classList.toggle('light', next)
-    try { localStorage.setItem('storm-theme', next ? 'light' : 'dark') } catch (_) {}
-  }
+  const entries     = useLeaderboardStore((s) => s.entries)
+  const theme       = useThemeStore((s) => s.theme)
+  const toggleTheme = useThemeStore((s) => s.toggle)
+  const isLight     = theme === 'light'
 
   const titleKey = PAGE_TITLE_KEYS[location.pathname]
   const title = titleKey ? t(titleKey) : ''
