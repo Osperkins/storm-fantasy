@@ -3,6 +3,7 @@ import { Crown, Medal, ChevronDown, Shield, Trophy } from 'lucide-react'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
 import { useUserStore } from '../../store/userStore'
+import { usePredictionsStore, selectBracketPicks } from '../../store/predictionsStore'
 import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
 import { teams } from '../../data/teams'
 
@@ -74,15 +75,17 @@ function RosterPanel({ roster }: { roster: UserRosterDay[] }) {
 // ── Single leaderboard row ────────────────────────────────────────
 
 interface RowProps {
-  entry:         LeaderboardEntry
-  position:      number
-  activeTab:     string
-  isExpanded:    boolean
-  onToggle:      () => void
-  rosterData:    UserRosterDay[] | null
-  rosterLoading: boolean
-  rosterError:   boolean
-  isMe:          boolean
+  entry:               LeaderboardEntry
+  position:            number
+  activeTab:           string
+  isExpanded:          boolean
+  onToggle:            () => void
+  rosterData:          UserRosterDay[] | null
+  rosterLoading:       boolean
+  rosterError:         boolean
+  isMe:                boolean
+  /** Local champion pick for the current user — used as fallback when API returns null (stale cache). */
+  localChampionPickId: number | null
 }
 
 function Row({
@@ -90,6 +93,7 @@ function Row({
   isExpanded, onToggle,
   rosterData, rosterLoading, rosterError,
   isMe,
+  localChampionPickId,
 }: RowProps) {
   const isTop3          = position <= 3
   const isPredictionsTab = activeTab === 'predictions'
@@ -150,10 +154,11 @@ function Row({
             <div className="text-xl font-black text-purple-400">
               {entry.predictionPoints.toFixed(0)}
             </div>
-            {/* Champion pick */}
+            {/* Champion pick — prefer API value, fall back to local store for current user */}
             {(() => {
-              const team = entry.championPickId != null
-                ? teams.find((t) => t.id === entry.championPickId) ?? null
+              const pickId = entry.championPickId ?? (isMe ? localChampionPickId : null)
+              const team = pickId != null
+                ? teams.find((t) => t.id === pickId) ?? null
                 : null
               return team ? (
                 <div className="flex items-center justify-end gap-1 text-[10px] text-yellow-400/80 font-semibold">
@@ -231,6 +236,11 @@ export default function LeaderboardTable() {
   const currentUser  = useUserStore((s) => s.user)
   const currentLogin = currentUser?.login.toLowerCase() ?? null
 
+  // Local champion pick — used as fallback for the current user's row when the
+  // API returns null (e.g. stale Redis cache right after a new deployment).
+  const myBracketPicks      = usePredictionsStore(selectBracketPicks)
+  const myLocalChampionPickId: number | null = (myBracketPicks['gf1'] as number | undefined) ?? null
+
   // Expand / roster state — all local
   const [expandedId,    setExpandedId]    = useState<string | null>(null)
   const [rosterCache,   setRosterCache]   = useState<Record<string, UserRosterDay[]>>({})
@@ -286,20 +296,24 @@ export default function LeaderboardTable() {
 
   return (
     <div className="space-y-2">
-      {sorted.map((entry, idx) => (
-        <Row
-          key={entry.id}
-          entry={entry}
-          position={idx + 1}
-          activeTab={activeTab}
-          isExpanded={expandedId === entry.id}
-          onToggle={() => handleToggle(entry.id)}
-          rosterData={rosterCache[entry.id] ?? null}
-          rosterLoading={loadingIds.has(entry.id)}
-          rosterError={entry.id in errorTimestamps}
-          isMe={currentLogin !== null && entry.login.toLowerCase() === currentLogin}
-        />
-      ))}
+      {sorted.map((entry, idx) => {
+        const isMe = currentLogin !== null && entry.login.toLowerCase() === currentLogin
+        return (
+          <Row
+            key={entry.id}
+            entry={entry}
+            position={idx + 1}
+            activeTab={activeTab}
+            isExpanded={expandedId === entry.id}
+            onToggle={() => handleToggle(entry.id)}
+            rosterData={rosterCache[entry.id] ?? null}
+            rosterLoading={loadingIds.has(entry.id)}
+            rosterError={entry.id in errorTimestamps}
+            isMe={isMe}
+            localChampionPickId={isMe ? myLocalChampionPickId : null}
+          />
+        )
+      })}
     </div>
   )
 }

@@ -91,6 +91,9 @@ async def save_predictions(
         json.dumps(body.group_placements),
         json.dumps(body.bracket_picks),
     )
+    # Bust the leaderboard cache so champion_pick_id updates are visible immediately.
+    from services.redis_cache import cache_del
+    await cache_del("leaderboard")
     return {"ok": True}
 
 
