@@ -51,7 +51,7 @@ async def download_backup(_: dict = Depends(require_admin)):
             except Exception:
                 return []
 
-        predictions         = await fetch_if_exists("SELECT * FROM predictions         ORDER BY user_id, slot")
+        predictions         = await fetch_if_exists("SELECT * FROM predictions         ORDER BY user_id")
         tournament_results  = await fetch_if_exists("SELECT * FROM tournament_results  ORDER BY id")
         prediction_scores   = await fetch_if_exists("SELECT * FROM prediction_scores   ORDER BY user_id")
 
