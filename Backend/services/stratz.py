@@ -12,9 +12,15 @@ STRATZ_API = "https://api.stratz.com/graphql"
 
 @lru_cache(maxsize=1)
 def get_api_key() -> str:
-    key = os.environ.get("STRATZ_API_KEY", "")
+    # Accept both the canonical name and the legacy name used on Vercel.
+    key = (
+        os.environ.get("STRATZ_API_KEY")
+        or os.environ.get("PLAYERS_SYNS_TOKEN", "")
+    )
     if not key:
-        raise EnvironmentError("STRATZ_API_KEY is not set in environment")
+        raise EnvironmentError(
+            "STRATZ_API_KEY (or PLAYERS_SYNS_TOKEN) is not set in environment"
+        )
     return key
 
 FANTASY_WEIGHTS = {
@@ -51,7 +57,7 @@ async def fetch_and_score_match(match_id: int) -> dict:
     except EnvironmentError as exc:
         logger.error(
             "fetch_and_score_match(%s) aborted: %s — "
-            "set STRATZ_API_KEY in environment variables.",
+            "set STRATZ_API_KEY (or PLAYERS_SYNS_TOKEN) in environment variables.",
             match_id, exc,
         )
         raise
