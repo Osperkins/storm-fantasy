@@ -188,17 +188,6 @@ export default function PredictionsPage() {
       <section>
         <PlayoffBracket disabled={locked} />
       </section>
-
-      {/* ── BOTTOM SAVE BUTTON ── */}
-      <div className="flex justify-center pb-4">
-        <button
-          onClick={handleSave}
-          className="flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-cyan text-black font-black text-base hover:bg-cyan/90 transition-all shadow-[0_0_30px_rgba(0,229,255,0.2)]"
-        >
-          <Save size={18} />
-          Сохранить прогноз на турнир
-        </button>
-      </div>
     </motion.div>
   )
 }
