@@ -10,7 +10,8 @@ Keep the downloaded file safe — it contains sensitive data.
 
 import json
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends
+from itertools import combinations as _combinations
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from database import get_pool
 from routers.auth import require_admin
@@ -91,3 +92,69 @@ async def download_backup(_: dict = Depends(require_admin)):
             "Cache-Control":       "no-store",
         },
     )
+
+
+_VALID_ROLES  = {"Carry", "Mid", "Offlane", "Support"}
+_MMR_CAP      = 30_000
+_ROLE_SLOTS   = {"Carry": 1, "Mid": 1, "Offlane": 1, "Support": 2}
+
+
+@router.get("/best-rosters")
+async def best_rosters(
+    day: int = Query(default=1, ge=1, le=2),
+    top: int = Query(default=10, ge=1, le=20),
+    _: dict = Depends(require_admin),
+):
+    """
+    Enumerate every valid 5-player roster (1 Carry / 1 Mid / 1 Offlane / 2 Support,
+    total MMR ≤ 30 000) and return the top-N by fantasy points for the given day.
+    The optimal captain (highest pts player) is always chosen automatically.
+    """
+    pool = await get_pool()
+    col  = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+    rows = await pool.fetch(
+        f"SELECT id, nickname, team, role, mmr, avatar, {col} AS pts FROM players"
+    )
+
+    by_role: dict[str, list] = {r: [] for r in _VALID_ROLES}
+    for row in rows:
+        role = row["role"]
+        if role in by_role:
+            by_role[role].append(dict(row))
+
+    best: list[dict] = []
+
+    for carry in by_role["Carry"]:
+        for mid in by_role["Mid"]:
+            for offlane in by_role["Offlane"]:
+                for s1, s2 in _combinations(by_role["Support"], 2):
+                    roster = [carry, mid, offlane, s1, s2]
+                    if sum(p["mmr"] for p in roster) > _MMR_CAP:
+                        continue
+
+                    pts_list    = [float(p["pts"] or 0) for p in roster]
+                    max_pts     = max(pts_list)
+                    captain_idx = pts_list.index(max_pts)
+                    # Captain's points are doubled = base sum + extra max
+                    total_pts   = sum(pts_list) + max_pts
+
+                    best.append({
+                        "total_pts": round(total_pts, 2),
+                        "total_mmr": sum(p["mmr"] for p in roster),
+                        "players": [
+                            {
+                                "id":         p["id"],
+                                "nickname":   p["nickname"],
+                                "team":       p["team"],
+                                "role":       p["role"],
+                                "mmr":        p["mmr"],
+                                "avatar":     p["avatar"],
+                                "pts":        round(float(p["pts"] or 0), 2),
+                                "is_captain": i == captain_idx,
+                            }
+                            for i, p in enumerate(roster)
+                        ],
+                    })
+
+    best.sort(key=lambda x: x["total_pts"], reverse=True)
+    return best[:top]
