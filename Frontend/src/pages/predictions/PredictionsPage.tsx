@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { RotateCcw, Target, Trophy, Save, Lock } from 'lucide-react'
+import { RotateCcw, Target, Trophy, Save, Lock, CheckCircle, AlertCircle, Loader2 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import toast from 'react-hot-toast'
 
@@ -33,7 +33,7 @@ export default function PredictionsPage() {
   useTournamentStore()
   const locked = isFantasyLockedForDay(1)
 
-  const { groupPlacements, bracketPicks, resetPredictions, currentUserId, saveToBackend, loadFromBackend } =
+  const { groupPlacements, bracketPicks, resetPredictions, currentUserId, saveToBackend, loadFromBackend, lastSavedAt, savePending } =
     usePredictionsStore(
       useShallow((s) => ({
         groupPlacements:  selectGroupPlacements(s),
@@ -42,6 +42,8 @@ export default function PredictionsPage() {
         currentUserId:    s.currentUserId,
         saveToBackend:    s.saveToBackend,
         loadFromBackend:  s.loadFromBackend,
+        lastSavedAt:      s.lastSavedAt,
+        savePending:      s.savePending,
       }))
     )
 
@@ -74,8 +76,12 @@ export default function PredictionsPage() {
   }
 
   const handleSave = async () => {
-    await saveToBackend()
-    toast.success('Прогноз сохранён ✓', { duration: 2000 })
+    const ok = await saveToBackend()
+    if (ok) {
+      toast.success('Прогноз сохранён ✓', { duration: 2000 })
+    } else {
+      toast.error('Не удалось сохранить — проверь соединение и попробуй ещё раз', { duration: 4000 })
+    }
   }
 
   return (
@@ -97,10 +103,29 @@ export default function PredictionsPage() {
         </div>
 
         <div className="flex items-center gap-2 self-start">
+          {/* Save status badge */}
+          {!locked && (
+            <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-xl border transition-all ${
+              savePending
+                ? 'border-yellow-400/20 bg-yellow-400/5 text-yellow-400/70'
+                : lastSavedAt > 0
+                  ? 'border-green-500/20 bg-green-500/5 text-green-400/70'
+                  : 'border-white/5 text-white/20'
+            }`}>
+              {savePending
+                ? <><Loader2 size={11} className="animate-spin" /> Сохраняем…</>
+                : lastSavedAt > 0
+                  ? <><CheckCircle size={11} /> Сохранено</>
+                  : null
+              }
+            </div>
+          )}
+
           {/* Save button */}
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-cyan/20 bg-cyan/10 text-cyan text-sm font-semibold hover:bg-cyan/20 transition-all"
+            disabled={locked}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-cyan/20 bg-cyan/10 text-cyan text-sm font-semibold hover:bg-cyan/20 transition-all disabled:opacity-40"
           >
             <Save size={14} />
             Сохранить прогноз
@@ -118,6 +143,16 @@ export default function PredictionsPage() {
           )}
         </div>
       </div>
+
+      {/* ── SAVE ERROR BANNER ── shown only if pending save AND last save failed (lastSavedAt=0) */}
+      {savePending && lastSavedAt === 0 && !locked && (
+        <div className="flex items-center gap-3 rounded-2xl border border-yellow-400/20 bg-yellow-400/5 px-5 py-3">
+          <AlertCircle size={16} className="text-yellow-400 flex-shrink-0" />
+          <p className="text-sm text-yellow-300/80">
+            Предсказания не были сохранены на сервер. Нажми <strong>«Сохранить прогноз»</strong> вручную или обнови страницу.
+          </p>
+        </div>
+      )}
 
       {/* ── LOCK BANNER ── */}
       {locked && (

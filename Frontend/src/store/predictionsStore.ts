@@ -60,7 +60,18 @@ function _scheduleSave(get: () => PredictionsStore, delay = 400) {
   if (_saveTimer) clearTimeout(_saveTimer)
   _saveTimer = setTimeout(async () => {
     const { currentUserId, saveToBackend } = get()
-    if (currentUserId !== 'anonymous') await saveToBackend()
+    if (currentUserId !== 'anonymous') {
+      const ok = await saveToBackend()
+      if (!ok) {
+        // Auto-retry once after 4 s (silent — user sees badge, not toast)
+        _saveTimer = setTimeout(async () => {
+          const { saveToBackend: retry } = get()
+          await retry()
+          _pendingSave = false
+        }, 4000)
+        return
+      }
+    }
     _pendingSave = false
   }, delay)
 }
@@ -77,6 +88,10 @@ interface PredictionsStore {
   byUser:        Record<string, UserPredictions>
   currentUserId: string
   actualResults: PredictionResults
+  /** Время последнего успешного сохранения на сервер (ms). 0 = ещё не сохранялось. */
+  lastSavedAt:   number
+  /** true пока есть локальные изменения, которые ещё не подтверждены сервером */
+  savePending:   boolean
 
   setCurrentUser:       (userId: string) => void
   /**
@@ -97,7 +112,7 @@ interface PredictionsStore {
   setActualResults:     (r: PredictionResults) => void
   getScore:             () => PredictionScore
   migrateFromAnonymous: (userId: string) => void
-  saveToBackend:        () => Promise<void>
+  saveToBackend:        () => Promise<boolean>
   loadFromBackend:      () => Promise<void>
   /** Fetch actual tournament results from backend and update store (for profile scoring). */
   loadActualResults:    () => Promise<void>
@@ -111,6 +126,8 @@ export const usePredictionsStore = create<PredictionsStore>()(
       byUser:        {},
       currentUserId: 'anonymous',
       actualResults: EMPTY_ACTUAL,
+      lastSavedAt:   0,
+      savePending:   false,
 
       setCurrentUser: (userId) => set({ currentUserId: userId }),
 
@@ -136,6 +153,7 @@ export const usePredictionsStore = create<PredictionsStore>()(
         const newBracket = validateBracketPicks(u.bracketPicks, getQualified(newGroup))
 
         set({
+          savePending: true,
           byUser: {
             ...byUser,
             [currentUserId]: { groupPlacements: newGroup, bracketPicks: newBracket },
@@ -163,6 +181,7 @@ export const usePredictionsStore = create<PredictionsStore>()(
         newBracket = validateBracketPicks(newBracket, getQualified(u.groupPlacements))
 
         set({
+          savePending: true,
           byUser: {
             ...byUser,
             [currentUserId]: { ...u, bracketPicks: newBracket },
@@ -214,10 +233,10 @@ export const usePredictionsStore = create<PredictionsStore>()(
 
       saveToBackend: async () => {
         const { byUser, currentUserId } = get()
-        if (currentUserId === 'anonymous') return
+        if (currentUserId === 'anonymous') return false
         const u = getU(byUser, currentUserId)
         try {
-          await fetch('/api/predictions', {
+          const res = await fetch('/api/predictions', {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'include',
@@ -226,8 +245,17 @@ export const usePredictionsStore = create<PredictionsStore>()(
               bracket_picks:    u.bracketPicks,
             }),
           })
-        } catch {
-          // Silent — бэкенд недоступен в локальной разработке или сбой сети
+          if (!res.ok) {
+            console.error(`[predictions] save failed: HTTP ${res.status}`)
+            set({ savePending: true })
+            return false
+          }
+          set({ lastSavedAt: Date.now(), savePending: false })
+          return true
+        } catch (e) {
+          console.error('[predictions] save network error:', e)
+          set({ savePending: true })
+          return false
         }
       },
 
