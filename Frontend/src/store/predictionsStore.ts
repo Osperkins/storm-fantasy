@@ -150,7 +150,9 @@ export const usePredictionsStore = create<PredictionsStore>()(
         }
 
         // Каскад: пересчитываем qualified и валидируем bracket
+        const hadGf1 = !!u.bracketPicks['gf1']
         const newBracket = validateBracketPicks(u.bracketPicks, getQualified(newGroup))
+        const lostGf1 = hadGf1 && !newBracket['gf1']
 
         set({
           savePending: true,
@@ -160,6 +162,13 @@ export const usePredictionsStore = create<PredictionsStore>()(
           },
         })
         _scheduleSave(get)
+
+        if (lostGf1) {
+          toast('⚠️ Пик на чемпиона сброшен — выбранная команда больше не попадает в финал. Заполни сетку заново.', {
+            duration: 6000,
+            style: { background: '#2a1f00', border: '1px solid rgba(234,179,8,0.3)', color: '#fde68a' },
+          })
+        }
       },
 
       // ── setBracketPick ─────────────────────────────────────────────────────
@@ -178,7 +187,9 @@ export const usePredictionsStore = create<PredictionsStore>()(
         }
 
         // Каскад: downstream пики, которые зависели от этого матча
+        const hadGf1 = !!newBracket['gf1']   // до каскада
         newBracket = validateBracketPicks(newBracket, getQualified(u.groupPlacements))
+        const lostGf1 = hadGf1 && !newBracket['gf1']
 
         set({
           savePending: true,
@@ -188,6 +199,13 @@ export const usePredictionsStore = create<PredictionsStore>()(
           },
         })
         _scheduleSave(get)
+
+        if (lostGf1) {
+          toast('⚠️ Пик на чемпиона сброшен — выбери победителя финала заново.', {
+            duration: 5000,
+            style: { background: '#2a1f00', border: '1px solid rgba(234,179,8,0.3)', color: '#fde68a' },
+          })
+        }
       },
 
       resetPredictions: () => {
