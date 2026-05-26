@@ -79,9 +79,6 @@ export default function HomePage() {
             >из чатерсов</span>
           </h1>
 
-          <p className="mt-6 text-white/55 text-lg md:text-xl max-w-2xl leading-relaxed mx-auto">
-            и обоссы всех
-          </p>
 
           <div className="mt-10 flex flex-wrap gap-4 justify-center">
             <button
