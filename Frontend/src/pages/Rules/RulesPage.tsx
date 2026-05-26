@@ -77,6 +77,24 @@ export default function RulesPage() {
           Очки начисляются автоматически по реальной игровой статистике каждого матча.
           Итоговые очки игрока за день — сумма по всем его матчам.
         </p>
+        <div className="rounded-2xl border border-white/5 bg-white/[0.02] px-5 py-4 mb-4 space-y-2 text-sm">
+          <div className="flex items-start gap-3">
+            <span className="text-cyan font-black flex-shrink-0 w-12">БО1</span>
+            <span className="text-white/55 leading-relaxed">
+              Каждая игра считается отдельно — очки за все БО1 суммируются.
+            </span>
+          </div>
+          <div className="w-full border-t border-white/5" />
+          <div className="flex items-start gap-3">
+            <span className="text-orange font-black flex-shrink-0 w-12">БО3</span>
+            <span className="text-white/55 leading-relaxed">
+              Считается <span className="text-white font-semibold">средняя</span> по всем сыгранным картам:{' '}
+              <span className="font-mono text-white/70 text-xs bg-white/5 px-1.5 py-0.5 rounded-lg">
+                (карта 1 + карта 2) / 2
+              </span>
+            </span>
+          </div>
+        </div>
         <div className="rounded-3xl border border-white/5 bg-white/[0.03] overflow-hidden">
           <div className="grid grid-cols-1 divide-y divide-white/5">
             {SCORING.map(({ stat, pts, note }) => (
