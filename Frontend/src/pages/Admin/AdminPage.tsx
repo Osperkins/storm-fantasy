@@ -357,21 +357,30 @@ type ByUser = Record<string, { groupPlacements: Record<number, number>; bracketP
 
 // ── Prediction statistics ─────────────────────────────────
 
-function PredictionStats({ byUser }: { byUser: ByUser }) {
-  const allUsers = Object.values(byUser)
-  const total    = Object.keys(byUser).length
+interface PredictionStatsProps {
+  byUser:           ByUser
+  registeredUsers:  Array<{ nickname: string }>
+}
+
+function PredictionStats({ byUser, registeredUsers }: PredictionStatsProps) {
+  const allPredUsers = Object.values(byUser)
+  const total        = Object.keys(byUser).length
 
   // Breakdown по стадиям
-  const groupCount  = allUsers.filter((u) => Object.keys(u.groupPlacements).length > 0).length
-  const bracketCount = allUsers.filter((u) => Object.keys(u.bracketPicks).length > 0).length
+  const groupCount   = allPredUsers.filter((u) => Object.keys(u.groupPlacements).length > 0).length
+  const bracketCount = allPredUsers.filter((u) => Object.keys(u.bracketPicks).length > 0).length
 
-  // Подсчёт пиков на чемпиона (gf1)
+  // Подсчёт пиков на чемпиона (gf1) + список по никам
   const champCounts: Record<number, number> = {}
-  for (const u of allUsers) {
+  const userChampPick: Record<string, number | null> = {}   // nickname → teamId | null
+  for (const [nick, u] of Object.entries(byUser)) {
     const gfPick = u.bracketPicks['gf1']
     if (gfPick != null) {
       const id = Number(gfPick)
       champCounts[id] = (champCounts[id] ?? 0) + 1
+      userChampPick[nick] = id
+    } else {
+      userChampPick[nick] = null
     }
   }
 
@@ -380,8 +389,24 @@ function PredictionStats({ byUser }: { byUser: ByUser }) {
     .filter((e) => e.team != null)
     .sort((a, b) => b.count - a.count)
 
-  // Реальное число «пиков на финал» — denominator для процентов
   const champTotal = champPicks.reduce((s, p) => s + p.count, 0)
+
+  // Кто НЕ выбрал чемпиона: зарегистрированные пользователи без gf1
+  const missingChamp = registeredUsers.filter((u) => {
+    const pred = byUser[u.nickname]
+    return !pred || !pred.bracketPicks['gf1']
+  })
+
+  // Кто выбрал — список ников с командой
+  const pickedList = registeredUsers
+    .filter((u) => byUser[u.nickname]?.bracketPicks['gf1'] != null)
+    .map((u) => {
+      const teamId = Number(byUser[u.nickname].bracketPicks['gf1'])
+      const team   = teams.find((t) => t.id === teamId)
+      return { nickname: u.nickname, team }
+    })
+
+  const [showDetails, setShowDetails] = useState(false)
 
   return (
     <div className="space-y-4">
@@ -404,7 +429,7 @@ function PredictionStats({ byUser }: { byUser: ByUser }) {
           <div className={`text-lg font-black ${champTotal > 0 ? 'text-yellow-400' : 'text-white/30'}`}>
             {champTotal}
           </div>
-          <div className="text-[10px] text-white/20">из {total}</div>
+          <div className="text-[10px] text-white/20">из {registeredUsers.length}</div>
         </div>
       </div>
 
@@ -435,6 +460,72 @@ function PredictionStats({ byUser }: { byUser: ByUser }) {
               </div>
             )
           })}
+        </div>
+      )}
+
+      {/* Детальная таблица — кто выбрал / кто нет */}
+      {registeredUsers.length > 0 && (
+        <div>
+          <button
+            onClick={() => setShowDetails((v) => !v)}
+            className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
+          >
+            {showDetails ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            Кто выбрал / кто нет
+          </button>
+
+          {showDetails && (
+            <div className="mt-3 grid sm:grid-cols-2 gap-3">
+              {/* Не выбрали */}
+              <div className="rounded-2xl border border-red-500/15 bg-red-500/5 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-black text-red-400/80 mb-2">
+                  <XCircle size={12} /> Не выбрали чемпиона ({missingChamp.length})
+                </div>
+                {missingChamp.length === 0 ? (
+                  <p className="text-xs text-white/25">Все выбрали 🎉</p>
+                ) : (
+                  <div className="space-y-1">
+                    {missingChamp.map((u) => {
+                      const hasPreds = !!byUser[u.nickname]
+                      return (
+                        <div key={u.nickname} className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold text-white/70 flex-1 truncate">{u.nickname}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded-md border ${
+                            hasPreds
+                              ? 'border-yellow-400/20 bg-yellow-400/5 text-yellow-400/70'
+                              : 'border-white/10 text-white/25'
+                          }`}>
+                            {hasPreds ? 'частично' : 'нет пиков'}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Выбрали */}
+              <div className="rounded-2xl border border-green-500/15 bg-green-500/5 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-black text-green-400/80 mb-2">
+                  <CheckCircle size={12} /> Выбрали чемпиона ({pickedList.length})
+                </div>
+                {pickedList.length === 0 ? (
+                  <p className="text-xs text-white/25">Пока никто</p>
+                ) : (
+                  <div className="space-y-1">
+                    {pickedList.map(({ nickname, team }) => (
+                      <div key={nickname} className="flex items-center gap-2 text-xs">
+                        <span className="font-semibold text-white/70 flex-1 truncate">{nickname}</span>
+                        <span className="text-[10px] text-yellow-400/70 font-semibold truncate max-w-[100px]">
+                          {team?.name ?? '?'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -1032,7 +1123,7 @@ export default function AdminPage() {
         {backendByUser === null ? (
           <p className="text-sm text-white/30 py-4 text-center">Загрузка данных…</p>
         ) : (
-          <PredictionStats byUser={backendByUser} />
+          <PredictionStats byUser={backendByUser} registeredUsers={users} />
         )}
       </div>
 
