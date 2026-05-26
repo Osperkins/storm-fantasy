@@ -721,6 +721,29 @@ export default function AdminPage() {
     }
   }, [fetchLeaderboard])
 
+  const handleSetUserRole = useCallback(async (nickname: string, currentRole: string) => {
+    const newRole = currentRole === 'admin' ? 'player' : 'admin'
+    const label = newRole === 'admin' ? `назначить «${nickname}» администратором` : `снять права администратора у «${nickname}»`
+    if (!window.confirm(`Вы уверены, что хотите ${label}?\n\nПользователю нужно будет перезайти в аккаунт.`)) return
+    try {
+      const res = await fetch('/api/auth/admin/set-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ nickname, role: newRole }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(newRole === 'admin' ? `👑 «${data.nickname}» теперь администратор` : `✅ «${data.nickname}» теперь обычный игрок`)
+        setUsers((prev) => prev.map((u) => u.nickname === data.nickname ? { ...u, role: newRole } : u))
+      } else {
+        toast.error(data.detail ?? 'Ошибка смены роли')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }, [])
+
   useEffect(() => { fetchUsers() }, [fetchUsers])
 
   const sheetUrl = `https://docs.google.com/spreadsheets/d/${import.meta.env.VITE_SHEET_ID || '1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4'}/edit`
@@ -926,6 +949,17 @@ export default function AdminPage() {
                     className="flex-shrink-0 p-1 rounded-lg text-white/20 hover:text-cyan hover:bg-cyan/10 transition-all"
                   >
                     <KeyRound size={13} />
+                  </button>
+                  <button
+                    onClick={() => handleSetUserRole(u.nickname, u.role)}
+                    title={u.role === 'admin' ? `Снять права админа у ${u.nickname}` : `Назначить ${u.nickname} администратором`}
+                    className={`flex-shrink-0 p-1 rounded-lg transition-all ${
+                      u.role === 'admin'
+                        ? 'text-orange/60 hover:text-orange hover:bg-orange/10'
+                        : 'text-white/20 hover:text-orange hover:bg-orange/10'
+                    }`}
+                  >
+                    <Crown size={13} />
                   </button>
                   {u.role !== 'admin' && (
                     <button
