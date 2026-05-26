@@ -29,7 +29,15 @@ const SHOWMATCH_SLOTS = [
 
 type SlotKey = typeof SHOWMATCH_SLOTS[number]['key']
 
-// ── Player chip ───────────────────────────────────────────────────
+// ── Role colour map (matches FantasyPage PlayerCard) ─────────────
+const ROLE_COLOR: Record<string, string> = {
+  Carry:   'text-orange bg-orange/10',
+  Mid:     'text-purple-400 bg-purple-400/10',
+  Offlane: 'text-red-400 bg-red-400/10',
+  Support: 'text-cyan bg-cyan/10',
+}
+
+// ── Player chip (same proportions as Fantasy PlayerCard) ──────────
 function PlayerChip({
   player,
   selected,
@@ -42,31 +50,55 @@ function PlayerChip({
   onClick: () => void
 }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={dimmed}
-      className={`relative flex items-center gap-2 p-2.5 rounded-2xl border text-left transition-all w-full
+    <div
+      onClick={dimmed ? undefined : onClick}
+      className={`relative overflow-hidden rounded-2xl border transition-colors cursor-pointer
         ${selected
-          ? 'border-cyan/40 bg-cyan/10 text-white'
+          ? 'border-cyan/40 bg-cyan/10'
           : dimmed
-            ? 'border-white/5 bg-white/[0.02] text-white/25 cursor-not-allowed'
-            : 'border-white/5 bg-white/[0.03] text-white/70 hover:border-white/15 hover:bg-white/5 hover:text-white'
+            ? 'border-white/5 bg-white/[0.02] opacity-30 cursor-not-allowed pointer-events-none'
+            : 'border-white/5 bg-black/30 hover:border-cyan/20'
         }`}
     >
-      <img
-        src={player.avatar}
-        alt={player.nickname}
-        className="w-8 h-8 rounded-xl object-cover bg-white/10 flex-shrink-0"
-        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-black truncate">{player.nickname}</div>
-        <div className="text-[10px] text-white/40 truncate">{player.team}</div>
-      </div>
-      {selected && (
-        <Check size={12} className="text-cyan flex-shrink-0" />
+      {/* hover gradient overlay — mirrors Fantasy PlayerCard */}
+      {!dimmed && !selected && (
+        <div className="absolute inset-0 bg-gradient-to-br from-cyan/5 to-orange/5 opacity-0 hover:opacity-100 transition-all pointer-events-none" />
       )}
-    </button>
+
+      <div className="relative p-3">
+        <div className="flex items-center gap-3">
+          {/* Avatar */}
+          <img
+            src={player.avatar}
+            alt={player.nickname}
+            className="w-14 h-14 rounded-xl object-cover border border-white/10 flex-shrink-0"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+          />
+
+          {/* Info */}
+          <div className="flex-1 min-w-0">
+            <h3 className="font-black truncate text-sm">{player.nickname}</h3>
+            <div className="mt-1 flex flex-wrap gap-1">
+              <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${ROLE_COLOR[player.role] ?? 'text-white/60 bg-white/5'}`}>
+                {player.role}
+              </span>
+              <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white/50">
+                {player.team}
+              </span>
+            </div>
+          </div>
+
+          {/* Selected indicator */}
+          <div className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-all ${
+            selected
+              ? 'bg-cyan/20 text-cyan'
+              : 'bg-white/5 text-white/20'
+          }`}>
+            <Check size={14} />
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -264,7 +296,7 @@ export default function VotesPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {players.map((p) => (
               <PlayerChip
                 key={p.id}
@@ -323,7 +355,7 @@ export default function VotesPage() {
                   {SHOWMATCH_SLOTS.find((s) => s.key === activeSlot)?.label}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {(filtered.length > 0 ? filtered : players).map((p) => {
                   const usedInOtherSlot = Object.entries(showPicks).some(
                     ([k, id]) => k !== activeSlot && id === p.id
