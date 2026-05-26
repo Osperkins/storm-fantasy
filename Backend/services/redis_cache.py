@@ -10,6 +10,9 @@ def get_redis() -> aioredis.Redis:
         _redis = aioredis.from_url(
             os.environ.get("REDIS_URL", "redis://localhost:6379"),
             decode_responses=True,
+            max_connections=20,
+            socket_timeout=5,
+            socket_connect_timeout=5,
         )
     return _redis
 

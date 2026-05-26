@@ -86,6 +86,8 @@ CREATE INDEX IF NOT EXISTS idx_pms_match   ON player_match_stats(match_id);
 CREATE INDEX IF NOT EXISTS idx_rosters_user ON rosters(user_id);
 CREATE INDEX IF NOT EXISTS idx_rosters_day  ON rosters(day);
 CREATE INDEX IF NOT EXISTS idx_players_nick ON players(nickname);
+CREATE INDEX IF NOT EXISTS idx_players_pts_day1 ON players(fantasy_pts_day1 DESC);
+CREATE INDEX IF NOT EXISTS idx_players_pts_day2 ON players(fantasy_pts_day2 DESC);
 """
 
 MIGRATIONS = """
@@ -111,9 +113,9 @@ $$;
 async def init_db():
     global _pool
     try:
-        # min_size=1 / max_size=3: conserves connections on Neon free tier
-        # (max 100 connections total; serverless functions scale horizontally)
-        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=3)
+        # min_size=5 / max_size=20: supports 50 concurrent users.
+        # Neon free tier allows 100 connections total — this leaves headroom.
+        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=5, max_size=20)
     except Exception as e:
         raise RuntimeError(
             f"Cannot connect to PostgreSQL at {DATABASE_URL!r}.\n"

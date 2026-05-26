@@ -160,7 +160,7 @@ async def check_nickname(request: Request, body: NicknameCheckRequest):
 
 
 @router.post("/register", response_model=AuthResponse)
-@limiter.limit("3/minute")
+@limiter.limit("20/minute")
 async def register(request: Request, body: AuthRegisterRequest, response: Response):
     """Create a new account and start a session."""
     pool = await get_pool()
@@ -204,7 +204,7 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
 
 
 @router.post("/login", response_model=AuthResponse)
-@limiter.limit("5/minute")
+@limiter.limit("30/minute")
 async def login(request: Request, body: AuthLoginRequest, response: Response):
     """Verify password and start a session."""
     pool = await get_pool()

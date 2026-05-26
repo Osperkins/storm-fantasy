@@ -85,7 +85,7 @@ async def get_leaderboard():
         for rank, row in enumerate(rows, start=1)
     ]
 
-    await cache_set("leaderboard", result, ttl=60)
+    await cache_set("leaderboard", result, ttl=300)
     return result
 
 
@@ -111,7 +111,7 @@ async def _calc_roster_pts(pool, player_ids: list, captain_id: int | None, day: 
 
 
 @router.post("/roster")
-@limiter.limit("10/minute")
+@limiter.limit("20/minute")
 async def submit_roster(request: Request, body: RosterSubmitBody, session: dict = Depends(require_session)):
     """
     Save a user's final roster.
