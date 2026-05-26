@@ -301,18 +301,19 @@ export const usePredictionsStore = create<PredictionsStore>()(
           }
 
           // ── Защита от перезаписи ────────────────────────────────────────────
-          // Если локальное состояние содержит БОЛЬШЕ пиков чем бэкенд — значит
-          // либо бэкенд не получил последнее сохранение (рефреш во время дебаунса),
-          // либо данные на бэкенде были сброшены.
-          // В этом случае LOCAL WINS: оставляем localStorage и пушим его на сервер.
-          const existing   = getU(get().byUser, currentUserId)
-          const localTotal = Object.keys(existing.bracketPicks).length +
-                             Object.keys(existing.groupPlacements).length
-          const backendTotal = Object.keys(bracketPicks).length +
-                               Object.keys(groupPlacements).length
+          // LOCAL WINS если у локального состояния bracket-пиков >= backend.
+          // Это защищает от сценария: backend сохранил пустую сетку (из-за старого
+          // каскадного бага), а у пользователя в localStorage пики есть — не затирать.
+          // Сравниваем именно bracket отдельно, чтобы не потерять сетку из-за
+          // одинакового суммарного числа пиков при разном содержимом.
+          const existing       = getU(get().byUser, currentUserId)
+          const localBracket   = Object.keys(existing.bracketPicks).length
+          const backendBracket = Object.keys(bracketPicks).length
+          const localGroup     = Object.keys(existing.groupPlacements).length
+          const backendGroup   = Object.keys(groupPlacements).length
 
-          if (localTotal > backendTotal) {
-            // Локальных пиков больше — сохраняем их на сервер вместо перезаписи
+          if (localBracket > backendBracket || (localBracket === backendBracket && localGroup > backendGroup)) {
+            // Локальных пиков не меньше — сохраняем их на сервер вместо перезаписи
             _scheduleSave(get, 0)
             return
           }
