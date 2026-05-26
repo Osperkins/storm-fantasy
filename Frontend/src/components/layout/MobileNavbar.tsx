@@ -1,12 +1,13 @@
-import { Home, Trophy, Shield, Target, User } from 'lucide-react'
+import { Home, Trophy, Shield, Target, User, BookOpen } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 
 const ALL_LINKS = [
-  { name: 'Главная',       icon: Home,   path: '/',            adminOnly: false },
-  { name: 'Фэнтези',       icon: Shield, path: '/fantasy',     adminOnly: false },
-  { name: 'Предсказания',  icon: Target, path: '/predictions', adminOnly: false },
-  { name: 'Топ',           icon: Trophy, path: '/leaderboard', adminOnly: false },
+  { name: 'Главная',      icon: Home,     path: '/',            adminOnly: false },
+  { name: 'Фэнтези',      icon: Shield,   path: '/fantasy',     adminOnly: false },
+  { name: 'Предсказания', icon: Target,   path: '/predictions', adminOnly: false },
+  { name: 'Топ',          icon: Trophy,   path: '/leaderboard', adminOnly: false },
+  { name: 'Правила',      icon: BookOpen, path: '/rules',       adminOnly: false },
 ]
 
 export default function MobileNavbar() {
