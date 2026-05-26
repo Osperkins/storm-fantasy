@@ -307,8 +307,10 @@ async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_ad
     if row["role"] == "admin":
         raise HTTPException(status_code=403, detail="Нельзя удалить администратора")
 
-    # Delete rosters first (no FK cascade assumed)
-    await pool.execute("DELETE FROM rosters WHERE user_id = $1", row["nickname"])
+    # Delete all user data (no FK cascade assumed)
+    await pool.execute("DELETE FROM rosters          WHERE user_id = $1", row["nickname"])
+    await pool.execute("DELETE FROM predictions      WHERE user_id = $1", row["nickname"])
+    await pool.execute("DELETE FROM prediction_scores WHERE user_id = $1", row["nickname"])
     await pool.execute("DELETE FROM users WHERE nickname_lower = $1", nick_lower)
 
     # Bust leaderboard cache

@@ -541,8 +541,8 @@ export default function AdminPage() {
   const setPredictionPoints  = useLeaderboardStore((s) => s.setPredictionPoints)
   const byUser               = usePredictionsStore((s) => s.byUser)
   const navigate             = useNavigate()
-  const locked            = useTournamentStore((s) => s.fantasyLocked)
-  const setFantasyLocked  = useTournamentStore((s) => s.setFantasyLocked)
+  const locked           = useTournamentStore((s) => s.fantasyLocked)
+  const setBackendLock   = useTournamentStore((s) => s.setBackendLock)
 
   // ── Backend predictions (all users) — used for predCount stat ───────────
   const [backendByUser, setBackendByUser] = useState<ByUser | null>(null)
@@ -565,10 +565,14 @@ export default function AdminPage() {
 
   if (!isAdmin) return <Navigate to="/" replace />
 
-  // FIX #6: write to the persisted store instead of mutating TOURNAMENT directly
-  const handleToggleLock = () => {
-    setFantasyLocked(!locked)
-    toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
+  // Write lock state to the backend so it propagates to all users' browsers.
+  const handleToggleLock = async () => {
+    const ok = await setBackendLock(!locked)
+    if (ok) {
+      toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
+    } else {
+      toast.error('Не удалось изменить блокировку — проверь соединение')
+    }
   }
 
   const [syncDay, setSyncDay] = useState<'' | '1' | '2'>('')
@@ -597,7 +601,7 @@ export default function AdminPage() {
     const [apiOk, dbOk] = await Promise.all([
       fetch('/api/health', { credentials: 'include' })
         .then((r) => r.ok).catch(() => false),
-      fetch('/api/players', { credentials: 'include' })
+      fetch('/api/players?day=1', { credentials: 'include' })
         .then((r) => r.ok).catch(() => false),
     ])
     setHealth({ api: apiOk, db: dbOk })

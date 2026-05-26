@@ -39,7 +39,6 @@ interface LeaderboardStore {
 
   setTab:               (tab: LeaderboardTab) => void
   fetchLeaderboard:     (force?: boolean) => Promise<void>
-  submitRoster:         (entry: Omit<LeaderboardEntry, 'rank' | 'submittedAt' | 'predictionPoints'>) => void
   /** Save only the roster snapshot (player names) for one day, preserving other fields. */
   saveDaySnapshot:      (userId: string, day: 1 | 2, snapshot: RosterSnapshot) => void
   /** Admin: manually set prediction points for a user (stored locally). */
@@ -90,9 +89,13 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             const local = existing.find((e) => e.id === row.id)
             const localDay1Pts = local?.day1?.totalPoints ?? 0
             const localDay2Pts = local?.day2?.totalPoints ?? 0
-            const day1Points  = row.day1Points  > 0 ? row.day1Points  : localDay1Pts
-            const day2Points  = row.day2Points  > 0 ? row.day2Points  : localDay2Pts
-            const totalPoints = row.totalPoints > 0 ? row.totalPoints : (localDay1Pts + localDay2Pts)
+            // Use server score when the user has a submitted roster (even if score is 0).
+            // Only fall back to local snapshot when no roster row exists yet on the server.
+            const day1Points  = row.hasDay1 ? row.day1Points  : localDay1Pts
+            const day2Points  = row.hasDay2 ? row.day2Points  : localDay2Pts
+            const totalPoints = (row.hasDay1 || row.hasDay2)
+              ? row.totalPoints
+              : (localDay1Pts + localDay2Pts)
             return {
               id:               row.id,
               rank:             row.rank,
@@ -116,28 +119,6 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
         } catch (e) {
           set({ loading: false, error: e instanceof Error ? e.message : 'Ошибка загрузки' })
         }
-      },
-
-      submitRoster: (entry) => {
-        const now = new Date().toISOString()
-        set((state) => {
-          const idx = state.entries.findIndex((e) => e.id === entry.id)
-          const maxRank = state.entries.reduce((m, e) => Math.max(m, e.rank), 0)
-          const full: LeaderboardEntry = {
-            ...entry,
-            rank:             idx >= 0 ? state.entries[idx].rank : maxRank + 1,
-            predictionPoints: idx >= 0 ? (state.entries[idx].predictionPoints ?? 0) : 0,
-            submittedAt:      now,
-            hasDay1:          entry.hasDay1 ?? false,
-            hasDay2:          entry.hasDay2 ?? false,
-          }
-          if (idx >= 0) {
-            const updated = [...state.entries]
-            updated[idx] = full
-            return { entries: updated }
-          }
-          return { entries: [...state.entries, full] }
-        })
       },
 
       setPredictionPoints: (userId, pts) => {

@@ -1,9 +1,22 @@
+import { useEffect } from 'react'
 import Sidebar from '../components/layout/Sidebar'
 import Topbar from '../components/layout/Topbar'
 import MobileNavbar from '../components/layout/MobileNavbar'
 import { Outlet } from 'react-router-dom'
+import { useTournamentStore } from '../store/tournamentStore'
 
 export default function MainLayout() {
+  const fetchLockState = useTournamentStore((s) => s.fetchLockState)
+
+  // Sync the admin manual-lock flag from the backend on every mount and
+  // whenever the user returns to the tab (handles "admin locked while away").
+  useEffect(() => {
+    fetchLockState()
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchLockState() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [fetchLockState])
+
   return (
     <div className="h-screen overflow-hidden bg-background text-white flex">
       

@@ -2,9 +2,8 @@
  * ViewUserPage — Admin-only view of any participant's fantasy rosters + predictions.
  * Route: /profile/:userId
  *
- * Fantasy rosters: fetched from backend (always available).
- * Predictions: read from predictionsStore.byUser[userId] — stored client-side,
- * only visible if the admin's browser has the user's predictions synced.
+ * Fantasy rosters: fetched from GET /api/leaderboard/user-roster/:userId
+ * Predictions:     fetched from GET /api/predictions/admin/all (backend, not localStorage)
  */
 
 import { useEffect, useState } from 'react'
@@ -21,6 +20,11 @@ import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/le
 import { generateGroups } from '../../services/predictions/generateGroups'
 import { teams } from '../../data/teams'
 import { PREDICTION_SCORES } from '../../services/predictions/predictionScoring'
+
+interface UserPredictions {
+  groupPlacements: Record<string, number>
+  bracketPicks:    Record<string, number>
+}
 
 // ── Reusable helpers ──────────────────────────────────────
 
@@ -238,13 +242,8 @@ export default function ViewUserPage() {
   const navigate   = useNavigate()
   const isAdmin    = useUserStore((s) => s.isAdmin())
 
-  // Predictions from local store — available only if user's data is in this browser
-  const byUser         = usePredictionsStore((s) => s.byUser)
-  const actualResults  = usePredictionsStore((s) => s.actualResults)
-  const userPreds      = userId ? (byUser[userId] ?? null) : null
-  const hasPreds       = userPreds !== null &&
-    (Object.keys(userPreds.groupPlacements).length > 0 ||
-     Object.keys(userPreds.bracketPicks).length > 0)
+  // Actual tournament results from predictionsStore
+  const actualResults = usePredictionsStore((s) => s.actualResults)
 
   // Leaderboard entry for points/rank
   const entries  = useLeaderboardStore((s) => s.entries)
@@ -255,6 +254,11 @@ export default function ViewUserPage() {
   const [rLoading,  setRLoading]  = useState(true)
   const [rError,    setRError]    = useState<string | null>(null)
 
+  // Predictions fetched from backend (admin endpoint returns all users)
+  const [userPreds,   setUserPreds]   = useState<UserPredictions | null>(null)
+  const [predsLoading, setPredsLoading] = useState(true)
+  const [predsError,  setPredsError]  = useState<string | null>(null)
+
   useEffect(() => {
     if (!userId) return
     setRLoading(true); setRError(null)
@@ -263,6 +267,23 @@ export default function ViewUserPage() {
       .catch((e) => setRError(e instanceof Error ? e.message : 'Ошибка загрузки'))
       .finally(() => setRLoading(false))
   }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    setPredsLoading(true); setPredsError(null)
+    fetch('/api/predictions/admin/all', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const all: Record<string, UserPredictions> = await res.json()
+        setUserPreds(all[userId] ?? null)
+      })
+      .catch((e) => setPredsError(e instanceof Error ? e.message : 'Ошибка загрузки'))
+      .finally(() => setPredsLoading(false))
+  }, [userId])
+
+  const hasPreds = userPreds !== null &&
+    (Object.keys(userPreds.groupPlacements).length > 0 ||
+     Object.keys(userPreds.bracketPicks).length > 0)
 
   if (!isAdmin) return <Navigate to="/" replace />
   if (!userId)  return <Navigate to="/admin" replace />
@@ -342,22 +363,28 @@ export default function ViewUserPage() {
           Предсказания
         </h2>
 
-        {!hasPreds ? (
-          <div className="rounded-2xl border border-orange/20 bg-orange/5 px-5 py-4 text-sm text-orange/80 flex items-start gap-3">
-            <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
-            <span>
-              Предсказания хранятся в браузере участника. Они видны только если этот
-              пользователь входил в систему на <strong>этом же устройстве</strong>.
-            </span>
+        {predsLoading ? (
+          <div className="grid md:grid-cols-2 gap-4">
+            {[1, 2].map((i) => (
+              <div key={i} className="h-48 rounded-3xl bg-white/[0.03] animate-pulse" />
+            ))}
+          </div>
+        ) : predsError ? (
+          <div className="flex items-center gap-2 text-sm text-red-400 p-4 rounded-2xl border border-red-500/20 bg-red-500/5">
+            <AlertCircle size={16} /> {predsError}
+          </div>
+        ) : !hasPreds ? (
+          <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-white/30 text-sm">
+            Участник ещё не сохранил предсказания
           </div>
         ) : (
           <div className="grid md:grid-cols-2 gap-4">
             <GroupGrid
-              groupPlacements={userPreds.groupPlacements}
+              groupPlacements={userPreds!.groupPlacements as Record<number, number>}
               actualPlacements={actualResults.actualGroupPlacements}
             />
             <BracketGrid
-              bracketPicks={userPreds.bracketPicks}
+              bracketPicks={userPreds!.bracketPicks as Record<string, number>}
               actualResults={actualResults.actualBracketResults}
             />
           </div>
