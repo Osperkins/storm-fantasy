@@ -76,13 +76,11 @@ export default function HomePage() {
             <br />
             <span
               className="bg-gradient-to-r from-[#00E5FF] via-[#7DD3FA] to-[#818CF8] bg-clip-text text-transparent drop-shadow-[0_0_40px_rgba(0,229,255,0.4)]"
-            >мечты</span>
-            {' '}и победи
+            >из чатерсов</span>
           </h1>
 
           <p className="mt-6 text-white/55 text-lg md:text-xl max-w-2xl leading-relaxed mx-auto">
-            Выбери лучших игроков турнира, назначь капитана и следи за своей командой
-            в реальном времени. Лимит MMR — 30 000. Лучший ростер забирает приз.
+            и обоссы всех
           </p>
 
           <div className="mt-10 flex flex-wrap gap-4 justify-center">
