@@ -358,16 +358,21 @@ type ByUser = Record<string, { groupPlacements: Record<number, number>; bracketP
 // ── Prediction statistics ─────────────────────────────────
 
 function PredictionStats({ byUser }: { byUser: ByUser }) {
-  const allUsers  = Object.values(byUser)
-  const withPicks = allUsers.filter(
-    (u) => Object.keys(u.bracketPicks).length > 0
-  ).length
+  const allUsers = Object.values(byUser)
+  const total    = Object.keys(byUser).length
 
-  // Подсчёт пиков на чемпиона (GF)
+  // Breakdown по стадиям
+  const groupCount  = allUsers.filter((u) => Object.keys(u.groupPlacements).length > 0).length
+  const bracketCount = allUsers.filter((u) => Object.keys(u.bracketPicks).length > 0).length
+
+  // Подсчёт пиков на чемпиона (gf1)
   const champCounts: Record<number, number> = {}
   for (const u of allUsers) {
     const gfPick = u.bracketPicks['gf1']
-    if (gfPick) champCounts[Number(gfPick)] = (champCounts[Number(gfPick)] ?? 0) + 1
+    if (gfPick != null) {
+      const id = Number(gfPick)
+      champCounts[id] = (champCounts[id] ?? 0) + 1
+    }
   }
 
   const champPicks = Object.entries(champCounts)
@@ -375,42 +380,63 @@ function PredictionStats({ byUser }: { byUser: ByUser }) {
     .filter((e) => e.team != null)
     .sort((a, b) => b.count - a.count)
 
-  if (champPicks.length === 0) {
-    return (
-      <p className="text-sm text-white/30 text-center py-6">
-        Пиков на чемпиона пока нет — участники ещё не заполнили плей-офф до финала
-      </p>
-    )
-  }
+  // Реальное число «пиков на финал» — denominator для процентов
+  const champTotal = champPicks.reduce((s, p) => s + p.count, 0)
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-white/40">
-        <span className="text-white font-semibold">{withPicks}</span> из{' '}
-        {Object.keys(byUser).length} участников выбрали победителя
-      </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {champPicks.map(({ team, count }, i) => {
-          const pct = Math.round((count / withPicks) * 100)
-          return (
-            <div
-              key={team.id}
-              className={`flex items-center gap-3 rounded-2xl border px-4 py-2.5 ${
-                i === 0 ? 'border-yellow-400/30 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02]'
-              }`}
-            >
-              {i === 0 && <Trophy size={13} className="text-yellow-400 flex-shrink-0" />}
-              <span className={`text-sm font-bold flex-1 truncate ${i === 0 ? 'text-yellow-300' : 'text-white/55'}`}>
-                {team.name}
-              </span>
-              <span className={`text-sm font-black tabular-nums flex-shrink-0 ${i === 0 ? 'text-yellow-400' : 'text-white/35'}`}>
-                {pct}%
-              </span>
-              <span className="text-xs text-white/25 tabular-nums flex-shrink-0">({count})</span>
-            </div>
-          )
-        })}
+    <div className="space-y-4">
+      {/* Прогресс по стадиям */}
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="rounded-xl border border-white/5 bg-white/[0.02] px-2 py-2.5">
+          <div className="text-[10px] text-white/30 mb-0.5">Группы</div>
+          <div className="text-lg font-black text-white">{groupCount}</div>
+          <div className="text-[10px] text-white/20">из {total}</div>
+        </div>
+        <div className="rounded-xl border border-white/5 bg-white/[0.02] px-2 py-2.5">
+          <div className="text-[10px] text-white/30 mb-0.5">Плей-офф</div>
+          <div className="text-lg font-black text-white">{bracketCount}</div>
+          <div className="text-[10px] text-white/20">из {total}</div>
+        </div>
+        <div className={`rounded-xl border px-2 py-2.5 ${
+          champTotal > 0 ? 'border-yellow-400/20 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02]'
+        }`}>
+          <div className="text-[10px] text-white/30 mb-0.5">Чемпион</div>
+          <div className={`text-lg font-black ${champTotal > 0 ? 'text-yellow-400' : 'text-white/30'}`}>
+            {champTotal}
+          </div>
+          <div className="text-[10px] text-white/20">из {total}</div>
+        </div>
       </div>
+
+      {/* Список команд по пикам на чемпиона */}
+      {champPicks.length === 0 ? (
+        <p className="text-sm text-white/25 text-center py-3">
+          Никто ещё не выбрал чемпиона — нужно заполнить ЧФ → ПФ → Финал
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {champPicks.map(({ team, count }, i) => {
+            const pct = Math.round((count / champTotal) * 100)
+            return (
+              <div
+                key={team.id}
+                className={`flex items-center gap-3 rounded-2xl border px-4 py-2.5 ${
+                  i === 0 ? 'border-yellow-400/30 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02]'
+                }`}
+              >
+                {i === 0 && <Trophy size={13} className="text-yellow-400 flex-shrink-0" />}
+                <span className={`text-sm font-bold flex-1 truncate ${i === 0 ? 'text-yellow-300' : 'text-white/55'}`}>
+                  {team.name}
+                </span>
+                <span className={`text-sm font-black tabular-nums flex-shrink-0 ${i === 0 ? 'text-yellow-400' : 'text-white/35'}`}>
+                  {pct}%
+                </span>
+                <span className="text-xs text-white/25 tabular-nums flex-shrink-0">({count})</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -562,6 +588,22 @@ export default function AdminPage() {
         fetchLeaderboard()
       } else {
         toast.error(data.detail ?? 'Ошибка пересчёта')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    }
+  }
+
+  const handleBustLeaderboardCache = async () => {
+    try {
+      const res = await fetch('/api/leaderboard/admin/refresh-cache', {
+        method: 'POST', credentials: 'include',
+      })
+      if (res.ok) {
+        toast.success('Кэш лидерборда сброшен — обновляем…')
+        fetchLeaderboard(true)
+      } else {
+        toast.error('Ошибка сброса кэша')
       }
     } catch {
       toast.error('Ошибка сети')
@@ -926,6 +968,14 @@ export default function AdminPage() {
           <div className="text-left">
             <div>Сбросить все предсказания</div>
             <div className="text-xs text-red-400/50 font-normal">Удалить сетки прогнозов из базы данных</div>
+          </div>
+        </button>
+        <button onClick={handleBustLeaderboardCache}
+          className="flex items-center gap-3 p-4 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all text-sm">
+          <RefreshCw size={20} className="flex-shrink-0" />
+          <div className="text-left">
+            <div>Сбросить кэш лидерборда</div>
+            <div className="text-xs text-cyan/50 font-normal">Принудительно обновить данные из БД</div>
           </div>
         </button>
       </div>

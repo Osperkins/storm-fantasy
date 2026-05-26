@@ -33,11 +33,11 @@ async def get_leaderboard():
 
     pool = await get_pool()
 
-    # FIX #2: was "LEFT JOIN players p ON p.id = MAX(r.captain_id)"
-    # — aggregate in JOIN condition is invalid SQL.
-    # Now using a CTE: aggregate first, then join.
+    # Include users who have predictions but no roster yet (UNION ensures
+    # all participants appear in the leaderboard with their champion pick,
+    # even before the fantasy roster phase starts).
     rows = await pool.fetch("""
-        WITH agg AS (
+        WITH roster_agg AS (
             SELECT
                 user_id,
                 MAX(CASE WHEN day = 1 THEN total_pts ELSE 0 END) AS day1_pts,
@@ -48,23 +48,29 @@ async def get_leaderboard():
                 BOOL_OR(day = 2)                                  AS has_day2
             FROM rosters
             GROUP BY user_id
+        ),
+        all_participants AS (
+            SELECT user_id FROM roster_agg
+            UNION
+            SELECT user_id FROM predictions
         )
         SELECT
-            a.user_id,
-            a.day1_pts,
-            a.day2_pts,
-            a.total_pts,
-            a.has_day1,
-            a.has_day2,
-            p.nickname                           AS captain_nickname,
-            COALESCE(ps.prediction_pts, 0)       AS prediction_pts,
-            pr.bracket_picks->>'gf1'             AS champion_pick_id
-        FROM agg a
-        LEFT JOIN players p            ON p.id = a.captain_id
-        LEFT JOIN prediction_scores ps ON ps.user_id = a.user_id
-        LEFT JOIN predictions pr       ON pr.user_id = a.user_id
-        ORDER BY a.total_pts DESC
-        LIMIT 100
+            ap.user_id,
+            COALESCE(r.day1_pts, 0)        AS day1_pts,
+            COALESCE(r.day2_pts, 0)        AS day2_pts,
+            COALESCE(r.total_pts, 0)       AS total_pts,
+            COALESCE(r.has_day1, false)    AS has_day1,
+            COALESCE(r.has_day2, false)    AS has_day2,
+            p.nickname                     AS captain_nickname,
+            COALESCE(ps.prediction_pts, 0) AS prediction_pts,
+            pr.bracket_picks->>'gf1'       AS champion_pick_id
+        FROM all_participants ap
+        LEFT JOIN roster_agg r ON r.user_id = ap.user_id
+        LEFT JOIN players p    ON p.id = r.captain_id
+        LEFT JOIN prediction_scores ps ON ps.user_id = ap.user_id
+        LEFT JOIN predictions pr       ON pr.user_id = ap.user_id
+        ORDER BY COALESCE(r.total_pts, 0) DESC, COALESCE(ps.prediction_pts, 0) DESC
+        LIMIT 200
     """)
 
     result = [
@@ -288,6 +294,14 @@ async def get_all_rosters_admin(_: dict = Depends(require_admin)):
         }
         for row in rows
     ]
+
+
+@router.post("/admin/refresh-cache")
+async def refresh_leaderboard_cache(_: dict = Depends(require_admin)):
+    """Admin-only: bust the leaderboard Redis cache to force a fresh DB query on next GET."""
+    from services.redis_cache import cache_del
+    await cache_del("leaderboard")
+    return {"ok": True, "message": "Leaderboard cache cleared — next fetch will re-query DB"}
 
 
 @router.post("/admin/clear-all-rosters")
