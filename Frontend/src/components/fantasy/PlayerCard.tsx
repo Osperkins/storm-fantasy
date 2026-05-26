@@ -108,6 +108,11 @@ export default memo(function PlayerCard({ player }: Props) {
                 {ROLE_ICON[player.role]}
                 {player.role}
               </span>
+              {player.team && (
+                <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white/60 truncate max-w-[90px]">
+                  {player.team}
+                </span>
+              )}
               <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white/50">
                 {player.mmr}
               </span>
