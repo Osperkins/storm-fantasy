@@ -10,8 +10,6 @@ import type { UserRosterDay } from '../../services/leaderboard/leaderboardApi'
 import { useTournamentStore } from '../../store/tournamentStore'
 import { generateGroups } from '../../services/predictions/generateGroups'
 import { getQualifiedTeams } from '../../services/predictions/getQualifiedTeams'
-import { QF_CONFIG, SF_CONFIG, QF_KEYS, SF_KEYS } from '../../services/predictions/bracketConfig'
-import type { Team } from '../../types/prediction'
 import { teams } from '../../data/teams'
 import { Navigate, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -359,211 +357,59 @@ type ByUser = Record<string, { groupPlacements: Record<number, number>; bracketP
 
 // ── Prediction statistics ─────────────────────────────────
 
-type PickEntry = { team: Team; count: number }
-
-function MatchPickCard({ label, picks, total }: {
-  label: string
-  picks: PickEntry[]
-  total: number
-}) {
-  const maxCount = picks[0]?.count ?? 1
-  return (
-    <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-      <div className="text-xs font-bold text-white/40 mb-2.5">{label}</div>
-      {picks.length === 0 ? (
-        <div className="text-xs text-white/20 py-1">Нет пиков</div>
-      ) : (
-        <div className="space-y-2">
-          {picks.map(({ team, count }, i) => {
-            const pct    = Math.round((count / total) * 100)
-            const barPct = Math.round((count / maxCount) * 100)
-            return (
-              <div key={team.id}>
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className={`text-xs flex-1 truncate ${i === 0 ? 'font-bold text-white' : 'text-white/55'}`}>
-                    {team.name}
-                  </span>
-                  <span className="text-[10px] tabular-nums text-white/40 flex-shrink-0">
-                    {count} <span className="text-white/20">({pct}%)</span>
-                  </span>
-                </div>
-                <div className="h-1 rounded-full bg-white/5 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all ${i === 0 ? 'bg-cyan/60' : 'bg-white/20'}`}
-                    style={{ width: `${barPct}%` }}
-                  />
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function PredictionStats({ byUser }: { byUser: ByUser }) {
   const allUsers  = Object.values(byUser)
   const withPicks = allUsers.filter(
-    (u) => Object.keys(u.groupPlacements).length > 0 || Object.keys(u.bracketPicks).length > 0
+    (u) => Object.keys(u.bracketPicks).length > 0
   ).length
 
-  if (withPicks === 0) {
+  // Подсчёт пиков на чемпиона (GF)
+  const champCounts: Record<number, number> = {}
+  for (const u of allUsers) {
+    const gfPick = u.bracketPicks['gf1']
+    if (gfPick) champCounts[Number(gfPick)] = (champCounts[Number(gfPick)] ?? 0) + 1
+  }
+
+  const champPicks = Object.entries(champCounts)
+    .map(([tid, cnt]) => ({ team: teams.find((t) => t.id === Number(tid))!, count: cnt }))
+    .filter((e) => e.team != null)
+    .sort((a, b) => b.count - a.count)
+
+  if (champPicks.length === 0) {
     return (
       <p className="text-sm text-white/30 text-center py-6">
-        Прогнозов пока нет — статистика появится после того, как участники заполнят сетки
+        Пиков на чемпиона пока нет — участники ещё не заполнили плей-офф до финала
       </p>
     )
   }
 
-  // ── Группы: подсчёт пиков на 1-е и 2-е место ─────────────────────
-  const groupCounts: Record<number, { p1: number; p2: number }> = {}
-  for (const t of teams) groupCounts[t.id] = { p1: 0, p2: 0 }
-  for (const u of allUsers) {
-    for (const [k, v] of Object.entries(u.groupPlacements)) {
-      const id = Number(k)
-      if (!groupCounts[id]) groupCounts[id] = { p1: 0, p2: 0 }
-      if (v === 1)      groupCounts[id].p1++
-      else if (v === 2) groupCounts[id].p2++
-    }
-  }
-
-  // ── Bracket: подсчёт пиков по матчу ──────────────────────────────
-  const bracketCounts: Record<string, Record<number, number>> = {
-    qf1: {}, qf2: {}, qf3: {}, qf4: {},
-    sf1: {}, sf2: {},
-    gf1: {},
-  }
-  for (const u of allUsers) {
-    for (const [mid, tid] of Object.entries(u.bracketPicks)) {
-      if (mid in bracketCounts) {
-        const n = Number(tid)
-        bracketCounts[mid][n] = (bracketCounts[mid][n] ?? 0) + 1
-      }
-    }
-  }
-
-  const pickEntries = (matchId: string): PickEntry[] =>
-    Object.entries(bracketCounts[matchId] ?? {})
-      .map(([tid, cnt]) => ({ team: teams.find((t) => t.id === Number(tid))!, count: cnt }))
-      .filter((e) => e.team != null)
-      .sort((a, b) => b.count - a.count)
-
-  const groups     = generateGroups()
-  const champPicks = pickEntries('gf1')
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <p className="text-xs text-white/40">
-        На основе{' '}
-        <span className="text-white font-semibold">{withPicks}</span>{' '}
-        заполненных прогнозов из {Object.keys(byUser).length} всего
+        <span className="text-white font-semibold">{withPicks}</span> из{' '}
+        {Object.keys(byUser).length} участников выбрали победителя
       </p>
-
-      {/* ── Групповой этап ── */}
-      <div>
-        <h3 className="text-sm font-bold text-white/50 uppercase tracking-wider mb-3">
-          Выход из группы
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {groups.map((group) => (
-            <div key={group.name} className="rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-              <div className="text-xs font-black text-cyan/60 uppercase tracking-wide mb-3">{group.name}</div>
-              <div className="space-y-2.5">
-                {[...group.standings]
-                  .map(({ team }) => {
-                    const c = groupCounts[team.id] ?? { p1: 0, p2: 0 }
-                    return { team, p1: c.p1, p2: c.p2, total: c.p1 + c.p2 }
-                  })
-                  .sort((a, b) => b.total - a.total)
-                  .map(({ team, p1, p2, total }, i) => {
-                    const pct = Math.round((total / withPicks) * 100)
-                    return (
-                      <div key={team.id}>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] w-5 flex-shrink-0 text-center">
-                            {i === 0 ? '🥇' : i === 1 ? '🥈' : <span className="text-white/20">#{i + 1}</span>}
-                          </span>
-                          <span className={`text-xs flex-1 truncate ${i < 2 ? 'font-semibold text-white' : 'text-white/45'}`}>
-                            {team.name}
-                          </span>
-                          <div className="flex items-center gap-1.5 flex-shrink-0 text-[10px] tabular-nums">
-                            {p1 > 0 && <span className="text-yellow-400/70">1st:{p1}</span>}
-                            {p2 > 0 && <span className="text-white/35">2nd:{p2}</span>}
-                            <span className={`font-bold ${i < 2 ? 'text-cyan/80' : 'text-white/25'}`}>{pct}%</span>
-                          </div>
-                        </div>
-                        <div className="h-1 rounded-full bg-white/5 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              i === 0 ? 'bg-yellow-400/55' : i === 1 ? 'bg-cyan/50' : 'bg-white/12'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
-              </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {champPicks.map(({ team, count }, i) => {
+          const pct = Math.round((count / withPicks) * 100)
+          return (
+            <div
+              key={team.id}
+              className={`flex items-center gap-3 rounded-2xl border px-4 py-2.5 ${
+                i === 0 ? 'border-yellow-400/30 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02]'
+              }`}
+            >
+              {i === 0 && <Trophy size={13} className="text-yellow-400 flex-shrink-0" />}
+              <span className={`text-sm font-bold flex-1 truncate ${i === 0 ? 'text-yellow-300' : 'text-white/55'}`}>
+                {team.name}
+              </span>
+              <span className={`text-sm font-black tabular-nums flex-shrink-0 ${i === 0 ? 'text-yellow-400' : 'text-white/35'}`}>
+                {pct}%
+              </span>
+              <span className="text-xs text-white/25 tabular-nums flex-shrink-0">({count})</span>
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Чемпион турнира ── */}
-      {champPicks.length > 0 && (
-        <div>
-          <h3 className="text-sm font-bold text-white/50 uppercase tracking-wider mb-3">
-            Пики на чемпиона турнира
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {champPicks.map(({ team, count }, i) => {
-              const pct = Math.round((count / withPicks) * 100)
-              return (
-                <div
-                  key={team.id}
-                  className={`flex items-center gap-3 rounded-2xl border px-4 py-2.5 ${
-                    i === 0 ? 'border-yellow-400/30 bg-yellow-400/5' : 'border-white/5 bg-white/[0.02]'
-                  }`}
-                >
-                  {i === 0 && <Trophy size={13} className="text-yellow-400 flex-shrink-0" />}
-                  <span className={`text-sm font-bold flex-1 truncate ${i === 0 ? 'text-yellow-300' : 'text-white/55'}`}>
-                    {team.name}
-                  </span>
-                  <span className={`text-sm font-black tabular-nums flex-shrink-0 ${i === 0 ? 'text-yellow-400' : 'text-white/35'}`}>
-                    {pct}%
-                  </span>
-                  <span className="text-xs text-white/25 tabular-nums flex-shrink-0">({count})</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ── Плей-офф ── */}
-      <div>
-        <h3 className="text-sm font-bold text-white/50 uppercase tracking-wider mb-3">
-          Плей-офф — пики победителей матчей
-        </h3>
-        <div className="space-y-4">
-          <div>
-            <div className="text-[10px] font-black text-cyan/40 uppercase tracking-widest mb-2">Четвертьфинал</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {QF_KEYS.map((key) => (
-                <MatchPickCard key={key} label={QF_CONFIG[key].label} picks={pickEntries(key)} total={withPicks} />
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] font-black text-cyan/40 uppercase tracking-widest mb-2">Полуфинал</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {SF_KEYS.map((key) => (
-                <MatchPickCard key={key} label={SF_CONFIG[key].label} picks={pickEntries(key)} total={withPicks} />
-              ))}
-            </div>
-          </div>
-        </div>
+          )
+        })}
       </div>
     </div>
   )
