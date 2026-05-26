@@ -372,3 +372,10 @@ async def reset_password(request: Request, body: PasswordResetRequest, response:
     _set_cookie(response, session_id)
     return AuthResponse(nickname=row["nickname"], role=row["role"])
 
+
+@router.get("/stats")
+async def get_stats():
+    """Public endpoint: returns registered user count for homepage display."""
+    pool = await get_pool()
+    count = await pool.fetchval("SELECT COUNT(*) FROM users")
+    return {"user_count": int(count or 0)}

@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { Swords, Trophy, Target, ChevronRight, Clock, Users } from 'lucide-react'
 import { TOURNAMENT } from '../../config/tournament'
@@ -37,6 +38,14 @@ const TIMELINE = [
 
 export default function HomePage() {
   const navigate = useNavigate()
+  const [userCount, setUserCount] = useState<number | null>(null)
+
+  useEffect(() => {
+    fetch('/api/auth/stats')
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data) setUserCount(data.user_count) })
+      .catch(() => {/* silent */})
+  }, [])
 
   return (
     <div className="min-h-screen">
@@ -90,7 +99,7 @@ export default function HomePage() {
             </button>
           </div>
 
-          {/* Stats strip — FIX: real numbers */}
+          {/* Stats strip */}
           <div className="mt-12 flex flex-wrap gap-6 text-sm justify-center">
             {[
               { icon: Users,  label: '5 игроков',  sub: 'в ростере' },
@@ -104,6 +113,15 @@ export default function HomePage() {
                 </span>
               </div>
             ))}
+            {userCount !== null && (
+              <div className="flex items-center gap-2.5 text-white/60">
+                <Users size={16} className="text-orange" />
+                <span>
+                  <span className="text-white font-semibold">{userCount}</span>{' '}
+                  {userCount === 1 ? 'участник' : userCount < 5 ? 'участника' : 'участников'}
+                </span>
+              </div>
+            )}
           </div>
         </motion.div>
       </section>

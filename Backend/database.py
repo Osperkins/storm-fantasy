@@ -88,6 +88,18 @@ CREATE INDEX IF NOT EXISTS idx_rosters_day  ON rosters(day);
 CREATE INDEX IF NOT EXISTS idx_players_nick ON players(nickname);
 CREATE INDEX IF NOT EXISTS idx_players_pts_day1 ON players(fantasy_pts_day1 DESC);
 CREATE INDEX IF NOT EXISTS idx_players_pts_day2 ON players(fantasy_pts_day2 DESC);
+CREATE TABLE IF NOT EXISTS votes_mvp (
+    user_id   TEXT NOT NULL UNIQUE,
+    player_id BIGINT NOT NULL,
+    voted_at  TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS votes_showmatch (
+    user_id   TEXT NOT NULL,
+    slot      TEXT NOT NULL,
+    player_id BIGINT NOT NULL,
+    voted_at  TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(user_id, slot)
+);
 """
 
 MIGRATIONS = """
