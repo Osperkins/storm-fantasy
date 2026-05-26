@@ -119,7 +119,7 @@ export const router = createBrowserRouter([
       { path: 'leaderboard', element: <LeaderboardPage /> },
       {
         path: 'predictions',
-        element: <ProtectedRoute adminOnly><PredictionsPage /></ProtectedRoute>,
+        element: <ProtectedRoute><PredictionsPage /></ProtectedRoute>,
       },
 
       // Protected — login required
