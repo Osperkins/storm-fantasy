@@ -10,10 +10,31 @@ import { teams } from '../../data/teams'
 // ── Rank icon ─────────────────────────────────────────────────────
 
 function RankIcon({ rank }: { rank: number }) {
-  if (rank === 1) return <Crown size={16} className="text-yellow-400" />
-  if (rank === 2) return <Medal size={16} className="text-gray-300" />
-  if (rank === 3) return <Medal size={16} className="text-amber-600" />
-  return <span className="text-white/30 text-sm font-mono w-4 text-center">#{rank}</span>
+  if (rank === 1) return (
+    <div
+      className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 shadow-[0_0_10px_rgba(251,191,36,0.4)]"
+      style={{ background: 'radial-gradient(circle at 38% 32%, #FFE566, #FFB800 55%, #7A5000)' }}
+    >
+      <Crown size={13} className="text-black/60" />
+    </div>
+  )
+  if (rank === 2) return (
+    <div
+      className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+      style={{ background: 'radial-gradient(circle at 38% 32%, #F4F4F4, #C0C0C0 55%, #606060)' }}
+    >
+      <Medal size={13} className="text-black/50" />
+    </div>
+  )
+  if (rank === 3) return (
+    <div
+      className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0"
+      style={{ background: 'radial-gradient(circle at 38% 32%, #E8A87C, #CD7F32 55%, #6B3A10)' }}
+    >
+      <Medal size={13} className="text-black/50" />
+    </div>
+  )
+  return <span className="text-white/30 text-sm font-mono w-7 text-center">#{rank}</span>
 }
 
 // ── Roster day panel ──────────────────────────────────────────────

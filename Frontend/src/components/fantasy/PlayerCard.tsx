@@ -1,6 +1,6 @@
-import { memo, useCallback, useState, useEffect, useRef } from 'react'
+import React, { memo, useCallback, useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { Plus, Check, Star } from 'lucide-react'
+import { Plus, Check, Star, Swords, Target, Shield, Sparkles } from 'lucide-react'
 import { getCountryCode } from '../../utils/getCountryCode'
 import type { Player } from '../../types/player'
 import { useFantasyStore } from '../../store/fantasyStore'
@@ -29,12 +29,35 @@ export default memo(function PlayerCard({ player }: Props) {
     return () => clearTimeout(t)
   }, [exists])
 
+  const [imgFailed, setImgFailed] = useState(false)
+
   const roleColor: Record<string, string> = {
-    Carry: 'text-orange bg-orange/10',
-    Mid: 'text-purple-400 bg-purple-400/10',
+    Carry:   'text-orange bg-orange/10',
+    Mid:     'text-purple-400 bg-purple-400/10',
     Offlane: 'text-red-400 bg-red-400/10',
     Support: 'text-cyan bg-cyan/10',
   }
+
+  const ROLE_ICON: Record<string, React.ReactNode> = {
+    Carry:   <Swords   size={7} className="flex-shrink-0" />,
+    Mid:     <Target   size={7} className="flex-shrink-0" />,
+    Offlane: <Shield   size={7} className="flex-shrink-0" />,
+    Support: <Sparkles size={7} className="flex-shrink-0" />,
+  }
+
+  const AVATAR_GRADIENTS = [
+    'from-cyan to-blue-500',
+    'from-orange to-amber-400',
+    'from-purple-500 to-pink-400',
+    'from-green-400 to-teal-500',
+    'from-red-400 to-orange-400',
+    'from-indigo-500 to-purple-400',
+  ]
+  const avatarGradient =
+    AVATAR_GRADIENTS[
+      player.nickname.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) %
+        AVATAR_GRADIENTS.length
+    ]
 
   return (
     <motion.div
@@ -45,10 +68,10 @@ export default memo(function PlayerCard({ player }: Props) {
         { scale: 1 }
       }
       transition={{ duration: 0.38, ease: [0.34, 1.56, 0.64, 1] }}
-      className={`relative overflow-hidden rounded-2xl border transition-colors ${
+      className={`panel-highlight relative overflow-hidden rounded-2xl border transition-all ${
         exists
           ? 'border-green-500/40 bg-green-500/5'
-          : 'border-white/5 bg-black/30 backdrop-blur-xl hover:border-cyan/20'
+          : 'border-white/5 bg-black/30 backdrop-blur-xl hover:border-cyan/20 hover:shadow-[0_0_22px_rgba(0,229,255,0.1)]'
       }`}
     >
       <div className="absolute inset-0 bg-gradient-to-br from-cyan/5 to-orange/5 opacity-0 hover:opacity-100 transition-all" />
@@ -56,11 +79,18 @@ export default memo(function PlayerCard({ player }: Props) {
       <div className="relative p-3">
         <div className="flex items-center gap-3">
           {/* Avatar */}
-          <img
-            src={player.avatar}
-            alt={player.nickname}
-            className="w-14 h-14 rounded-xl object-cover border border-white/10"
-          />
+          {imgFailed ? (
+            <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${avatarGradient} flex items-center justify-center font-black text-white text-xl flex-shrink-0 border border-white/10`}>
+              {player.nickname[0]?.toUpperCase()}
+            </div>
+          ) : (
+            <img
+              src={player.avatar}
+              alt={player.nickname}
+              className="w-14 h-14 rounded-xl object-cover border border-white/10"
+              onError={() => setImgFailed(true)}
+            />
+          )}
 
           {/* Info */}
           <div className="flex-1 min-w-0">
@@ -74,7 +104,8 @@ export default memo(function PlayerCard({ player }: Props) {
             </div>
 
             <div className="mt-1 flex flex-wrap gap-1">
-              <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold ${roleColor[player.role] ?? 'text-white/60 bg-white/5'}`}>
+              <span className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold flex items-center gap-0.5 ${roleColor[player.role] ?? 'text-white/60 bg-white/5'}`}>
+                {ROLE_ICON[player.role]}
                 {player.role}
               </span>
               <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-white/50">

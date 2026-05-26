@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
 import { Crown, Trash2, Star, RotateCcw, Check, AlertTriangle, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -125,7 +126,7 @@ function EmptyPlayerSlot({
     <button
       onClick={onClick}
       title={`Показать только ${role}`}
-      className={`flex-1 min-w-0 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 py-8 transition-all cursor-pointer ${activeCls}`}
+      className={`flex-1 min-w-0 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 py-8 transition-all cursor-pointer ${activeCls} ${!isActive ? 'shimmer-empty' : ''}`}
     >
       <div className={`text-2xl ${isActive ? ROLE_COLOR[role] ?? 'text-white/40' : 'text-white/10'}`}>+</div>
       <div className={`text-xs font-semibold ${isActive ? (ROLE_COLOR[role] ?? 'text-white/40') : 'text-white/20'}`}>
@@ -221,7 +222,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
   }
 
   return (
-    <div className="rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 space-y-4">
+    <div className="panel-highlight relative rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 space-y-4">
 
       {/* ── Header ── */}
       <div className="flex items-start justify-between">
@@ -248,11 +249,11 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
             {totalMMR.toLocaleString()}
           </div>
           <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                totalMMR > TOURNAMENT.mmrCap ? 'bg-red-400' : 'bg-cyan'
-              }`}
-              style={{ width: `${mmrPct}%` }}
+            <motion.div
+              className={`h-full rounded-full ${totalMMR > TOURNAMENT.mmrCap ? 'bg-red-400' : 'bg-cyan'}`}
+              initial={{ width: 0 }}
+              animate={{ width: `${mmrPct}%` }}
+              transition={{ duration: 0.55, ease: 'easeOut' }}
             />
           </div>
           <div className="text-[10px] text-white/30 mt-1">лимит: {TOURNAMENT.mmrCap.toLocaleString()}</div>

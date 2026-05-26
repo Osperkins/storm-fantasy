@@ -53,8 +53,8 @@ export default function HomePage() {
       {/* ── HERO ── */}
       <section className="relative overflow-hidden px-6 pt-16 pb-20 md:pt-24 md:pb-28">
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-32 -left-32 w-[600px] h-[600px] rounded-full bg-cyan/10 blur-[120px]" />
-          <div className="absolute -bottom-32 -right-32 w-[500px] h-[500px] rounded-full bg-orange/10 blur-[120px]" />
+          <div className="blob-float-1 absolute -top-32 -left-32 w-[600px] h-[600px] rounded-full bg-cyan/10 blur-[120px]" />
+          <div className="blob-float-2 absolute -bottom-32 -right-32 w-[500px] h-[500px] rounded-full bg-orange/10 blur-[120px]" />
         </div>
 
         <motion.div
@@ -74,7 +74,9 @@ export default function HomePage() {
           <h1 className="text-5xl md:text-7xl font-black leading-[1.05] tracking-tight">
             Собери команду
             <br />
-            <span className="text-cyan drop-shadow-[0_0_30px_rgba(0,229,255,0.5)]">мечты</span>
+            <span
+              className="bg-gradient-to-r from-[#00E5FF] via-[#7DD3FA] to-[#818CF8] bg-clip-text text-transparent drop-shadow-[0_0_40px_rgba(0,229,255,0.4)]"
+            >мечты</span>
             {' '}и победи
           </h1>
 
@@ -126,6 +128,9 @@ export default function HomePage() {
         </motion.div>
       </section>
 
+      {/* gradient separator */}
+      <div className="mx-6 mb-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+
       {/* ── FEATURES ── */}
       <section className="px-6 pb-16">
         <h2 className="text-2xl font-black mb-6 text-white/80">Как это работает</h2>
@@ -136,7 +141,7 @@ export default function HomePage() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.1, duration: 0.4 }}
-              className={`rounded-3xl border ${border} ${bg} p-6 backdrop-blur-xl`}
+              className={`panel-highlight relative rounded-3xl border ${border} ${bg} p-6 backdrop-blur-xl`}
             >
               <Icon size={28} className={`${color} mb-4`} />
               <h3 className="text-lg font-black mb-2">{title}</h3>
@@ -145,6 +150,9 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* gradient separator */}
+      <div className="mx-6 mb-8 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
       {/* ── TIMELINE ── */}
       <section className="px-6 pb-16">
