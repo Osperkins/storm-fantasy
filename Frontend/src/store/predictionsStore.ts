@@ -149,26 +149,18 @@ export const usePredictionsStore = create<PredictionsStore>()(
           newGroup[teamId] = place
         }
 
-        // Каскад: пересчитываем qualified и валидируем bracket
-        const hadGf1 = !!u.bracketPicks['gf1']
-        const newBracket = validateBracketPicks(u.bracketPicks, getQualified(newGroup))
-        const lostGf1 = hadGf1 && !newBracket['gf1']
-
+        // Группа изменилась — сохраняем только groupPlacements, bracketPicks не трогаем.
+        // Каскадная очистка bracket при смене группы уничтожала gf1 у пользователей
+        // которые правили группы после заполнения сетки. Валидация bracket происходит
+        // только когда пользователь явно кликает на матч в сетке (setBracketPick).
         set({
           savePending: true,
           byUser: {
             ...byUser,
-            [currentUserId]: { groupPlacements: newGroup, bracketPicks: newBracket },
+            [currentUserId]: { groupPlacements: newGroup, bracketPicks: u.bracketPicks },
           },
         })
         _scheduleSave(get)
-
-        if (lostGf1) {
-          toast('⚠️ Пик на чемпиона сброшен — выбранная команда больше не попадает в финал. Заполни сетку заново.', {
-            duration: 6000,
-            style: { background: '#2a1f00', border: '1px solid rgba(234,179,8,0.3)', color: '#fde68a' },
-          })
-        }
       },
 
       // ── setBracketPick ─────────────────────────────────────────────────────
