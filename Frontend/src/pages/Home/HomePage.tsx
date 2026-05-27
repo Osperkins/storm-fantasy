@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Fragment } from 'react'
 import { motion } from 'framer-motion'
 import { Swords, Trophy, Target, ChevronRight, Clock, Users, Lock } from 'lucide-react'
 import { TOURNAMENT, msUntilLock, isFantasyLockedForDay } from '../../config/tournament'
@@ -35,13 +35,12 @@ const FEATURES = [
 // ── Countdown to next lock ──────────────────────────────────────────
 
 function HomeCountdown() {
-  // Find the next unlocked day
-  const adminLocked  = useTournamentStore((s) => s.fantasyLocked)
-  const day1Locked   = adminLocked || isFantasyLockedForDay(1)
-  const day2Locked   = adminLocked || isFantasyLockedForDay(2)
-  const allLocked    = day1Locked && day2Locked
+  const adminLocked = useTournamentStore((s) => s.fantasyLocked)
+  const day1Locked  = adminLocked || isFantasyLockedForDay(1)
+  const day2Locked  = adminLocked || isFantasyLockedForDay(2)
+  const allLocked   = day1Locked && day2Locked
 
-  // Which day to count down to: prefer Day 1 if not locked, else Day 2
+  // Count down to Day 1 if still open, otherwise Day 2
   const targetDay: 1 | 2 = day1Locked ? 2 : 1
 
   const [ms, setMs] = useState<number | null>(() => msUntilLock(targetDay))
@@ -52,67 +51,63 @@ function HomeCountdown() {
     return () => clearInterval(id)
   }, [targetDay])
 
-  // Both days locked — show "tournament in progress" banner
-  if (adminLocked) {
+  if (adminLocked || allLocked) {
     return (
-      <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-4 flex items-center gap-3 justify-center">
-        <Lock size={18} className="text-red-400 flex-shrink-0" />
-        <span className="text-red-300 font-bold text-sm">Приём составов заблокирован</span>
+      <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-5 flex items-center gap-4">
+        <Lock size={28} className="text-red-400 flex-shrink-0" />
+        <div>
+          <div className="text-xl font-black text-red-300">Ростер заблокирован</div>
+          <div className="text-sm text-white/40 mt-0.5">Приём составов закрыт</div>
+        </div>
       </div>
     )
   }
 
-  if (allLocked) {
-    return (
-      <div className="rounded-3xl border border-cyan/15 bg-cyan/5 px-6 py-4 text-center">
-        <div className="text-xs text-white/40 mb-1 uppercase tracking-widest font-bold">Турнир идёт</div>
-        <div className="text-lg font-black text-cyan">Следи за лидербордом 🏆</div>
-      </div>
-    )
-  }
-
-  if (ms === null || ms <= 0) return null
+  if (ms === null) return null
 
   const totalSecs = Math.floor(ms / 1000)
-  const d  = Math.floor(totalSecs / 86400)
-  const h  = Math.floor((totalSecs % 86400) / 3600)
-  const m  = Math.floor((totalSecs % 3600) / 60)
-  const s  = totalSecs % 60
+  const d   = Math.floor(totalSecs / 86400)
+  const h   = Math.floor((totalSecs % 86400) / 3600)
+  const m   = Math.floor((totalSecs % 3600) / 60)
+  const s   = totalSecs % 60
   const pad = (n: number) => String(n).padStart(2, '0')
 
-  const urgent  = ms < 10 * 60 * 1000   // < 10 min
-  const warning = ms < 60 * 60 * 1000   // < 1 h
+  const urgent  = ms < 10 * 60 * 1000
+  const warning = ms < 60 * 60 * 1000
 
-  const ringCls  = urgent  ? 'border-red-400/30 bg-red-400/5'
-                 : warning ? 'border-yellow-400/30 bg-yellow-400/5'
-                 :           'border-cyan/20 bg-cyan/5'
-  const numCls   = urgent  ? 'text-red-300'
-                 : warning ? 'text-yellow-300'
-                 :           'text-cyan'
-  const labelCls = urgent  ? 'text-red-300/50'
-                 : warning ? 'text-yellow-300/50'
-                 :           'text-cyan/50'
-  const titleCls = urgent  ? 'text-red-300/60'
-                 : warning ? 'text-yellow-300/60'
-                 :           'text-white/40'
+  const numCls = urgent ? 'text-red-300' : warning ? 'text-yellow-300' : 'text-white'
+  const sepCls = urgent ? 'text-red-300/40' : warning ? 'text-yellow-300/40' : 'text-white/20'
 
-  const units = d > 0
-    ? [{ v: d, l: 'дней' }, { v: h, l: 'часов' }, { v: m, l: 'минут' }, { v: s, l: 'сек' }]
-    : [{ v: h, l: 'часов' }, { v: m, l: 'мин' }, { v: s, l: 'сек' }]
+  const units: Array<{ val: number; label: string }> = d > 0
+    ? [{ val: d, label: 'дней' }, { val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
+    : [{ val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
 
   return (
-    <div className={`rounded-3xl border px-6 py-4 transition-colors ${ringCls}`}>
-      <div className={`text-[10px] font-black uppercase tracking-widest mb-3 text-center ${titleCls}`}>
-        До лока Дня {targetDay}
+    <div className={`rounded-3xl border px-6 py-5 transition-colors ${
+      urgent
+        ? 'border-red-400/30 bg-red-400/10 animate-pulse'
+        : warning
+          ? 'border-yellow-400/30 bg-yellow-400/10'
+          : 'border-white/5 bg-black/20'
+    }`}>
+      <div className="text-xs font-bold text-white/35 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <Clock size={12} />
+        До блокировки ростера — День {targetDay}
       </div>
-      <div className="flex items-end justify-center gap-4">
-        {units.map(({ v, l }, i) => (
-          <div key={l} className="flex flex-col items-center gap-0.5">
-            <span className={`text-3xl md:text-4xl font-black tabular-nums leading-none ${numCls}`}>
-              {d > 0 && i === 0 ? v : pad(v)}
-            </span>
-            <span className={`text-[10px] font-semibold uppercase tracking-wider ${labelCls}`}>{l}</span>
-          </div>
+
+      <div className="flex items-end justify-center gap-1 md:gap-3">
+        {units.map(({ val, label }, i) => (
+          <Fragment key={label}>
+            <div className="flex flex-col items-center min-w-[3rem] md:min-w-[5rem]">
+              <div className={`text-4xl md:text-6xl lg:text-7xl font-black tabular-nums leading-none ${numCls}`}>
+                {pad(val)}
+              </div>
+              <div className="text-[9px] md:text-[11px] text-white/30 uppercase tracking-wider mt-1">{label}</div>
+            </div>
+            {i < units.length - 1 && (
+              <div className={`text-4xl md:text-6xl lg:text-7xl font-black leading-none mb-5 ${sepCls}`}>:</div>
+            )}
+          </Fragment>
         ))}
       </div>
     </div>
@@ -212,7 +207,7 @@ export default function HomePage() {
       </section>
 
       {/* ── COUNTDOWN ── */}
-      <section className="px-6 pb-6 max-w-md mx-auto w-full">
+      <section className="px-6 pb-6">
         <HomeCountdown />
       </section>
 
