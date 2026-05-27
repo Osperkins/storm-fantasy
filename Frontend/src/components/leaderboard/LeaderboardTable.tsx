@@ -251,7 +251,14 @@ function Row({
 
 // ── Table ─────────────────────────────────────────────────────────
 
-export default function LeaderboardTable() {
+interface LeaderboardTableProps {
+  /** Filter entries by login substring (case-insensitive). */
+  search?: string
+  /** When true, only show users who have at least one submitted roster. */
+  rosterOnly?: boolean
+}
+
+export default function LeaderboardTable({ search = '', rosterOnly = false }: LeaderboardTableProps) {
   const entries      = useLeaderboardStore((s) => s.entries)
   const activeTab    = useLeaderboardStore((s) => s.activeTab)
   const currentUser  = useUserStore((s) => s.user)
@@ -270,13 +277,19 @@ export default function LeaderboardTable() {
   const [errorTimestamps, setErrorTimestamps] = useState<Record<string, number>>({})
 
   const sorted = useMemo(() => {
-    return [...entries].sort((a, b) => {
+    const q = search.toLowerCase().trim()
+    const filtered = entries.filter((e) => {
+      if (q && !e.login.toLowerCase().includes(q)) return false
+      if (rosterOnly && !e.hasDay1 && !e.hasDay2) return false
+      return true
+    })
+    return [...filtered].sort((a, b) => {
       if (activeTab === 'day1')        return b.day1Points       - a.day1Points
       if (activeTab === 'day2')        return b.day2Points       - a.day2Points
       if (activeTab === 'predictions') return b.predictionPoints - a.predictionPoints
       return b.totalPoints - a.totalPoints
     })
-  }, [entries, activeTab])
+  }, [entries, activeTab, search, rosterOnly])
 
   const handleToggle = useCallback(async (userId: string) => {
     // Collapse if already open
@@ -310,7 +323,9 @@ export default function LeaderboardTable() {
   if (sorted.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center text-white/30">
-        Результатов пока нет — таблица обновляется после матчей
+        {search
+          ? `Никого не нашлось по запросу «${search}»`
+          : 'Результатов пока нет — таблица обновляется после матчей'}
       </div>
     )
   }

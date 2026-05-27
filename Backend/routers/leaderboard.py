@@ -125,7 +125,15 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
     - total_pts is calculated server-side from players.fantasy_pts_day* so
       clients cannot inject fake scores.
     - captain_id must be one of the submitted player_ids.
+    - Blocked server-side when admin manual lock is active in Redis.
     """
+    # Check server-side manual lock (admin override stored in Redis)
+    from services.redis_cache import get_redis
+    r = get_redis()
+    manual_lock = await r.get("tournament:manual_lock")
+    if manual_lock in (b"1", "1"):
+        raise HTTPException(status_code=423, detail="Приём ростеров заблокирован администратором")
+
     # Validate captain is in the roster
     if body.captain_id is not None and body.captain_id not in body.player_ids:
         raise HTTPException(status_code=400, detail="captain_id must be one of player_ids")

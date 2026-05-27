@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Crown, Star, Trophy } from 'lucide-react'
+import { Crown, Star, Trophy, Target } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { Navigate } from 'react-router-dom'
 import type { Player } from '../../types/player'
+import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
 
 // ── helpers ──────────────────────────────────────────────
 
@@ -95,9 +96,10 @@ export default function ProfilePage() {
 
   if (!user) return <Navigate to="/auth" replace />
 
-  const myEntry           = entries.find((e) => e.login === user.login)
-  const myRank            = myEntry?.rank ?? null
-  const totalParticipants = entries.length
+  const myEntry            = entries.find((e) => e.login === user.login)
+  const myRank             = myEntry?.rank ?? null
+  const totalParticipants  = entries.length
+  const predictionPoints   = myEntry?.predictionPoints ?? 0
 
   const EMPTY_DAY_FALLBACK = { roster: [] as Player[], captainId: null as number | null, totalPoints: 0 }
   const day1 = days[1] ?? EMPTY_DAY_FALLBACK
@@ -136,7 +138,7 @@ export default function ProfilePage() {
       </div>
 
       {/* ── Score summary ── */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-yellow-400/20 bg-yellow-400/5 p-4 text-center">
           <div className="text-xs text-white/40 mb-1">Фэнтези Д1</div>
           <div className="text-2xl font-black text-yellow-300">{day1.totalPoints.toFixed(1)}</div>
@@ -150,6 +152,12 @@ export default function ProfilePage() {
             <Trophy size={10} /> Итого
           </div>
           <div className="text-2xl font-black text-orange">{fantasyTotal.toFixed(1)}</div>
+        </div>
+        <div className="rounded-2xl border border-purple-500/20 bg-purple-500/5 p-4 text-center">
+          <div className="text-xs text-white/40 mb-1 flex items-center justify-center gap-1">
+            <Target size={10} /> Предсказания
+          </div>
+          <div className="text-2xl font-black text-purple-400">{predictionPoints.toFixed(0)}</div>
         </div>
       </div>
 
@@ -173,6 +181,15 @@ export default function ProfilePage() {
             totalPoints={day2.totalPoints}
           />
         </div>
+      </section>
+
+      {/* ── Prediction score breakdown ── */}
+      <section>
+        <h2 className="text-xl font-black mb-3 flex items-center gap-2">
+          <Target size={18} className="text-purple-400" />
+          Очки за предсказания
+        </h2>
+        <PredictionScorePanel />
       </section>
     </motion.div>
   )

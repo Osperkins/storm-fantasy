@@ -1,18 +1,22 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, Search, X } from 'lucide-react'
 import LeaderboardTable from '../../components/leaderboard/LeaderboardTable'
 import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { TOURNAMENT } from '../../config/tournament'
 
 export default function LeaderboardPage() {
-  const entries         = useLeaderboardStore((s) => s.entries)
-  const activeTab       = useLeaderboardStore((s) => s.activeTab)
-  const loading         = useLeaderboardStore((s) => s.loading)
-  const error           = useLeaderboardStore((s) => s.error)
-  const setTab          = useLeaderboardStore((s) => s.setTab)
+  const entries          = useLeaderboardStore((s) => s.entries)
+  const activeTab        = useLeaderboardStore((s) => s.activeTab)
+  const loading          = useLeaderboardStore((s) => s.loading)
+  const error            = useLeaderboardStore((s) => s.error)
+  const setTab           = useLeaderboardStore((s) => s.setTab)
   const fetchLeaderboard = useLeaderboardStore((s) => s.fetchLeaderboard)
+  const lastFetchedAt    = useLeaderboardStore((s) => s.lastFetchedAt)
+
+  const [search,      setSearch]      = useState('')
+  const [rosterOnly,  setRosterOnly]  = useState(false)
 
   useEffect(() => {
     fetchLeaderboard()
@@ -30,6 +34,15 @@ export default function LeaderboardPage() {
     })
     return sorted[0]?.login ?? '—'
   }, [entries, activeTab])
+
+  // "Updated N min ago" label
+  const updatedLabel = useMemo(() => {
+    if (lastFetchedAt === 0) return null
+    const diffSec = Math.floor((Date.now() - lastFetchedAt) / 1000)
+    if (diffSec < 60)  return 'только что'
+    const mins = Math.floor(diffSec / 60)
+    return `${mins} ${mins === 1 ? 'мин' : 'мин'} назад`
+  }, [lastFetchedAt, loading])  // recalc when loading ends
 
   const TABS = [
     { key: 'total',       label: 'Итого'        },
@@ -54,14 +67,21 @@ export default function LeaderboardPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => fetchLeaderboard(true)}
-          disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Обновить
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <button
+            onClick={() => fetchLeaderboard(true)}
+            disabled={loading}
+            className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            Обновить
+          </button>
+          {updatedLabel && (
+            <span className="text-[10px] text-white/25 tabular-nums">
+              обновлено {updatedLabel}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Stats */}
@@ -99,6 +119,38 @@ export default function LeaderboardPage() {
         ))}
       </div>
 
+      {/* Search + filter row */}
+      <div className="flex gap-2 items-center">
+        <div className="relative flex-1">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/25 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Поиск по нику…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-cyan/30 focus:bg-white/[0.08] transition-all"
+          />
+          {search && (
+            <button
+              onClick={() => setSearch('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-white/25 hover:text-white/60 transition-colors"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <button
+          onClick={() => setRosterOnly((v) => !v)}
+          className={`flex-shrink-0 px-3 py-2.5 rounded-2xl border text-xs font-semibold transition-all ${
+            rosterOnly
+              ? 'border-cyan/30 bg-cyan/10 text-cyan'
+              : 'border-white/10 bg-white/5 text-white/40 hover:text-white/60'
+          }`}
+        >
+          С&nbsp;ростером
+        </button>
+      </div>
+
       {/* Error */}
       {error && (
         <div className="rounded-2xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-400">
@@ -113,7 +165,7 @@ export default function LeaderboardPage() {
         // is visible on the Predictions tab just like on all other tabs.
         <div className="space-y-6">
           <PredictionScorePanel />
-          <LeaderboardTable />
+          <LeaderboardTable search={search} rosterOnly={rosterOnly} />
         </div>
       ) : loading && entries.length === 0 ? (
         <div className="space-y-2">
@@ -122,7 +174,7 @@ export default function LeaderboardPage() {
           ))}
         </div>
       ) : (
-        <LeaderboardTable />
+        <LeaderboardTable search={search} rosterOnly={rosterOnly} />
       )}
     </motion.div>
   )
