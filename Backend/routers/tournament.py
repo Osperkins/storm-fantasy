@@ -8,11 +8,12 @@ POST /api/tournament/config      — admin: patch config fields
 """
 
 import json
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from typing import Optional
 from routers.auth import require_admin
 from services.redis_cache import get_redis
+from rate_limit import limiter
 
 router = APIRouter()
 
@@ -57,7 +58,8 @@ async def _get_config(r) -> dict:
 # ── Lock endpoints ────────────────────────────────────────────────────────────
 
 @router.get("/lock")
-async def get_lock_state():
+@limiter.limit("60/minute")
+async def get_lock_state(request: Request):
     """Public: return whether admin has manually locked fantasy picks."""
     r = get_redis()
     val = await r.get(_LOCK_KEY)
@@ -69,7 +71,8 @@ class LockBody(BaseModel):
 
 
 @router.post("/lock")
-async def set_lock_state(body: LockBody, _: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def set_lock_state(request: Request, body: LockBody, _: dict = Depends(require_admin)):
     """Admin-only: enable or disable the manual fantasy lock."""
     r = get_redis()
     if body.locked:
@@ -82,7 +85,8 @@ async def set_lock_state(body: LockBody, _: dict = Depends(require_admin)):
 # ── App config endpoints ──────────────────────────────────────────────────────
 
 @router.get("/config")
-async def get_app_config():
+@limiter.limit("60/minute")
+async def get_app_config(request: Request):
     """Public: return soda_player nickname and tab visibility map."""
     r = get_redis()
     return await _get_config(r)
@@ -94,7 +98,8 @@ class ConfigBody(BaseModel):
 
 
 @router.post("/config")
-async def patch_app_config(body: ConfigBody, _: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def patch_app_config(request: Request, body: ConfigBody, _: dict = Depends(require_admin)):
     """Admin-only: patch one or more config fields (merged with current)."""
     r = get_redis()
     cfg = await _get_config(r)

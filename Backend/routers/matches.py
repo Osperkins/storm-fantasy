@@ -15,18 +15,21 @@ FIX #11: POST /sync now requires admin session.
 
 import json
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from database import get_pool
 from services.stratz import fetch_and_score_match
 from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
+from rate_limit import limiter
 
 router = APIRouter()
 
 
 @router.post("/sync", response_model=MatchSyncResponse)
+@limiter.limit("5/minute")
 async def sync_match(
+    request: Request,
     body: MatchSyncRequest,
     bg: BackgroundTasks,
     _session: dict = Depends(require_admin),   # FIX #11
@@ -166,7 +169,8 @@ async def sync_match(
 
 
 @router.get("/{match_id}")
-async def get_match(match_id: int):
+@limiter.limit("30/minute")
+async def get_match(request: Request, match_id: int):
     pool = await get_pool()
     row = await pool.fetchrow("SELECT * FROM matches WHERE id = $1", match_id)
     if not row:

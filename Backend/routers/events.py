@@ -1,19 +1,28 @@
 """
-events.py — Special player events for the tournament.
+events.py — Two separate systems share this router:
 
-GET    /api/events                — public: list all active events with player info
-POST   /api/events                — admin: create a new event for a player
-POST   /api/events/assign         — admin: reassign an event to a different player
-POST   /api/events/random-assign  — admin: randomly distribute events among players
-DELETE /api/events/{event_id}     — admin: delete an event
+A) Admin-managed player_events (visible on /events page):
+   GET    /api/events                — public: list all active events with player info
+   POST   /api/events                — admin: create a new event for a player
+   POST   /api/events/assign         — admin: reassign an event to a different player
+   POST   /api/events/random-assign  — admin: randomly distribute events among players
+   DELETE /api/events/{event_id}     — admin: delete an event
+
+B) Pre-defined 100-event roll system (used on /fantasy page):
+   GET    /api/events/pool           — public: return 100 predefined events (grouped by role)
+   POST   /api/events/roll           — session: roll events for a day (locked once done)
+   GET    /api/events/my-rolls       — session: return current user's rolled events
 """
 
+import json
 import random
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from pydantic import BaseModel
 from typing import Optional
-from routers.auth import require_admin
+from routers.auth import require_admin, require_session
 from database import get_pool
+from rate_limit import limiter
+from data.events_pool import EVENTS_POOL, get_role_pool, ROLES
 
 router = APIRouter()
 
@@ -41,7 +50,8 @@ class RandomAssignBody(BaseModel):
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("")
-async def list_events():
+@limiter.limit("60/minute")
+async def list_events(request: Request):
     """Public: return all player events joined with player info."""
     pool = await get_pool()
     rows = await pool.fetch("""
@@ -59,7 +69,8 @@ async def list_events():
 
 
 @router.post("")
-async def create_event(body: CreateEventBody, _: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def create_event(request: Request, body: CreateEventBody, _: dict = Depends(require_admin)):
     """Admin-only: create a new event attached to a player."""
     pool = await get_pool()
     row = await pool.fetchrow("""
@@ -73,7 +84,8 @@ async def create_event(body: CreateEventBody, _: dict = Depends(require_admin)):
 
 
 @router.post("/assign")
-async def assign_event(body: AssignEventBody, _: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def assign_event(request: Request, body: AssignEventBody, _: dict = Depends(require_admin)):
     """Admin-only: reassign an existing event to a different player."""
     pool = await get_pool()
     result = await pool.execute(
@@ -86,7 +98,8 @@ async def assign_event(body: AssignEventBody, _: dict = Depends(require_admin)):
 
 
 @router.post("/random-assign")
-async def random_assign(body: RandomAssignBody, _: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def random_assign(request: Request, body: RandomAssignBody, _: dict = Depends(require_admin)):
     """
     Admin-only: shuffle the given events and assign them to players randomly.
     Each event_id gets one player_id (cycling if more events than players).
@@ -111,8 +124,120 @@ async def random_assign(body: RandomAssignBody, _: dict = Depends(require_admin)
 
 
 @router.delete("/{event_id}")
-async def delete_event(event_id: int, _: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def delete_event(request: Request, event_id: int, _: dict = Depends(require_admin)):
     """Admin-only: permanently delete an event."""
     pool = await get_pool()
     await pool.execute("DELETE FROM player_events WHERE id = $1", event_id)
     return {"ok": True}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# B) Pre-defined 100-event roll system
+# ════════════════════════════════════════════════════════════════════════════
+
+@router.get("/pool")
+@limiter.limit("60/minute")
+async def get_event_pool(
+    request: Request,
+    role: Optional[str] = Query(default=None, description="Carry | Mid | Offlane | Support"),
+):
+    """
+    Public: return the pre-defined event pool.
+    If ?role= is given, return only that role's 25 events.
+    Otherwise return all 100 events grouped by role.
+    """
+    if role:
+        pool = get_role_pool(role)
+        if not pool:
+            raise HTTPException(400, f"Unknown role '{role}'. Valid: {', '.join(ROLES)}")
+        return {role: pool}
+    return EVENTS_POOL
+
+
+class RollBody(BaseModel):
+    day: int  # 1 or 2
+
+
+@router.post("/roll")
+@limiter.limit("5/minute")
+async def roll_events(
+    request: Request,
+    body: RollBody,
+    session: dict = Depends(require_session),
+):
+    """
+    Session-required: roll random events for each role slot for a given day.
+    One roll per (user, day) — locked permanently after first roll.
+
+    Returns the rolls dict (same as GET /my-rolls response).
+    """
+    if body.day not in (1, 2):
+        raise HTTPException(400, "day must be 1 or 2")
+
+    user_id = session["nickname"]
+    pool = await get_pool()
+
+    # Check if already rolled — if so, return existing (locked).
+    existing = await pool.fetchrow(
+        "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
+        user_id, body.day,
+    )
+    if existing:
+        return {"locked": True, "day": body.day, "rolls": json.loads(existing["rolls"])}
+
+    # Roll one event per role with a random pct 5-30%.
+    rolls: dict[str, dict] = {}
+    for role in ROLES:
+        role_pool = get_role_pool(role)
+        chosen = random.choice(role_pool)
+        rolls[role] = {
+            "event_id": chosen["id"],
+            "icon":     chosen["icon"],
+            "name":     chosen["name"],
+            "desc":     chosen["desc"],
+            "type":     chosen["type"],
+            "pct":      random.randint(5, 30),
+        }
+
+    await pool.execute(
+        """
+        INSERT INTO event_rolls (user_id, day, rolls)
+        VALUES ($1, $2, $3::jsonb)
+        ON CONFLICT (user_id, day) DO NOTHING
+        """,
+        user_id, body.day, json.dumps(rolls),
+    )
+
+    # Re-fetch to handle the (unlikely) race where another request won the race.
+    row = await pool.fetchrow(
+        "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
+        user_id, body.day,
+    )
+    return {"locked": True, "day": body.day, "rolls": json.loads(row["rolls"])}
+
+
+@router.get("/my-rolls")
+@limiter.limit("60/minute")
+async def get_my_rolls(
+    request: Request,
+    session: dict = Depends(require_session),
+):
+    """
+    Session-required: return the current user's event rolls for both days.
+    Shape: { day1: { rolls, locked } | null, day2: ... }
+    """
+    user_id = session["nickname"]
+    pool = await get_pool()
+
+    rows = await pool.fetch(
+        "SELECT day, rolls FROM event_rolls WHERE user_id = $1 ORDER BY day",
+        user_id,
+    )
+
+    result: dict = {"day1": None, "day2": None}
+    for row in rows:
+        key = f"day{row['day']}"
+        result[key] = {"locked": True, "rolls": json.loads(row["rolls"])}
+
+    return result

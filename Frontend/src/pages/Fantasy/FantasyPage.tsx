@@ -4,6 +4,7 @@ import { Clock, Lock, Bell, Check } from 'lucide-react'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
 import RosterPanel from '../../components/roster/RosterPanel'
+import EventRollSection from '../../components/fantasy/EventRollSection'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { isFantasyLockedForDay, msUntilLock } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
@@ -185,6 +186,9 @@ export default function FantasyPage() {
 
         {/* Roster slots */}
         <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} />
+
+        {/* Event roll — independent of player selection, locked once done */}
+        <EventRollSection day={currentDay as 1 | 2} />
 
         {/* Player grid */}
         <div className="rounded-3xl border border-white/5 bg-black/10 backdrop-blur-xl overflow-hidden">

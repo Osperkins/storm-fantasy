@@ -113,6 +113,16 @@ CREATE TABLE IF NOT EXISTS player_events (
 """
 
 MIGRATIONS = """
+-- Event rolls: one row per (user, day), locked after first roll.
+CREATE TABLE IF NOT EXISTS event_rolls (
+    id        SERIAL PRIMARY KEY,
+    user_id   TEXT     NOT NULL,
+    day       SMALLINT NOT NULL,
+    rolls     JSONB    NOT NULL,
+    rolled_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(user_id, day)
+);
+
 -- Fix #14: older databases were created before the UNIQUE constraint was
 -- added to player_match_stats.  DO block makes this idempotent — it only
 -- adds the constraint when it doesn't already exist, so re-running init_db()

@@ -70,7 +70,8 @@ async def add_security_headers(request: Request, call_next):
 
 
 @app.get("/api/health")
-async def health():
+@limiter.limit("30/minute")
+async def health(request: Request):
     """
     Extended health check — verifies DB and Redis connectivity.
     Returns 200 when both are reachable, 503 when either is degraded.

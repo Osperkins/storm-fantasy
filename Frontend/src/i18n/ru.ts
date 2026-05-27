@@ -408,6 +408,25 @@ export const ru = {
   events_effect_buff:    'Бафф',
   events_effect_debuff:  'Дебафф',
   events_effect_neutral: 'Нейтральный',
+
+  // Events rules block (EventsPage header)
+  events_rules_title:    'Правила событий',
+  events_rules_p1:       'Каждый игрок в твоём ростере получает случайное событие на текущий день.',
+  events_rules_p2:       '100 уникальных событий разбиты по ролям: 25 Carry · 25 Mid · 25 Offlane · 25 Support.',
+  events_rules_p3:       'Событие даёт случайный бонус от ±5% до ±30% к очкам Fantasy.',
+  events_rules_p4:       'На капитана: сначала применяется бонус события, потом ×2.',
+  events_rules_p5:       'Бросок делается один раз на странице Фэнтези — изменить нельзя.',
+
+  // Event roll section (FantasyPage)
+  event_roll_title:      'События дня',
+  event_roll_subtitle:   'Брось кубик — получи случайный бонус для каждой роли',
+  event_roll_btn:        '🎲 Бросить события',
+  event_roll_rolling:    'Бросаем…',
+  event_roll_locked:     'События зафиксированы',
+  event_roll_locked_sub: 'Изменить невозможно',
+  event_roll_buff_label: '+{pct}% к очкам',
+  event_roll_debuff_label: '−{pct}% к очкам',
+  event_roll_load_err:   'Не удалось загрузить события',
 } as const
 
 export type TranslationKey = keyof typeof ru

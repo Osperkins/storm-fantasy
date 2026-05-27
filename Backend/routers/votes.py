@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from database import get_pool
 from routers.auth import require_session, require_admin
+from rate_limit import limiter
 
 router = APIRouter()
 
@@ -17,7 +18,8 @@ class ShowmatchVoteBody(BaseModel):
 
 
 @router.get("/my")
-async def get_my_votes(session: dict = Depends(require_session)):
+@limiter.limit("60/minute")
+async def get_my_votes(request: Request, session: dict = Depends(require_session)):
     """Return the current user's MVP vote and showmatch picks."""
     user_id = session["nickname"]
     pool = await get_pool()
@@ -35,7 +37,8 @@ async def get_my_votes(session: dict = Depends(require_session)):
 
 
 @router.post("/mvp")
-async def vote_mvp(body: MvpVoteBody, session: dict = Depends(require_session)):
+@limiter.limit("10/minute")
+async def vote_mvp(request: Request, body: MvpVoteBody, session: dict = Depends(require_session)):
     """Save (or update) the user's MVP vote. One vote per user."""
     user_id = session["nickname"]
     pool = await get_pool()
@@ -58,7 +61,8 @@ async def vote_mvp(body: MvpVoteBody, session: dict = Depends(require_session)):
 
 
 @router.post("/showmatch")
-async def vote_showmatch(body: ShowmatchVoteBody, session: dict = Depends(require_session)):
+@limiter.limit("10/minute")
+async def vote_showmatch(request: Request, body: ShowmatchVoteBody, session: dict = Depends(require_session)):
     """Save (or update) showmatch slot picks. Each user has 5 slots (pos1–pos5)."""
     user_id = session["nickname"]
     pool = await get_pool()
@@ -91,7 +95,8 @@ async def vote_showmatch(body: ShowmatchVoteBody, session: dict = Depends(requir
 
 
 @router.get("/results")
-async def get_vote_results(_: dict = Depends(require_session)):
+@limiter.limit("30/minute")
+async def get_vote_results(request: Request, _: dict = Depends(require_session)):
     """Aggregated vote results — admin only."""
     pool = await get_pool()
 

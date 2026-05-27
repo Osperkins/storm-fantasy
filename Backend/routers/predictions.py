@@ -11,11 +11,12 @@ POST /api/predictions/admin/set-user-score   — manually set one user's predict
 """
 
 import json
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from typing import Optional
 from database import get_pool
 from routers.auth import require_session, require_admin
+from rate_limit import limiter
 
 router = APIRouter()
 
@@ -70,7 +71,9 @@ class PredictionsBody(BaseModel):
 
 
 @router.post("")
+@limiter.limit("20/minute")
 async def save_predictions(
+    request: Request,
     body: PredictionsBody,
     session: dict = Depends(require_session),
 ):
@@ -98,7 +101,8 @@ async def save_predictions(
 
 
 @router.get("/my")
-async def get_my_predictions(session: dict = Depends(require_session)):
+@limiter.limit("60/minute")
+async def get_my_predictions(request: Request, session: dict = Depends(require_session)):
     """Return the current user's saved predictions."""
     pool = await get_pool()
     user_id = session["nickname"]
@@ -117,7 +121,8 @@ async def get_my_predictions(session: dict = Depends(require_session)):
 
 
 @router.post("/admin/clear-all")
-async def clear_all_predictions(_: dict = Depends(require_admin)):
+@limiter.limit("5/minute")
+async def clear_all_predictions(request: Request, _: dict = Depends(require_admin)):
     """Admin-only: delete every user's predictions from the DB."""
     pool = await get_pool()
     result = await pool.execute("DELETE FROM predictions")
@@ -126,7 +131,8 @@ async def clear_all_predictions(_: dict = Depends(require_admin)):
 
 
 @router.get("/admin/all")
-async def get_all_predictions(_: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def get_all_predictions(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: return all users' predictions in the shape:
     { userId: { groupPlacements: {...}, bracketPicks: {...} } }
@@ -152,7 +158,9 @@ class TournamentResultsBody(BaseModel):
 
 
 @router.post("/admin/set-results")
+@limiter.limit("10/minute")
 async def set_tournament_results(
+    request: Request,
     body: TournamentResultsBody,
     _: dict = Depends(require_admin),
 ):
@@ -174,7 +182,8 @@ async def set_tournament_results(
 
 
 @router.get("/actual-results")
-async def get_actual_results():
+@limiter.limit("60/minute")
+async def get_actual_results(request: Request):
     """Public: return actual tournament results so the profile page can show scores."""
     pool = await get_pool()
     row = await pool.fetchrow(
@@ -191,7 +200,8 @@ async def get_actual_results():
 # ── Score calculation ──────────────────────────────────────────────────────────
 
 @router.post("/admin/calculate-scores")
-async def calculate_prediction_scores(_: dict = Depends(require_admin)):
+@limiter.limit("5/minute")
+async def calculate_prediction_scores(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: compute prediction_pts for ALL users from their saved picks
     + actual tournament results, then upsert into prediction_scores.
@@ -254,7 +264,9 @@ class UserScoreBody(BaseModel):
 
 
 @router.post("/admin/set-user-score")
+@limiter.limit("20/minute")
 async def set_user_prediction_score(
+    request: Request,
     body: UserScoreBody,
     _: dict = Depends(require_admin),
 ):

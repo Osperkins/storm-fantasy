@@ -1,5 +1,5 @@
 import os
-from fastapi import APIRouter, HTTPException, Query, Header, Depends
+from fastapi import APIRouter, HTTPException, Query, Header, Depends, Request
 from pydantic import BaseModel
 from typing import Optional
 import aiohttp
@@ -7,6 +7,7 @@ import aiohttp
 from database import get_pool
 from services.redis_cache import cache_get, cache_set, cache_del
 from routers.auth import require_admin
+from rate_limit import limiter
 
 router = APIRouter()
 
@@ -55,7 +56,8 @@ class PlayerSyncRequest(BaseModel):
 CACHE_TTL = 60  # seconds
 
 @router.get("")
-async def get_players(day: int = Query(default=1, ge=1, le=2)):  # FIX #10
+@limiter.limit("60/minute")
+async def get_players(request: Request, day: int = Query(default=1, ge=1, le=2)):  # FIX #10
     """Return all players with fantasy points for the given day."""
     cache_key = f"players:day{day}"
     cached = await cache_get(cache_key)
@@ -91,7 +93,9 @@ async def get_players(day: int = Query(default=1, ge=1, le=2)):  # FIX #10
     return result
 
 @router.post("/sync")
+@limiter.limit("10/minute")
 async def sync_player(
+    request: Request,
     body: PlayerSyncRequest,
     x_sync_token: Optional[str] = Header(default=None),
 ):
@@ -132,7 +136,9 @@ async def sync_player(
 
 
 @router.post("/sync-from-sheet")
+@limiter.limit("5/minute")
 async def sync_players_from_sheet(
+    request: Request,
     day: Optional[int] = Query(default=None, ge=1, le=2),
     _: dict = Depends(require_admin),
 ):
@@ -244,7 +250,8 @@ async def sync_players_from_sheet(
 
 
 @router.get("/{player_id}/stats")
-async def get_player_stats(player_id: int, day: int = Query(default=1, ge=1, le=2)):  # FIX #10
+@limiter.limit("30/minute")
+async def get_player_stats(request: Request, player_id: int, day: int = Query(default=1, ge=1, le=2)):  # FIX #10
     pool = await get_pool()
     rows = await pool.fetch("""
         SELECT pms.*, m.duration, m.radiant_win

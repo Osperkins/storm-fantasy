@@ -11,11 +11,12 @@ Keep the downloaded file safe — it contains sensitive data.
 import json
 from datetime import datetime, timezone
 from itertools import combinations as _combinations
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 from database import get_pool
 from routers.auth import require_admin
 from services.redis_cache import get_redis
+from rate_limit import limiter
 
 router = APIRouter()
 
@@ -30,7 +31,8 @@ def _default(obj):
 
 
 @router.get("/backup")
-async def download_backup(_: dict = Depends(require_admin)):
+@limiter.limit("3/minute")
+async def download_backup(request: Request, _: dict = Depends(require_admin)):
     """
     Export every critical table as a single JSON blob.
     Attach as a file download so it doesn't linger in browser history.
@@ -101,7 +103,9 @@ _ROLE_SLOTS   = {"Carry": 1, "Mid": 1, "Offlane": 1, "Support": 2}
 
 
 @router.get("/best-rosters")
+@limiter.limit("5/minute")
 async def best_rosters(
+    request: Request,
     day: int = Query(default=1, ge=1, le=2),
     top: int = Query(default=10, ge=1, le=20),
     _: dict = Depends(require_admin),
@@ -164,7 +168,8 @@ async def best_rosters(
 # ── Analytics ─────────────────────────────────────────────────────────
 
 @router.get("/analytics")
-async def get_analytics(_: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def get_analytics(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: return time-series data for users, rosters, and predictions.
     Groups by hour (UTC) so the frontend can plot activity over time.
@@ -270,7 +275,8 @@ def _categorize_key(key: str) -> str:
 
 
 @router.get("/rate-limits")
-async def get_redis_keys(_: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def get_redis_keys(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: scan all Redis keys and return their values, TTLs and categories.
     Useful for monitoring rate-limit counters, session counts, cache state.
