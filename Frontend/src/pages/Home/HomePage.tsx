@@ -4,37 +4,12 @@ import { motion } from 'framer-motion'
 import { Swords, Trophy, Target, ChevronRight, Clock, Users, Lock, PartyPopper } from 'lucide-react'
 import { TOURNAMENT, msUntilLock, isFantasyLockedForDay } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
-
-const FEATURES = [
-  {
-    icon: Swords,
-    title: 'Собери ростер',
-    desc: 'Выбери 5 игроков из участников турнира. Лимит MMR — 30 000. Назначь капитана — он приносит двойные очки.',
-    color: 'text-cyan',
-    border: 'border-cyan/20',
-    bg: 'bg-cyan/5',
-  },
-  {
-    icon: Target,
-    title: 'Предсказания',
-    desc: 'Заполни групповую стадию и сетку плей-офф. Сохрани свой прогноз до начала турнира.',
-    color: 'text-orange',
-    border: 'border-orange/20',
-    bg: 'bg-orange/5',
-  },
-  {
-    icon: Trophy,
-    title: 'Таблица лидеров',
-    desc: 'Очки начисляются по реальной статистике матчей. Смотри кто лидирует в реальном времени.',
-    color: 'text-yellow-400',
-    border: 'border-yellow-400/20',
-    bg: 'bg-yellow-400/5',
-  },
-]
+import { useT } from '../../i18n'
 
 // ── Countdown to next lock ──────────────────────────────────────────
 
 function HomeCountdown() {
+  const { t } = useT()
   const adminLocked = useTournamentStore((s) => s.fantasyLocked)
   const day1Locked  = adminLocked || isFantasyLockedForDay(1)
   const day2Locked  = adminLocked || isFantasyLockedForDay(2)
@@ -56,8 +31,8 @@ function HomeCountdown() {
       <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-5 flex items-center gap-4">
         <Lock size={28} className="text-red-400 flex-shrink-0" />
         <div>
-          <div className="text-xl font-black text-red-300">Ростер заблокирован</div>
-          <div className="text-sm text-white/40 mt-0.5">Приём составов закрыт</div>
+          <div className="text-xl font-black text-red-300">{t('roster_locked')}</div>
+          <div className="text-sm text-white/40 mt-0.5">{t('roster_locked_sub')}</div>
         </div>
       </div>
     )
@@ -79,8 +54,17 @@ function HomeCountdown() {
   const sepCls = urgent ? 'text-red-300/40' : warning ? 'text-yellow-300/40' : 'text-white/20'
 
   const units: Array<{ val: number; label: string }> = d > 0
-    ? [{ val: d, label: 'дней' }, { val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
-    : [{ val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
+    ? [
+        { val: d, label: t('time_days')    },
+        { val: h, label: t('time_hours')   },
+        { val: m, label: t('time_minutes') },
+        { val: s, label: t('time_seconds') },
+      ]
+    : [
+        { val: h, label: t('time_hours')   },
+        { val: m, label: t('time_minutes') },
+        { val: s, label: t('time_seconds') },
+      ]
 
   return (
     <div className={`rounded-3xl border px-6 py-5 transition-colors ${
@@ -92,7 +76,7 @@ function HomeCountdown() {
     }`}>
       <div className="text-xs font-bold text-white/35 uppercase tracking-widest mb-3 flex items-center gap-2">
         <Clock size={12} />
-        До блокировки ростера — День {targetDay}
+        {t('countdown_title', { day: String(targetDay) })}
       </div>
 
       <div className="flex items-end justify-center gap-1 md:gap-3">
@@ -114,12 +98,8 @@ function HomeCountdown() {
   )
 }
 
-const TIMELINE = [
-  { day: '30 мая', time: '10:00', label: 'День 1 — старт матчей', lock: 'Лок ростеров в 10:00' },
-  { day: '31 мая', time: '11:00', label: 'День 2 — финальный день', lock: 'Лок ростеров в 11:00' },
-]
-
 export default function HomePage() {
+  const { t } = useT()
   const navigate = useNavigate()
   const [userCount, setUserCount] = useState<number | null>(null)
 
@@ -129,6 +109,43 @@ export default function HomePage() {
       .then((data) => { if (data) setUserCount(data.user_count) })
       .catch(() => {/* silent */})
   }, [])
+
+  const FEATURES = [
+    {
+      icon: Swords,
+      title: t('home_feat1_title'),
+      desc:  t('home_feat1_desc'),
+      color: 'text-cyan',
+      border: 'border-cyan/20',
+      bg: 'bg-cyan/5',
+    },
+    {
+      icon: Target,
+      title: t('home_feat2_title'),
+      desc:  t('home_feat2_desc'),
+      color: 'text-orange',
+      border: 'border-orange/20',
+      bg: 'bg-orange/5',
+    },
+    {
+      icon: Trophy,
+      title: t('home_feat3_title'),
+      desc:  t('home_feat3_desc'),
+      color: 'text-yellow-400',
+      border: 'border-yellow-400/20',
+      bg: 'bg-yellow-400/5',
+    },
+  ]
+
+  const TIMELINE = [
+    { day: t('home_timeline_day1'), time: '10:00', label: t('home_timeline_day1_label'), lock: t('home_timeline_day1_lock') },
+    { day: t('home_timeline_day2'), time: '11:00', label: t('home_timeline_day2_label'), lock: t('home_timeline_day2_lock') },
+  ]
+
+  const participantLabel = userCount === null ? null
+    : userCount === 1   ? t('home_participant_1')
+    : userCount < 5     ? t('home_participant_2_4')
+    : t('home_participant_5')
 
   return (
     <div className="min-h-screen">
@@ -155,36 +172,35 @@ export default function HomePage() {
           </div>
 
           <h1 className="text-5xl md:text-7xl font-black leading-[1.05] tracking-tight">
-            Собери команду
+            {t('home_hero_title')}
             <br />
             <span
               className="bg-gradient-to-r from-[#00E5FF] via-[#7DD3FA] to-[#818CF8] bg-clip-text text-transparent drop-shadow-[0_0_40px_rgba(0,229,255,0.4)]"
-            >из чатерсов</span>
+            >{t('home_hero_accent')}</span>
           </h1>
-
 
           <div className="mt-10 flex flex-wrap gap-4 justify-center">
             <button
               onClick={() => navigate('/fantasy')}
               className="group flex items-center gap-2 px-8 py-4 rounded-2xl bg-cyan text-black font-black text-lg hover:bg-cyan/90 transition-all hover:scale-105 active:scale-100 shadow-[0_0_40px_rgba(0,229,255,0.3)]"
             >
-              Собрать ростер
+              {t('home_btn_fantasy')}
               <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
             </button>
             <button
               onClick={() => navigate('/predictions')}
               className="flex items-center gap-2 px-8 py-4 rounded-2xl border border-white/10 bg-white/5 text-white font-bold text-lg hover:bg-white/10 transition-all"
             >
-              Предсказания
+              {t('home_btn_predictions')}
             </button>
           </div>
 
           {/* Stats strip */}
           <div className="mt-12 flex flex-wrap gap-6 text-sm justify-center">
             {[
-              { icon: Users,  label: '5 игроков',  sub: 'в ростере' },
-              { icon: Clock,  label: '2 дня',       sub: '30–31 мая' },
-              { icon: Trophy, label: TOURNAMENT.prizePool, sub: 'призовой фонд' },
+              { icon: Users,  label: t('home_stat1_label'), sub: t('home_stat1_sub') },
+              { icon: Clock,  label: t('home_stat2_label'), sub: t('home_stat2_sub') },
+              { icon: Trophy, label: TOURNAMENT.prizePool,  sub: t('home_prize_sub') },
             ].map(({ icon: Icon, label, sub }) => (
               <div key={label} className="flex items-center gap-2.5 text-white/60">
                 <Icon size={16} className="text-cyan" />
@@ -193,12 +209,12 @@ export default function HomePage() {
                 </span>
               </div>
             ))}
-            {userCount !== null && (
+            {userCount !== null && participantLabel && (
               <div className="flex items-center gap-2.5 text-white/60">
                 <Users size={16} className="text-orange" />
                 <span>
                   <span className="text-white font-semibold">{userCount}</span>{' '}
-                  {userCount === 1 ? 'участник' : userCount < 5 ? 'участника' : 'участников'}
+                  {participantLabel}
                 </span>
               </div>
             )}
@@ -216,16 +232,16 @@ export default function HomePage() {
           >
             <PartyPopper size={28} className="text-yellow-400 flex-shrink-0" />
             <div>
-              <div className="text-xl font-black text-yellow-300">🏆 Турнир завершён</div>
+              <div className="text-xl font-black text-yellow-300">{t('home_tournament_ended')}</div>
               <div className="text-sm text-white/50 mt-0.5">
-                Итоги опубликованы — смотри таблицу лидеров
+                {t('home_tournament_ended_sub')}
               </div>
             </div>
             <button
               onClick={() => navigate('/leaderboard')}
               className="ml-auto flex items-center gap-2 px-4 py-2 rounded-2xl bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 font-bold text-sm hover:bg-yellow-400/25 transition-all flex-shrink-0"
             >
-              Лидерборд
+              {t('nav_leaderboard')}
               <ChevronRight size={14} />
             </button>
           </motion.div>
@@ -242,11 +258,11 @@ export default function HomePage() {
 
       {/* ── FEATURES ── */}
       <section className="px-6 pb-16">
-        <h2 className="text-2xl font-black mb-6 text-white/80">Как это работает</h2>
+        <h2 className="text-2xl font-black mb-6 text-white/80">{t('home_feat_title')}</h2>
         <div className="grid md:grid-cols-3 gap-4">
           {FEATURES.map(({ icon: Icon, title, desc, color, border, bg }, i) => (
             <motion.div
-              key={title}
+              key={i}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.1, duration: 0.4 }}
@@ -265,7 +281,7 @@ export default function HomePage() {
 
       {/* ── TIMELINE ── */}
       <section className="px-6 pb-16">
-        <h2 className="text-2xl font-black mb-6 text-white/80">Расписание</h2>
+        <h2 className="text-2xl font-black mb-6 text-white/80">{t('home_timeline_title')}</h2>
         <div className="grid sm:grid-cols-2 gap-4">
           {TIMELINE.map(({ day, time, label, lock }) => (
             <div key={day} className="rounded-3xl border border-white/5 bg-white/[0.03] p-6 flex gap-4">
@@ -283,7 +299,6 @@ export default function HomePage() {
           ))}
         </div>
       </section>
-
 
     </div>
   )

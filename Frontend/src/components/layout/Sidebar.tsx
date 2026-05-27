@@ -9,6 +9,7 @@ import { useEffect } from 'react'
 function TopPlayersBlock() {
   const entries = useLeaderboardStore((s) => s.entries)
   const fetch   = useLeaderboardStore((s) => s.fetchLeaderboard)
+  const { t }   = useT()
 
   useEffect(() => { fetch() }, [fetch])
 
@@ -23,7 +24,7 @@ function TopPlayersBlock() {
   return (
     <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-3 space-y-2">
       <div className="flex items-center gap-1.5 text-xs font-bold text-cyan">
-        <TrendingUp size={12} />Топ лидерборда
+        <TrendingUp size={12} />{t('sidebar_top_leaders')}
       </div>
       <div className="space-y-1">
         {top3.map((e, i) => (
@@ -91,7 +92,7 @@ export default function Sidebar() {
                 }`
               }
             >
-              <Star size={18} />Номинации
+              <Star size={18} />{t('nav_votes')}
             </NavLink>
             <NavLink to="/admin"
               className={({ isActive }) =>

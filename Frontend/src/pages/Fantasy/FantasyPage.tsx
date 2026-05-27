@@ -7,13 +7,15 @@ import RosterPanel from '../../components/roster/RosterPanel'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { isFantasyLockedForDay, msUntilLock } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
+import { useT } from '../../i18n'
 
 // ── Deadline reminder button ────────────────────────────────────────
 const THIRTY_MIN = 30 * 60 * 1000
 
 function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
-  const [status, setStatus]  = useState<'idle' | 'set' | 'denied' | 'unsupported'>('idle')
-  const timerRef             = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const { t }                        = useT()
+  const [status, setStatus]          = useState<'idle' | 'set' | 'denied' | 'unsupported'>('idle')
+  const timerRef                     = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Clean up timeout on unmount
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
@@ -33,8 +35,8 @@ function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
 
     const delay = ms - THIRTY_MIN
     timerRef.current = setTimeout(() => {
-      new Notification(`⏰ До лока Дня ${day} — 30 минут!`, {
-        body: 'Успей сохранить ростер до блокировки.',
+      new Notification(t('reminder_notif_title', { day: String(day) }), {
+        body: t('reminder_notif_body'),
         icon: '/logo.png',
       })
     }, delay)
@@ -44,7 +46,7 @@ function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
   if (status === 'set') {
     return (
       <div className="flex items-center gap-1.5 text-xs text-green-400/70 font-semibold">
-        <Check size={11} /> Напоминание установлено
+        <Check size={11} /> {t('reminder_set')}
       </div>
     )
   }
@@ -52,7 +54,7 @@ function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
   if (status === 'denied') {
     return (
       <div className="text-[10px] text-red-400/60">
-        Уведомления заблокированы браузером
+        {t('reminder_denied')}
       </div>
     )
   }
@@ -62,13 +64,14 @@ function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
       onClick={handleRemind}
       className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
     >
-      <Bell size={11} /> Напомнить за 30 мин
+      <Bell size={11} /> {t('reminder_btn')}
     </button>
   )
 }
 
 // ── Big countdown ────────────────────────────────────────────────────
 function BigCountdown({ day }: { day: 1 | 2 }) {
+  const { t }      = useT()
   const [ms, setMs] = useState<number | null>(() => msUntilLock(day))
   // Subscribe only to the field we care about — avoids re-rendering on
   // unrelated store mutations (e.g. fetchTournamentStatus polling).
@@ -88,8 +91,8 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
       <div className="rounded-3xl border border-red-400/20 bg-red-400/5 px-6 py-5 flex items-center gap-4">
         <Lock size={28} className="text-red-400 flex-shrink-0" />
         <div>
-          <div className="text-xl font-black text-red-300">Ростер заблокирован</div>
-          <div className="text-sm text-white/40 mt-0.5">Приём составов на День {day} закрыт</div>
+          <div className="text-xl font-black text-red-300">{t('roster_locked')}</div>
+          <div className="text-sm text-white/40 mt-0.5">{t('roster_locked_day_sub', { day: String(day) })}</div>
         </div>
       </div>
     )
@@ -111,8 +114,17 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
   const sepCls = urgent ? 'text-red-300/40' : warning ? 'text-yellow-300/40' : 'text-white/20'
 
   const units: Array<{ val: number; label: string }> = d > 0
-    ? [{ val: d, label: 'дней' }, { val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
-    : [{ val: h, label: 'часов' }, { val: m, label: 'минут' }, { val: s, label: 'секунд' }]
+    ? [
+        { val: d, label: t('time_days')    },
+        { val: h, label: t('time_hours')   },
+        { val: m, label: t('time_minutes') },
+        { val: s, label: t('time_seconds') },
+      ]
+    : [
+        { val: h, label: t('time_hours')   },
+        { val: m, label: t('time_minutes') },
+        { val: s, label: t('time_seconds') },
+      ]
 
   return (
     <div className={`rounded-3xl border px-6 py-5 transition-colors ${
@@ -124,7 +136,7 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
     }`}>
       <div className="text-xs font-bold text-white/35 uppercase tracking-widest mb-3 flex items-center gap-2">
         <Clock size={12} />
-        До блокировки ростера — День {day}
+        {t('countdown_title', { day: String(day) })}
       </div>
 
       <div className="flex items-end justify-center gap-1 md:gap-3">

@@ -6,17 +6,20 @@ import { useUserStore } from '../../store/userStore'
 import { fetchPlayers } from '../../api/playersApi'
 import type { Player } from '../../types/player'
 import toast from 'react-hot-toast'
+import { useT } from '../../i18n'
+import type { TranslationKey } from '../../i18n'
 
-// ── 5 позиций для шоу-матча ───────────────────────────────────────
-const SHOWMATCH_SLOTS = [
-  { key: 'pos1', label: 'Позиция 1 (Carry)',    roleFilter: 'Carry',   icon: Swords, color: 'text-red-400',    border: 'border-red-400/20',    bg: 'bg-red-400/5'    },
-  { key: 'pos2', label: 'Позиция 2 (Mid)',       roleFilter: 'Mid',     icon: Star,   color: 'text-cyan',       border: 'border-cyan/20',       bg: 'bg-cyan/5'       },
-  { key: 'pos3', label: 'Позиция 3 (Offlane)',   roleFilter: 'Offlane', icon: Shield, color: 'text-orange',     border: 'border-orange/20',     bg: 'bg-orange/5'     },
-  { key: 'pos4', label: 'Позиция 4 (Support)',   roleFilter: 'Support', icon: Users,  color: 'text-green-400',  border: 'border-green-400/20',  bg: 'bg-green-400/5'  },
-  { key: 'pos5', label: 'Позиция 5 (Hard Sup)',  roleFilter: 'Support', icon: Crown,  color: 'text-purple-400', border: 'border-purple-400/20', bg: 'bg-purple-400/5' },
+// ── Slot keys ─────────────────────────────────────────────────────
+type SlotKey = 'pos1' | 'pos2' | 'pos3' | 'pos4' | 'pos5'
+
+// ── Static showmatch slot config (non-translatable fields) ────────
+const SHOWMATCH_SLOTS_CONFIG = [
+  { key: 'pos1' as SlotKey, labelKey: 'votes_pos1' as TranslationKey, roleFilter: 'Carry',   icon: Swords, color: 'text-red-400',    border: 'border-red-400/20',    bg: 'bg-red-400/5'    },
+  { key: 'pos2' as SlotKey, labelKey: 'votes_pos2' as TranslationKey, roleFilter: 'Mid',     icon: Star,   color: 'text-cyan',       border: 'border-cyan/20',       bg: 'bg-cyan/5'       },
+  { key: 'pos3' as SlotKey, labelKey: 'votes_pos3' as TranslationKey, roleFilter: 'Offlane', icon: Shield, color: 'text-orange',     border: 'border-orange/20',     bg: 'bg-orange/5'     },
+  { key: 'pos4' as SlotKey, labelKey: 'votes_pos4' as TranslationKey, roleFilter: 'Support', icon: Users,  color: 'text-green-400',  border: 'border-green-400/20',  bg: 'bg-green-400/5'  },
+  { key: 'pos5' as SlotKey, labelKey: 'votes_pos5' as TranslationKey, roleFilter: 'Support', icon: Crown,  color: 'text-purple-400', border: 'border-purple-400/20', bg: 'bg-purple-400/5' },
 ] as const
-
-type SlotKey = typeof SHOWMATCH_SLOTS[number]['key']
 
 // ── Results types ─────────────────────────────────────────────────
 type VoteEntry = { player_id: number; nickname: string; team: string; avatar: string; votes: number; pct: number }
@@ -35,12 +38,9 @@ const ROLE_COLOR: Record<string, string> = {
   Support: 'text-cyan bg-cyan/10',
 }
 
-// ── Player chip (Fantasy card proportions) ────────────────────────
+// ── Player chip ───────────────────────────────────────────────────
 function PlayerChip({
-  player,
-  selected,
-  dimmed,
-  onClick,
+  player, selected, dimmed, onClick,
 }: {
   player: Player
   selected: boolean
@@ -95,12 +95,13 @@ function PlayerChip({
 function RoleSlot({
   slot, pickedPlayer, active, onActivate, onClear,
 }: {
-  slot: typeof SHOWMATCH_SLOTS[number]
+  slot: typeof SHOWMATCH_SLOTS_CONFIG[number] & { label: string }
   pickedPlayer: Player | null
   active: boolean
   onActivate: () => void
   onClear: () => void
 }) {
+  const { t } = useT()
   const Icon = slot.icon
   return (
     <div
@@ -118,7 +119,7 @@ function RoleSlot({
           </div>
         ) : (
           <span className="text-sm text-white/25 italic">
-            {active ? 'Выбери игрока ниже ↓' : 'Не выбран — нажми чтобы выбрать'}
+            {active ? t('votes_slot_active') : t('votes_slot_inactive')}
           </span>
         )}
       </div>
@@ -136,6 +137,7 @@ function RoleSlot({
 
 // ── Vote result bar ───────────────────────────────────────────────
 function VoteBar({ entry, rank }: { entry: VoteEntry; rank: number }) {
+  const { t } = useT()
   const medals = ['🥇', '🥈', '🥉']
   return (
     <div className="flex items-center gap-3">
@@ -151,7 +153,9 @@ function VoteBar({ entry, rank }: { entry: VoteEntry; rank: number }) {
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between mb-1">
           <span className="text-sm font-bold truncate">{entry.nickname}</span>
-          <span className="text-xs text-white/50 flex-shrink-0 ml-2">{entry.votes} гол. · {entry.pct}%</span>
+          <span className="text-xs text-white/50 flex-shrink-0 ml-2">
+            {entry.votes} {t('votes_vote_count')} · {entry.pct}%
+          </span>
         </div>
         <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
           <div
@@ -166,6 +170,7 @@ function VoteBar({ entry, rank }: { entry: VoteEntry; rank: number }) {
 
 // ── Main page ─────────────────────────────────────────────────────
 export default function VotesPage() {
+  const { t }   = useT()
   const isAdmin = useUserStore((s) => s.isAdmin())
 
   const [players,    setPlayers]    = useState<Player[]>([])
@@ -211,9 +216,9 @@ export default function VotesPage() {
     try {
       const res = await fetch('/api/votes/results', { credentials: 'include' })
       if (res.ok) setResults(await res.json())
-      else toast.error('Не удалось загрузить результаты')
+      else toast.error(t('votes_load_err'))
     } catch {
-      toast.error('Ошибка сети')
+      toast.error(t('votes_net_err'))
     } finally {
       setResultsLoading(false)
     }
@@ -227,6 +232,12 @@ export default function VotesPage() {
 
   const pickedCount = Object.keys(showPicks).length
   const mvpPlayer   = players.find((p) => p.id === mvpId) ?? null
+
+  // Build translated slot objects
+  const SHOWMATCH_SLOTS = SHOWMATCH_SLOTS_CONFIG.map((s) => ({
+    ...s,
+    label: t(s.labelKey),
+  }))
 
   const handleShowPick = (player: Player) => {
     if (!activeSlot) return
@@ -249,10 +260,10 @@ export default function VotesPage() {
         credentials: 'include',
         body: JSON.stringify({ player_id: mvpId }),
       })
-      if (res.ok) toast.success('🏆 Голос за MVP сохранён')
-      else toast.error((await res.json()).detail ?? 'Ошибка')
+      if (res.ok) toast.success(t('votes_toast_mvp_ok'))
+      else toast.error((await res.json()).detail ?? t('votes_toast_err'))
     } catch {
-      toast.error('Ошибка сети')
+      toast.error(t('votes_net_err'))
     } finally {
       setMvpSaving(false)
     }
@@ -268,18 +279,24 @@ export default function VotesPage() {
         credentials: 'include',
         body: JSON.stringify({ picks: showPicks }),
       })
-      if (res.ok) toast.success('✅ Голоса за шоу-матч сохранены')
-      else toast.error((await res.json()).detail ?? 'Ошибка')
+      if (res.ok) toast.success(t('votes_toast_show_ok'))
+      else toast.error((await res.json()).detail ?? t('votes_toast_err'))
     } catch {
-      toast.error('Ошибка сети')
+      toast.error(t('votes_net_err'))
     } finally {
       setShowSaving(false)
     }
   }
 
-  const filtered = activeSlot
-    ? players.filter((p) => p.role === SHOWMATCH_SLOTS.find((s) => s.key === activeSlot)?.roleFilter)
+  const activeSlotConfig = activeSlot ? SHOWMATCH_SLOTS_CONFIG.find((s) => s.key === activeSlot) : null
+  const filtered = activeSlotConfig
+    ? players.filter((p) => p.role === activeSlotConfig.roleFilter)
     : players
+
+  const remaining = 5 - pickedCount
+  const showNeedMore = remaining === 1
+    ? t('votes_need_more_1', { n: String(remaining) })
+    : t('votes_need_more_5', { n: String(remaining) })
 
   return (
     <motion.div
@@ -289,9 +306,9 @@ export default function VotesPage() {
     >
       {/* ── Header ── */}
       <div>
-        <h1 className="text-3xl md:text-4xl font-black">Номинации</h1>
+        <h1 className="text-3xl md:text-4xl font-black">{t('votes_title')}</h1>
         <p className="mt-1 text-white/40 text-sm">
-          MVP турнира и отбор участников для шоу-матча · только для администраторов
+          {t('votes_subtitle')}
         </p>
       </div>
 
@@ -305,7 +322,7 @@ export default function VotesPage() {
               : 'border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Trophy size={14} /> MVP
+          <Trophy size={14} /> {t('votes_tab_mvp')}
           {mvpId && <span className="w-2 h-2 rounded-full bg-yellow-400 flex-shrink-0" />}
         </button>
         <button
@@ -316,7 +333,7 @@ export default function VotesPage() {
               : 'border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
           }`}
         >
-          <Users size={14} /> Шоу-матч
+          <Users size={14} /> {t('votes_tab_show')}
           {pickedCount > 0 && (
             <span className="text-[10px] font-black bg-cyan/20 text-cyan px-1.5 py-0.5 rounded-lg">
               {pickedCount}/5
@@ -331,7 +348,7 @@ export default function VotesPage() {
               : 'border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
           }`}
         >
-          <BarChart2 size={14} /> Результаты
+          <BarChart2 size={14} /> {t('votes_tab_results')}
         </button>
       </div>
 
@@ -357,7 +374,7 @@ export default function VotesPage() {
               <Trophy size={28} className="text-yellow-400 flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-black text-yellow-400/60 uppercase tracking-widest mb-1">
-                  Ваш выбор MVP
+                  {t('votes_mvp_choice')}
                 </div>
                 <div className="text-2xl font-black text-yellow-300">{mvpPlayer.nickname}</div>
                 <div className="text-xs text-white/40 mt-0.5">{mvpPlayer.team}</div>
@@ -372,16 +389,16 @@ export default function VotesPage() {
           ) : (
             <div className="rounded-3xl border border-dashed border-white/10 px-5 py-4 text-center text-white/30 text-sm">
               <Trophy size={16} className="inline mr-2 opacity-40" />
-              Выбери игрока — нажми на карточку ниже
+              {t('votes_mvp_placeholder')}
             </div>
           )}
 
-          {/* Поиск по нику / команде */}
+          {/* Search */}
           <div className="relative">
             <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/25 pointer-events-none" />
             <input
               type="text"
-              placeholder="Поиск по нику или команде…"
+              placeholder={t('votes_search_placeholder')}
               value={mvpSearch}
               onChange={(e) => setMvpSearch(e.target.value)}
               className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-yellow-400/30 transition-all"
@@ -424,7 +441,7 @@ export default function VotesPage() {
             }`}
           >
             {mvpSaving ? <Loader2 size={14} className="animate-spin" /> : <Trophy size={14} />}
-            {mvpSaving ? 'Сохраняем...' : mvpId ? 'Сохранить голос за MVP' : 'Выберите игрока'}
+            {mvpSaving ? t('votes_saving') : mvpId ? t('votes_submit_mvp') : t('votes_pick_player')}
           </button>
         </div>
       )}
@@ -433,8 +450,8 @@ export default function VotesPage() {
       {!loading && !fetchError && section === 'show' && (
         <div className="space-y-5">
           <div className="rounded-2xl border border-cyan/15 bg-cyan/5 px-4 py-3 text-sm text-white/60">
-            <span className="font-bold text-cyan">5 голосов:</span>{' '}
-            выбери по 1 игроку на каждую позицию. Нажми на слот, чтобы выбрать игрока.
+            <span className="font-bold text-cyan">{t('votes_show_hint_bold')}</span>{' '}
+            {t('votes_show_hint').replace(t('votes_show_hint_bold'), '').trimStart()}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
@@ -459,7 +476,7 @@ export default function VotesPage() {
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm text-white/60">
                 <ChevronRight size={14} className="text-cyan" />
-                Выбери игрока:{' '}
+                {t('votes_pick_prompt')}{' '}
                 <span className="font-black text-white">
                   {SHOWMATCH_SLOTS.find((s) => s.key === activeSlot)?.label}
                 </span>
@@ -494,10 +511,10 @@ export default function VotesPage() {
           >
             {showSaving ? <Loader2 size={14} className="animate-spin" /> : <Users size={14} />}
             {showSaving
-              ? 'Сохраняем...'
+              ? t('votes_saving')
               : pickedCount < 5
-                ? `Выбери ещё ${5 - pickedCount} ${5 - pickedCount === 1 ? 'игрока' : 'игроков'}`
-                : 'Сохранить голоса за шоу-матч'}
+                ? showNeedMore
+                : t('votes_submit_show')}
           </button>
         </div>
       )}
@@ -508,7 +525,7 @@ export default function VotesPage() {
           {resultsLoading && (
             <div className="flex items-center gap-2 text-white/40 text-sm py-8 justify-center">
               <Loader2 size={16} className="animate-spin" />
-              Загружаем результаты...
+              {t('votes_loading_results')}
             </div>
           )}
 
@@ -518,21 +535,21 @@ export default function VotesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl border border-yellow-400/20 bg-yellow-400/5 p-4 text-center">
                   <div className="text-2xl font-black text-yellow-300">{results.total_mvp_votes}</div>
-                  <div className="text-xs text-white/40 mt-1">голосов за MVP</div>
+                  <div className="text-xs text-white/40 mt-1">{t('votes_mvp_votes_label')}</div>
                 </div>
                 <div className="rounded-2xl border border-cyan/20 bg-cyan/5 p-4 text-center">
                   <div className="text-2xl font-black text-cyan">{results.total_show_voters}</div>
-                  <div className="text-xs text-white/40 mt-1">голосов за шоу-матч</div>
+                  <div className="text-xs text-white/40 mt-1">{t('votes_show_votes_label')}</div>
                 </div>
               </div>
 
               {/* MVP results */}
               <div className="rounded-2xl border border-yellow-400/15 bg-yellow-400/5 p-4 space-y-3">
                 <div className="flex items-center gap-2 text-sm font-black text-yellow-300">
-                  <Trophy size={14} /> MVP — топ голосований
+                  <Trophy size={14} /> {t('votes_mvp_top')}
                 </div>
                 {results.mvp.length === 0 ? (
-                  <p className="text-white/30 text-sm text-center py-2">Голосов пока нет</p>
+                  <p className="text-white/30 text-sm text-center py-2">{t('votes_no_votes')}</p>
                 ) : (
                   results.mvp.map((e, i) => <VoteBar key={e.player_id} entry={e} rank={i + 1} />)
                 )}
@@ -540,7 +557,7 @@ export default function VotesPage() {
 
               {/* Showmatch results per slot */}
               <div className="space-y-4">
-                <div className="text-sm font-black text-cyan">Шоу-матч — по позициям</div>
+                <div className="text-sm font-black text-cyan">{t('votes_show_top')}</div>
                 {SHOWMATCH_SLOTS.map((slot) => {
                   const entries = results.showmatch[slot.key] ?? []
                   const Icon = slot.icon
@@ -550,7 +567,7 @@ export default function VotesPage() {
                         <Icon size={13} /> {slot.label}
                       </div>
                       {entries.length === 0 ? (
-                        <p className="text-white/30 text-sm">Голосов пока нет</p>
+                        <p className="text-white/30 text-sm">{t('votes_no_votes')}</p>
                       ) : (
                         entries.slice(0, 5).map((e, i) => <VoteBar key={e.player_id} entry={e} rank={i + 1} />)
                       )}
@@ -563,7 +580,7 @@ export default function VotesPage() {
                 onClick={loadResults}
                 className="w-full py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-xs font-bold hover:bg-white/10 transition-all"
               >
-                Обновить результаты
+                {t('votes_refresh')}
               </button>
             </>
           )}

@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
 import { Crown, Trash2, Star, RotateCcw, Check, AlertTriangle, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useT } from '../../i18n'
 import {
   useFantasyStore,
   selectRoster,
@@ -49,7 +50,7 @@ function PlayerSlot({ player, isCaptain, onRemove, onCaptain }: {
       <div className="absolute top-2 left-2 right-2 flex justify-between z-10">
         <button
           onClick={onCaptain}
-          title="Назначить капитаном (×2)"
+          title="Set as captain (×2)"
           className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
             isCaptain
               ? 'bg-yellow-400/20 text-yellow-400'
@@ -60,7 +61,7 @@ function PlayerSlot({ player, isCaptain, onRemove, onCaptain }: {
         </button>
         <button
           onClick={onRemove}
-          title="Убрать"
+          title="Remove"
           className="w-7 h-7 rounded-lg bg-black/40 text-white/30 hover:text-red-400 hover:bg-black/60 flex items-center justify-center transition-all"
         >
           <Trash2 size={13} />
@@ -118,6 +119,7 @@ function EmptyPlayerSlot({
   isActive: boolean
   onClick: () => void
 }) {
+  const { t } = useT()
   const activeCls = isActive
     ? (ROLE_ACTIVE_BG[role] ?? 'border-white/30 bg-white/10')
     : 'border-white/10 bg-white/[0.01] hover:border-white/20'
@@ -125,7 +127,7 @@ function EmptyPlayerSlot({
   return (
     <button
       onClick={onClick}
-      title={`Показать только ${role}`}
+      title={`${role}`}
       className={`flex-1 min-w-0 rounded-2xl border border-dashed flex flex-col items-center justify-center gap-1.5 py-8 transition-all cursor-pointer ${activeCls} ${!isActive ? 'shimmer-empty' : ''}`}
     >
       <div className={`text-2xl ${isActive ? ROLE_COLOR[role] ?? 'text-white/40' : 'text-white/10'}`}>+</div>
@@ -133,7 +135,7 @@ function EmptyPlayerSlot({
         {role}
       </div>
       {isActive && (
-        <div className="text-[10px] text-white/30 mt-0.5">фильтр активен</div>
+        <div className="text-[10px] text-white/30 mt-0.5">{t('roster_filter_active')}</div>
       )}
     </button>
   )
@@ -147,6 +149,7 @@ interface RosterPanelProps {
 }
 
 export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPanelProps) {
+  const { t } = useT()
   const { roster, captainId, totalMMR, totalPoints, currentDay, removePlayer, setCaptain, clearRoster } =
     useFantasyStore(
       useShallow((s) => ({
@@ -203,8 +206,8 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
       })
       .catch((err) => {
         setSaveStatus('error')
-        const msg = err instanceof Error ? err.message : 'Ошибка сохранения'
-        toast.error(`Состав не сохранён: ${msg}`)
+        const msg = err instanceof Error ? err.message : t('roster_save_error')
+        toast.error(`${t('roster_save_error')}: ${msg}`)
         console.warn('[RosterPanel] auto-save failed:', err)
       })
   }, [full, captainId, roster, currentDay, user, totalPoints])
@@ -227,8 +230,8 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
       {/* ── Header ── */}
       <div className="flex items-start justify-between">
         <div>
-          <h2 className="text-xl font-black">Твой ростер</h2>
-          <p className="text-sm text-white/40 mt-0.5">{roster.length}/{TOURNAMENT.rosterSize} игроков</p>
+          <h2 className="text-xl font-black">{t('roster_title')}</h2>
+          <p className="text-sm text-white/40 mt-0.5">{t('roster_count', { n: String(roster.length), max: String(TOURNAMENT.rosterSize) })}</p>
         </div>
         {roster.length > 0 && (
           <button
@@ -236,7 +239,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 text-sm font-semibold hover:bg-red-500/20 transition-all"
           >
             <RotateCcw size={13} />
-            Очистить
+            {t('roster_clear')}
           </button>
         )}
       </div>
@@ -256,7 +259,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
               transition={{ duration: 0.55, ease: 'easeOut' }}
             />
           </div>
-          <div className="text-[10px] text-white/30 mt-1">лимит: {TOURNAMENT.mmrCap.toLocaleString()}</div>
+          <div className="text-[10px] text-white/30 mt-1">{t('roster_mmr_limit', { n: TOURNAMENT.mmrCap.toLocaleString() })}</div>
         </div>
 
         <div className="rounded-2xl border border-yellow-400/10 bg-yellow-400/5 p-4">
@@ -265,10 +268,10 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
           {captainId ? (
             <div className="flex items-center gap-1 mt-2 text-xs text-yellow-400/60">
               <Crown size={11} />
-              Капитан ×2 активен
+              {t('roster_captain_active')}
             </div>
           ) : full ? (
-            <div className="text-xs text-orange/60 mt-2">Выбери капитана ↓</div>
+            <div className="text-xs text-orange/60 mt-2">{t('roster_pick_captain')}</div>
           ) : null}
         </div>
       </div>
@@ -277,25 +280,25 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
       {full && !captainId && (
         <div className="flex items-center gap-2 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-2.5 text-sm text-orange font-semibold">
           <AlertTriangle size={14} />
-          Назначь капитана — ростер не сохранён
+          {t('roster_no_captain_warn')}
         </div>
       )}
       {full && captainId && saveStatus === 'saving' && (
         <div className="flex items-center gap-2 rounded-2xl border border-cyan/20 bg-cyan/5 px-4 py-2.5 text-sm text-cyan font-semibold">
           <RefreshCw size={14} className="animate-spin" />
-          Сохранение…
+          {t('roster_saving')}
         </div>
       )}
       {full && captainId && saveStatus === 'saved' && (
         <div className="flex items-center gap-2 rounded-2xl border border-green-500/20 bg-green-500/10 px-4 py-2.5 text-sm text-green-400 font-semibold">
           <Check size={14} />
-          Состав сохранён ✓
+          {t('roster_saved')}
         </div>
       )}
       {full && captainId && saveStatus === 'error' && (
         <div className="flex items-center gap-2 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-2.5 text-sm text-red-400 font-semibold">
           <AlertTriangle size={14} />
-          Ошибка сохранения — проверь подключение
+          {t('roster_save_error')}
         </div>
       )}
       {/* 'idle' means no save attempt yet — don't show success banner */}

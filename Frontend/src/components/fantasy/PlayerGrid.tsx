@@ -8,6 +8,7 @@ import PlayerCard from './PlayerCard'
 import PlayerFilters from './PlayerFilters'
 import Loader from '../ui/Loader'
 import ErrorState from '../ui/ErrorState'
+import { useT } from '../../i18n'
 
 interface Props {
   onPlayersLoaded?: (count: number) => void
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props) {
+  const { t } = useT()
   const [players, setPlayers] = useState<Player[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState<string | null>(null)
@@ -89,7 +91,7 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
   }, [players, search, role, sort, externalRole])
 
   if (loading) return <div className="p-10"><Loader /></div>
-  if (error)   return <ErrorState title="Ошибка загрузки" description={error} />
+  if (error)   return <ErrorState title={t('loading')} description={error} />
 
   return (
     <div className="w-full overflow-hidden">
@@ -99,7 +101,7 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
         sort={sort}     setSort={setSort}
       />
       {filtered.length === 0 ? (
-        <div className="p-10 text-center text-white/40 text-sm">Игроки не найдены</div>
+        <div className="p-10 text-center text-white/40 text-sm">{t('players_not_found')}</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 p-2">
           {filtered.map((player) => (

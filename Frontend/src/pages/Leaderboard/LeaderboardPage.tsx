@@ -5,8 +5,10 @@ import LeaderboardTable from '../../components/leaderboard/LeaderboardTable'
 import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { TOURNAMENT } from '../../config/tournament'
+import { useT } from '../../i18n'
 
 export default function LeaderboardPage() {
+  const { t } = useT()
   const entries          = useLeaderboardStore((s) => s.entries)
   const activeTab        = useLeaderboardStore((s) => s.activeTab)
   const loading          = useLeaderboardStore((s) => s.loading)
@@ -20,10 +22,23 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     fetchLeaderboard()
+
+    const tournamentStart = new Date('2026-05-30T09:00:00+03:00').getTime()
+    const tournamentEnd   = new Date(TOURNAMENT.endDate).getTime()
+    const now = Date.now()
+    if (now >= tournamentStart && now < tournamentEnd) {
+      const id = setInterval(() => fetchLeaderboard(), 2 * 60 * 1000)
+      return () => clearInterval(id)
+    }
   }, [fetchLeaderboard])
 
-  // Compute leader for the currently-active tab so the stat card is consistent
-  // with what the user sees in the sorted table.
+  const isLive = useMemo(() => {
+    const start = new Date('2026-05-30T09:00:00+03:00').getTime()
+    const end   = new Date(TOURNAMENT.endDate).getTime()
+    const now   = Date.now()
+    return now >= start && now < end
+  }, [])
+
   const leader = useMemo(() => {
     if (entries.length === 0) return '—'
     const sorted = [...entries].sort((a, b) => {
@@ -35,20 +50,19 @@ export default function LeaderboardPage() {
     return sorted[0]?.login ?? '—'
   }, [entries, activeTab])
 
-  // "Updated N min ago" label
   const updatedLabel = useMemo(() => {
     if (lastFetchedAt === 0) return null
     const diffSec = Math.floor((Date.now() - lastFetchedAt) / 1000)
-    if (diffSec < 60)  return 'только что'
+    if (diffSec < 60) return t('lb_updated_now')
     const mins = Math.floor(diffSec / 60)
-    return `${mins} ${mins === 1 ? 'мин' : 'мин'} назад`
-  }, [lastFetchedAt, loading])  // recalc when loading ends
+    return t('lb_updated_ago', { n: String(mins) })
+  }, [lastFetchedAt, loading, t])
 
   const TABS = [
-    { key: 'total',       label: 'Итого'        },
-    { key: 'day1',        label: 'День 1'       },
-    { key: 'day2',        label: 'День 2'       },
-    { key: 'predictions', label: 'Предсказания' },
+    { key: 'total',       label: t('lb_tab_total')  },
+    { key: 'day1',        label: t('lb_tab_day1')   },
+    { key: 'day2',        label: t('lb_tab_day2')   },
+    { key: 'predictions', label: t('lb_tab_preds')  },
   ] as const
 
   return (
@@ -61,9 +75,9 @@ export default function LeaderboardPage() {
       {/* Header */}
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-black">Лидерборд</h1>
+          <h1 className="text-4xl font-black">{t('lb_title')}</h1>
           <p className="mt-2 text-white/40 text-sm">
-            Лучшие фэнтези-менеджеры STORM FANTASY
+            {t('lb_page_subtitle')}
           </p>
         </div>
 
@@ -74,11 +88,11 @@ export default function LeaderboardPage() {
             className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Обновить
+            {t('btn_refresh')}
           </button>
           {updatedLabel && (
             <span className="text-[10px] text-white/25 tabular-nums">
-              обновлено {updatedLabel}
+              {updatedLabel}
             </span>
           )}
         </div>
@@ -87,15 +101,15 @@ export default function LeaderboardPage() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40 mb-1">Участников</div>
+          <div className="text-xs text-white/40 mb-1">{t('participants')}</div>
           <div className="text-3xl font-black">{entries.length}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40 mb-1">Призовой фонд</div>
+          <div className="text-xs text-white/40 mb-1">{t('lb_prize_pool_label')}</div>
           <div className="text-3xl font-black text-orange">{TOURNAMENT.prizePool}</div>
         </div>
         <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-          <div className="text-xs text-white/40 mb-1">Лидер</div>
+          <div className="text-xs text-white/40 mb-1">{t('lb_leader')}</div>
           <div className="text-lg font-black text-cyan truncate">
             {leader}
           </div>
@@ -125,7 +139,7 @@ export default function LeaderboardPage() {
           <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/25 pointer-events-none" />
           <input
             type="text"
-            placeholder="Поиск по нику…"
+            placeholder={t('lb_search_placeholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-cyan/30 focus:bg-white/[0.08] transition-all"
@@ -147,22 +161,20 @@ export default function LeaderboardPage() {
               : 'border-white/10 bg-white/5 text-white/40 hover:text-white/60'
           }`}
         >
-          С&nbsp;ростером
+          {t('lb_with_roster')}
         </button>
       </div>
 
       {/* Error */}
       {error && (
         <div className="rounded-2xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-400">
-          Не удалось загрузить данные: {error}
-          {entries.length > 0 && ' — показаны кэшированные результаты'}
+          {t('lb_load_error')}: {error}
+          {entries.length > 0 && ` ${t('lb_cached')}`}
         </div>
       )}
 
       {/* Table / Panel */}
       {activeTab === 'predictions' ? (
-        // Show personal score breakdown + full ranked table so "my row" highlight
-        // is visible on the Predictions tab just like on all other tabs.
         <div className="space-y-6">
           <PredictionScorePanel />
           <LeaderboardTable search={search} rosterOnly={rosterOnly} />

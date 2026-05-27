@@ -6,6 +6,7 @@ import { useUserStore } from '../../store/userStore'
 import { usePredictionsStore, selectBracketPicks } from '../../store/predictionsStore'
 import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
 import { teams } from '../../data/teams'
+import { useT } from '../../i18n'
 
 // ── Rank icon ─────────────────────────────────────────────────────
 
@@ -40,11 +41,12 @@ function RankIcon({ rank }: { rank: number }) {
 // ── Roster day panel ──────────────────────────────────────────────
 
 function RosterDayCard({ day }: { day: UserRosterDay }) {
+  const { t } = useT()
   return (
     <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3">
       <div className="flex items-center justify-between mb-2">
         <span className="text-[10px] font-black uppercase tracking-wider text-white/30">
-          День {day.day}
+          {t('day_n', { n: String(day.day) })}
         </span>
         <span className="text-[10px] font-semibold text-cyan/60 tabular-nums">
           {day.total_pts.toFixed(1)} pts
@@ -69,7 +71,7 @@ function RosterDayCard({ day }: { day: UserRosterDay }) {
           </div>
         ))}
         {day.players.length === 0 && (
-          <div className="text-xs text-white/20">Нет игроков</div>
+          <div className="text-xs text-white/20">{t('lb_no_players')}</div>
         )}
       </div>
     </div>
@@ -77,10 +79,11 @@ function RosterDayCard({ day }: { day: UserRosterDay }) {
 }
 
 function RosterPanel({ roster }: { roster: UserRosterDay[] }) {
+  const { t } = useT()
   if (roster.length === 0) {
     return (
       <div className="px-4 pb-4 pt-2 text-xs text-white/30">
-        Состав ещё не заявлен
+        {t('lb_not_submitted')}
       </div>
     )
   }
@@ -116,6 +119,7 @@ function Row({
   isMe,
   localChampionPickId,
 }: RowProps) {
+  const { t } = useT()
   const isTop3          = position <= 3
   const isPredictionsTab = activeTab === 'predictions'
   const canExpand       = !isPredictionsTab
@@ -159,7 +163,7 @@ function Row({
             <span className="font-bold truncate">{entry.login}</span>
             {isMe && (
               <span className="text-[10px] font-black text-cyan bg-cyan/15 border border-cyan/25 px-1.5 py-0.5 rounded-md flex-shrink-0">
-                ты
+                {t('lb_me')}
               </span>
             )}
           </div>
@@ -171,7 +175,7 @@ function Row({
         {/* Points */}
         {isPredictionsTab ? (
           <div className="text-right flex-shrink-0 space-y-0.5">
-            <div className="text-xs text-white/30">Предсказания</div>
+            <div className="text-xs text-white/30">{t('lb_tab_preds')}</div>
             <div className="text-xl font-black text-purple-400">
               {entry.predictionPoints.toFixed(0)}
             </div>
@@ -187,7 +191,7 @@ function Row({
                   {team.name}
                 </div>
               ) : (
-                <div className="text-[10px] text-white/20">не выбрал</div>
+                <div className="text-[10px] text-white/20">{t('lb_no_pick')}</div>
               )
             })()}
           </div>
@@ -195,20 +199,20 @@ function Row({
           <>
             <div className="hidden sm:flex gap-6 text-sm">
               <div className="text-center">
-                <div className="text-xs text-white/30">День 1</div>
+                <div className="text-xs text-white/30">{t('day1')}</div>
                 <div className={`font-semibold ${activeTab === 'day1' ? 'text-cyan' : 'text-white'}`}>
                   {entry.day1Points.toFixed(1)}
                 </div>
               </div>
               <div className="text-center">
-                <div className="text-xs text-white/30">День 2</div>
+                <div className="text-xs text-white/30">{t('day2')}</div>
                 <div className={`font-semibold ${activeTab === 'day2' ? 'text-cyan' : 'text-white'}`}>
                   {entry.day2Points.toFixed(1)}
                 </div>
               </div>
             </div>
             <div className="text-right flex-shrink-0">
-              <div className="text-xs text-white/30">Итого</div>
+              <div className="text-xs text-white/30">{t('total')}</div>
               <div className="text-xl font-black text-cyan">{entry.totalPoints.toFixed(1)}</div>
             </div>
           </>
@@ -237,7 +241,7 @@ function Row({
           )}
           {!rosterLoading && rosterError && (
             <div className="px-4 pb-3 pt-2 text-xs text-red-400">
-              Не удалось загрузить состав
+              {t('lb_roster_error')}
             </div>
           )}
           {!rosterLoading && !rosterError && rosterData !== null && (
@@ -259,6 +263,7 @@ interface LeaderboardTableProps {
 }
 
 export default function LeaderboardTable({ search = '', rosterOnly = false }: LeaderboardTableProps) {
+  const { t }        = useT()
   const entries      = useLeaderboardStore((s) => s.entries)
   const activeTab    = useLeaderboardStore((s) => s.activeTab)
   const currentUser  = useUserStore((s) => s.user)
@@ -324,8 +329,8 @@ export default function LeaderboardTable({ search = '', rosterOnly = false }: Le
     return (
       <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center text-white/30">
         {search
-          ? `Никого не нашлось по запросу «${search}»`
-          : 'Результатов пока нет — таблица обновляется после матчей'}
+          ? t('lb_search_empty', { q: search })
+          : t('lb_empty')}
       </div>
     )
   }

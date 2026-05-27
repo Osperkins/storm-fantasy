@@ -1,3 +1,5 @@
+import { useT } from '../../i18n'
+
 interface Props {
   search: string
   setSearch: (v: string) => void
@@ -8,6 +10,8 @@ interface Props {
 }
 
 export default function PlayerFilters({ search, setSearch, role, setRole, sort, setSort }: Props) {
+  const { t } = useT()
+
   return (
     <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-white/5 bg-black/20">
 
@@ -15,7 +19,7 @@ export default function PlayerFilters({ search, setSearch, role, setRole, sort, 
       <input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Поиск игроков или команд..."
+        placeholder={t('players_search_placeholder')}
         className="flex-1 h-10 rounded-2xl border border-white/10 bg-white/5 px-4 text-sm text-white placeholder-white/30 outline-none focus:border-cyan/40 transition-all"
       />
 
@@ -25,7 +29,7 @@ export default function PlayerFilters({ search, setSearch, role, setRole, sort, 
         onChange={(e) => setRole(e.target.value)}
         className="h-10 rounded-2xl border border-white/10 bg-[#111] px-3 text-sm text-white outline-none"
       >
-        <option value="All">Все роли</option>
+        <option value="All">{t('role_all')}</option>
         <option value="Carry">Carry</option>
         <option value="Mid">Mid</option>
         <option value="Offlane">Offlane</option>
@@ -38,11 +42,11 @@ export default function PlayerFilters({ search, setSearch, role, setRole, sort, 
         onChange={(e) => setSort(e.target.value)}
         className="h-10 rounded-2xl border border-white/10 bg-[#111] px-3 text-sm text-white outline-none"
       >
-        <option value="mmr">MMR: высокий → низкий</option>
-        <option value="mmr_asc">MMR: низкий → высокий</option>
-        <option value="points">Очки: больше → меньше</option>
-        <option value="name">По алфавиту</option>
-        <option value="team">По команде</option>
+        <option value="mmr">{t('sort_mmr_high')}</option>
+        <option value="mmr_asc">{t('sort_mmr_low')}</option>
+        <option value="points">{t('sort_pts')}</option>
+        <option value="name">{t('sort_alpha')}</option>
+        <option value="team">{t('sort_team')}</option>
       </select>
     </div>
   )

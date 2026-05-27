@@ -4,16 +4,18 @@ import { motion } from 'framer-motion'
 import { Crown, Shield, Copy, Check, Trophy, Home, Loader2 } from 'lucide-react'
 import { getUserRoster } from '../../services/leaderboard/leaderboardApi'
 import type { UserRosterDay } from '../../services/leaderboard/leaderboardApi'
+import { useT } from '../../i18n'
 
 // ── Single day card ────────────────────────────────────────
 
 function DayCard({ day }: { day: UserRosterDay }) {
+  const { t } = useT()
   return (
     <div className="rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-black flex items-center gap-2">
           <Shield size={16} className="text-cyan" />
-          День {day.day}
+          {t('day_n', { n: String(day.day) })}
         </h3>
         {day.total_pts > 0 && (
           <span className="flex items-center gap-1 text-sm font-black text-yellow-300">
@@ -24,7 +26,7 @@ function DayCard({ day }: { day: UserRosterDay }) {
       </div>
 
       {day.players.length === 0 ? (
-        <p className="text-sm text-white/30">Состав не заявлен</p>
+        <p className="text-sm text-white/30">{t('share_not_submitted')}</p>
       ) : (
         <div className="space-y-2">
           {day.players.map((p) => (
@@ -45,7 +47,7 @@ function DayCard({ day }: { day: UserRosterDay }) {
               </span>
               {p.is_captain && (
                 <span className="text-[10px] text-yellow-400/60 font-black flex-shrink-0 uppercase tracking-wider">
-                  Капитан
+                  {t('share_captain')}
                 </span>
               )}
             </div>
@@ -59,8 +61,9 @@ function DayCard({ day }: { day: UserRosterDay }) {
 // ── Main ──────────────────────────────────────────────────
 
 export default function SharePage() {
-  const { nickname } = useParams<{ nickname: string }>()
-  const navigate = useNavigate()
+  const { t }         = useT()
+  const { nickname }  = useParams<{ nickname: string }>()
+  const navigate      = useNavigate()
 
   const [days,    setDays]    = useState<UserRosterDay[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -68,11 +71,11 @@ export default function SharePage() {
   const [copied,  setCopied]  = useState(false)
 
   useEffect(() => {
-    if (!nickname) { setError('Не указан никнейм'); setLoading(false); return }
+    if (!nickname) { setError(t('share_no_nickname')); setLoading(false); return }
     setLoading(true)
     getUserRoster(nickname)
       .then((data) => { setDays(data); setLoading(false) })
-      .catch(() => { setError('Не удалось загрузить ростер'); setLoading(false) })
+      .catch(() => { setError(t('share_load_error')); setLoading(false) })
   }, [nickname])
 
   const handleCopy = () => {
@@ -104,12 +107,12 @@ export default function SharePage() {
           />
           <div>
             <h1 className="text-3xl font-black">
-              Ростер{' '}
+              {t('share_roster')}{' '}
               <span className="bg-gradient-to-r from-cyan to-blue-400 bg-clip-text text-transparent">
                 {nickname}
               </span>
             </h1>
-            <p className="text-sm text-white/40 mt-1">Storm Fantasy — фэнтези-турнир по Dota 2</p>
+            <p className="text-sm text-white/40 mt-1">{t('share_subtitle')}</p>
           </div>
         </motion.div>
 
@@ -117,7 +120,7 @@ export default function SharePage() {
         {loading && (
           <div className="flex items-center justify-center py-16 text-white/40 gap-3">
             <Loader2 size={20} className="animate-spin" />
-            Загрузка ростера…
+            {t('share_loading')}
           </div>
         )}
 
@@ -136,7 +139,7 @@ export default function SharePage() {
           >
             {days.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center text-white/30">
-                Ростеры ещё не заявлены
+                {t('share_no_rosters')}
               </div>
             ) : (
               days.map((day) => <DayCard key={day.day} day={day} />)
@@ -150,21 +153,24 @@ export default function SharePage() {
             onClick={handleCopy}
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all"
           >
-            {copied ? <><Check size={14} /> Скопировано!</> : <><Copy size={14} /> Поделиться ссылкой</>}
+            {copied
+              ? <><Check size={14} /> {t('share_copied')}</>
+              : <><Copy size={14} /> {t('share_copy')}</>
+            }
           </button>
           <button
             onClick={() => navigate('/leaderboard')}
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 font-semibold text-sm hover:bg-white/10 transition-all"
           >
             <Trophy size={14} />
-            Лидерборд
+            {t('share_leaderboard')}
           </button>
           <button
             onClick={() => navigate('/')}
             className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-white/60 font-semibold text-sm hover:bg-white/10 transition-all"
           >
             <Home size={14} />
-            На главную
+            {t('share_home')}
           </button>
         </div>
       </div>

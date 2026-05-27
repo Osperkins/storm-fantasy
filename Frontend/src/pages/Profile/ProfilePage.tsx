@@ -8,6 +8,7 @@ import { Navigate } from 'react-router-dom'
 import type { Player } from '../../types/player'
 import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
 import { toPng } from 'html-to-image'
+import { useT } from '../../i18n'
 
 // ── helpers ──────────────────────────────────────────────
 
@@ -26,10 +27,11 @@ function DayRosterCard({ day, roster, captainId, totalPoints }: {
   captainId: number | null
   totalPoints: number
 }) {
+  const { t } = useT()
   return (
     <div className="rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-black">День {day}</h3>
+        <h3 className="text-lg font-black">{t('day_n', { n: String(day) })}</h3>
         <div className="flex items-center gap-1 text-yellow-300 font-black">
           <Star size={14} />
           {totalPoints.toFixed(1)} pts
@@ -37,7 +39,7 @@ function DayRosterCard({ day, roster, captainId, totalPoints }: {
       </div>
 
       {roster.length === 0 ? (
-        <p className="text-sm text-white/30">Состав не собран</p>
+        <p className="text-sm text-white/30">{t('profile_no_roster')}</p>
       ) : (
         <div className="space-y-2">
           {roster.map((player) => {
@@ -88,6 +90,7 @@ function DayRosterCard({ day, roster, captainId, totalPoints }: {
 // ── Main profile page ─────────────────────────────────────
 
 export default function ProfilePage() {
+  const { t }            = useT()
   const user             = useUserStore((s) => s.user)
   const days             = useFantasyStore(selectDays)
   const entries          = useLeaderboardStore((s) => s.entries)
@@ -172,12 +175,12 @@ export default function ProfilePage() {
           <h1 className="text-3xl font-black truncate">{user.login}</h1>
           <div className="flex items-center flex-wrap gap-2 mt-0.5">
             <span className={`text-sm font-semibold ${user.role === 'admin' ? 'text-orange' : 'text-green-400'}`}>
-              {user.role === 'admin' ? '⚡ Администратор' : '✓ Игрок'}
+              {user.role === 'admin' ? t('profile_admin_badge') : t('profile_player_badge')}
             </span>
             {myRank !== null && totalParticipants > 0 && (
               <span className="flex items-center gap-1 text-sm font-bold text-yellow-300">
                 <Trophy size={13} />
-                #{myRank} из {totalParticipants}
+                #{myRank} {t('of')} {totalParticipants}
               </span>
             )}
           </div>
@@ -186,18 +189,19 @@ export default function ProfilePage() {
           <button
             onClick={handleExportPng}
             disabled={exporting}
-            title="Скачать ростер как PNG"
             className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
           >
             <Download size={14} />
-            <span className="hidden sm:inline">{exporting ? 'Скачиваем…' : 'PNG'}</span>
+            <span className="hidden sm:inline">{exporting ? t('profile_exporting') : t('profile_export_png')}</span>
           </button>
           <button
             onClick={handleShare}
-            title="Поделиться ростером"
             className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all"
           >
-            {shareCopied ? <><Check size={14} className="text-green-400" /> Скопировано</> : <><Share2 size={14} /> Поделиться</>}
+            {shareCopied
+              ? <><Check size={14} className="text-green-400" /> {t('profile_copied')}</>
+              : <><Share2 size={14} /> {t('profile_share_btn')}</>
+            }
           </button>
         </div>
       </div>
@@ -205,22 +209,22 @@ export default function ProfilePage() {
       {/* ── Score summary ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-2xl border border-yellow-400/20 bg-yellow-400/5 p-4 text-center">
-          <div className="text-xs text-white/40 mb-1">Фэнтези Д1</div>
+          <div className="text-xs text-white/40 mb-1">{t('profile_fantasy_d1')}</div>
           <div className="text-2xl font-black text-yellow-300">{day1.totalPoints.toFixed(1)}</div>
         </div>
         <div className="rounded-2xl border border-yellow-400/20 bg-yellow-400/5 p-4 text-center">
-          <div className="text-xs text-white/40 mb-1">Фэнтези Д2</div>
+          <div className="text-xs text-white/40 mb-1">{t('profile_fantasy_d2')}</div>
           <div className="text-2xl font-black text-yellow-300">{day2.totalPoints.toFixed(1)}</div>
         </div>
         <div className="rounded-2xl border border-orange/20 bg-orange/5 p-4 text-center">
           <div className="text-xs text-white/40 mb-1 flex items-center justify-center gap-1">
-            <Trophy size={10} /> Итого
+            <Trophy size={10} /> {t('profile_total_label')}
           </div>
           <div className="text-2xl font-black text-orange">{fantasyTotal.toFixed(1)}</div>
         </div>
         <div className="rounded-2xl border border-purple-500/20 bg-purple-500/5 p-4 text-center">
           <div className="text-xs text-white/40 mb-1 flex items-center justify-center gap-1">
-            <Target size={10} /> Предсказания
+            <Target size={10} /> {t('profile_pred_label')}
           </div>
           <div className="text-2xl font-black text-purple-400">{predictionPoints.toFixed(0)}</div>
         </div>
@@ -230,7 +234,7 @@ export default function ProfilePage() {
       <section ref={rosterRef}>
         <h2 className="text-xl font-black mb-3 flex items-center gap-2">
           <Star size={18} className="text-yellow-400" />
-          Фэнтези составы
+          {t('profile_rosters_title')}
         </h2>
         <div className="grid md:grid-cols-2 gap-4">
           <DayRosterCard
@@ -253,7 +257,7 @@ export default function ProfilePage() {
         <section>
           <h2 className="text-xl font-black mb-3 flex items-center gap-2">
             <ArrowRight size={18} className="text-cyan" />
-            Изменения Д1 → Д2
+            {t('profile_diff_title')}
           </h2>
           <div className="rounded-3xl border border-white/5 bg-black/20 p-4 flex flex-wrap gap-3">
             {rosterDiff.removed.map((p) => (
@@ -274,10 +278,9 @@ export default function ProfilePage() {
                 <span className="font-semibold">
                   {day2.roster.find((p) => p.id === rosterDiff.captain2)?.nickname ?? '?'}
                 </span>
-                <span className="text-yellow-400/50 text-xs">новый капитан</span>
+                <span className="text-yellow-400/50 text-xs">{t('profile_new_captain')}</span>
               </div>
             )}
-            {rosterDiff.added.length === 0 && rosterDiff.removed.length === 0 && rosterDiff.captainChanged && null}
           </div>
         </section>
       )}
@@ -286,7 +289,7 @@ export default function ProfilePage() {
       <section>
         <h2 className="text-xl font-black mb-3 flex items-center gap-2">
           <Target size={18} className="text-purple-400" />
-          Очки за предсказания
+          {t('profile_pred_section')}
         </h2>
         <PredictionScorePanel />
       </section>
