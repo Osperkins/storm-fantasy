@@ -171,7 +171,6 @@ function VoteBar({ entry, rank }: { entry: VoteEntry; rank: number }) {
 // ── Main page ─────────────────────────────────────────────────────
 export default function VotesPage() {
   const { t }   = useT()
-  const user    = useUserStore((s) => s.user)
   const isAdmin = useUserStore((s) => s.isAdmin())
 
   const [players,    setPlayers]    = useState<Player[]>([])
