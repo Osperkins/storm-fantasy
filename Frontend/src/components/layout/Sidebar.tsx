@@ -1,8 +1,10 @@
-import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen, Star } from 'lucide-react'
+import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen, Star, Zap } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
+import { useConfigStore } from '../../store/configStore'
 import { useT } from '../../i18n'
+import type { TranslationKey } from '../../i18n'
 import { useEffect } from 'react'
 
 // ── Топ-3 лидерборда ─────────────────────────────────────
@@ -39,17 +41,45 @@ function TopPlayersBlock() {
   )
 }
 
-export default function Sidebar() {
-  const isAdmin = useUserStore((s) => s.isAdmin())
-  const { t } = useT()
+// ── Nav link styles ───────────────────────────────────────
+type LinkStyle = 'default' | 'cyan' | 'yellow' | 'orange'
 
-  const NAV_LINKS = [
-    { nameKey: 'nav_home'        as const, icon: Home,     path: '/',            adminOnly: false },
-    { nameKey: 'nav_fantasy'     as const, icon: Shield,   path: '/fantasy',     adminOnly: false },
-    { nameKey: 'nav_predictions' as const, icon: Target,   path: '/predictions', adminOnly: false },
-    { nameKey: 'nav_leaderboard' as const, icon: Trophy,   path: '/leaderboard', adminOnly: false },
-    { nameKey: 'nav_rules'       as const, icon: BookOpen, path: '/rules',       adminOnly: false },
-  ].filter((l) => !l.adminOnly || isAdmin)
+function linkClass(style: LinkStyle, isActive: boolean): string {
+  if (style === 'yellow') return `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
+    isActive ? 'border-yellow-400/30 bg-yellow-400/10 text-yellow-300'
+             : 'border-yellow-400/10 text-yellow-400/60 hover:text-yellow-300 hover:bg-yellow-400/5'}`
+  if (style === 'orange') return `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
+    isActive ? 'border-orange/30 bg-orange/10 text-orange'
+             : 'border-orange/10 text-orange/60 hover:text-orange hover:bg-orange/5'}`
+  // default / cyan
+  return `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
+    isActive ? 'border-cyan/30 bg-cyan/10 text-cyan'
+             : 'border-transparent text-white/60 hover:text-white hover:bg-white/5 hover:border-white/5'}`
+}
+
+// ── All nav links definition ──────────────────────────────
+const ALL_LINKS: Array<{ nameKey: TranslationKey; icon: React.ComponentType<{ size: number }>; path: string; style: LinkStyle }> = [
+  { nameKey: 'nav_home',        icon: Home,     path: '/',            style: 'default' },
+  { nameKey: 'nav_fantasy',     icon: Shield,   path: '/fantasy',     style: 'default' },
+  { nameKey: 'nav_predictions', icon: Target,   path: '/predictions', style: 'default' },
+  { nameKey: 'nav_leaderboard', icon: Trophy,   path: '/leaderboard', style: 'default' },
+  { nameKey: 'nav_rules',       icon: BookOpen, path: '/rules',       style: 'default' },
+  { nameKey: 'nav_events',      icon: Zap,      path: '/events',      style: 'cyan'    },
+  { nameKey: 'nav_votes',       icon: Star,     path: '/votes',       style: 'yellow'  },
+  { nameKey: 'nav_admin',       icon: Settings, path: '/admin',       style: 'orange'  },
+]
+
+export default function Sidebar() {
+  const isAdmin   = useUserStore((s) => s.isAdmin())
+  const tabVis    = useConfigStore((s) => s.tabVisibility)
+  const { t }     = useT()
+
+  const visibleLinks = ALL_LINKS.filter(({ path }) => {
+    const vis = tabVis[path] ?? 'all'
+    if (vis === 'hidden') return false
+    if (vis === 'admin' && !isAdmin) return false
+    return true
+  })
 
   return (
     <aside className="hidden lg:flex w-64 h-screen overflow-y-auto border-r border-white/5 bg-black/30 backdrop-blur-xl p-5 flex-col flex-shrink-0 sticky top-0">
@@ -66,47 +96,14 @@ export default function Sidebar() {
       </NavLink>
 
       <nav className="space-y-1 flex-1">
-        {NAV_LINKS.map(({ nameKey, icon: Icon, path }) => (
+        {visibleLinks.map(({ nameKey, icon: Icon, path, style }) => (
           <NavLink
-            key={nameKey} to={path} end={path === '/'}
-            className={({ isActive }) =>
-              `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
-                isActive
-                  ? 'border-cyan/30 bg-cyan/10 text-cyan'
-                  : 'border-transparent text-white/60 hover:text-white hover:bg-white/5 hover:border-white/5'
-              }`
-            }
+            key={path} to={path} end={path === '/'}
+            className={({ isActive }) => linkClass(style, isActive)}
           >
             <Icon size={18} />{t(nameKey)}
           </NavLink>
         ))}
-
-        {isAdmin && (
-          <>
-            <NavLink to="/votes"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold mt-2 ${
-                  isActive
-                    ? 'border-yellow-400/30 bg-yellow-400/10 text-yellow-300'
-                    : 'border-yellow-400/10 text-yellow-400/60 hover:text-yellow-300 hover:bg-yellow-400/5'
-                }`
-              }
-            >
-              <Star size={18} />{t('nav_votes')}
-            </NavLink>
-            <NavLink to="/admin"
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-2xl px-4 py-3 transition-all border text-sm font-semibold ${
-                  isActive
-                    ? 'border-orange/30 bg-orange/10 text-orange'
-                    : 'border-orange/10 text-orange/60 hover:text-orange hover:bg-orange/5'
-                }`
-              }
-            >
-              <Settings size={18} />{t('nav_admin')}
-            </NavLink>
-          </>
-        )}
       </nav>
 
       {/* Топ лидерборда — внизу сайдбара */}

@@ -6,6 +6,7 @@ import { getCountryCode } from '../../utils/getCountryCode'
 import type { Player } from '../../types/player'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { selectRoster } from '../../store/fantasyStore'
+import { useConfigStore } from '../../store/configStore'
 
 // ── Sakuretti soda stream ────────────────────────────────────────────
 interface SodaDrop {
@@ -45,8 +46,9 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
 
   const [imgFailed, setImgFailed] = useState(false)
 
-  // ── Sakuretti easter egg: yellow soda stream (5 sec pour) ───────────
-  const isSakuretti = player.nickname.toLowerCase() === 'sakuretti'
+  // ── Soda stream easter egg: configurable via admin panel ────────────
+  const sodaPlayer  = useConfigStore((s) => s.sodaPlayer)
+  const isSakuretti = !!sodaPlayer && player.nickname.toLowerCase() === sodaPlayer.toLowerCase()
   const [drops, setDrops]       = useState<SodaDrop[]>([])
   const dropCounter             = useRef(0)
   const cardRef                 = useRef<HTMLDivElement>(null)

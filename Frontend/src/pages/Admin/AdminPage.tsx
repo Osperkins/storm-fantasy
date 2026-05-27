@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, Sparkles, Loader2, BarChart2, X } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, Sparkles, Loader2, BarChart2, X, Zap, Settings, Droplets, EyeIcon } from 'lucide-react'
+import { useConfigStore, type TabVisibility, DEFAULT_TAB_VISIBILITY } from '../../store/configStore'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { usePredictionsStore } from '../../store/predictionsStore'
@@ -811,7 +812,94 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab,            setActiveTab]            = useState<'main' | 'charts'>('main')
+  const [activeTab,            setActiveTab]            = useState<'main' | 'charts' | 'settings'>('main')
+
+  // ── Config store ──────────────────────────────────────────────
+  const sodaPlayerStore    = useConfigStore((s) => s.sodaPlayer)
+  const setSodaPlayerStore = useConfigStore((s) => s.setSodaPlayer)
+  const tabVisStore        = useConfigStore((s) => s.tabVisibility)
+  const setTabVisStore     = useConfigStore((s) => s.setTabVisibility)
+
+  // ── Soda player state ─────────────────────────────────────────
+  const [sodaInput,  setSodaInput]  = useState('')
+  const [sodaSaving, setSodaSaving] = useState(false)
+
+  // ── Events state ──────────────────────────────────────────────
+  type PlayerEvent = {
+    id: number; player_id: number; icon: string; title: string
+    description: string; effect_type: string; is_active: boolean
+    nickname: string; team: string; avatar: string; role: string
+  }
+  type EventForm = { player_id: string; icon: string; title: string; description: string; effect_type: string }
+  const [eventsData,    setEventsData]    = useState<PlayerEvent[] | null>(null)
+  const [eventsLoading, setEventsLoading] = useState(false)
+  const [eventForm,     setEventForm]     = useState<EventForm>({ player_id: '', icon: '⚡', title: '', description: '', effect_type: 'neutral' })
+  const [savingEvent,   setSavingEvent]   = useState(false)
+  const [settingsPlayers, setSettingsPlayers] = useState<{ id: number; nickname: string; team: string }[]>([])
+
+  // ── Settings tab helpers ──────────────────────────────────────
+  const fetchSettingsEvents = useCallback(async () => {
+    setEventsLoading(true)
+    try {
+      const r = await fetch('/api/events', { credentials: 'include' })
+      setEventsData(await r.json())
+    } catch { setEventsData([]) }
+    finally  { setEventsLoading(false) }
+  }, [])
+
+  useEffect(() => {
+    if (activeTab !== 'settings') return
+    setSodaInput(sodaPlayerStore ?? '')
+    fetchSettingsEvents()
+    if (settingsPlayers.length === 0) {
+      fetch('/api/players?day=1', { credentials: 'include' })
+        .then((r) => r.json())
+        .then((data: { id: number; nickname: string; team: string }[]) => setSettingsPlayers(data))
+        .catch(() => {})
+    }
+  }, [activeTab, sodaPlayerStore, fetchSettingsEvents, settingsPlayers.length])
+
+  const handleSaveSoda = async () => {
+    setSodaSaving(true)
+    try {
+      await setSodaPlayerStore(sodaInput.trim() || null)
+      toast.success(sodaInput.trim() ? `Содовая → ${sodaInput.trim()}` : 'Содовая снята')
+    } catch { toast.error('Ошибка сохранения') }
+    finally  { setSodaSaving(false) }
+  }
+
+  const handleCreateEvent = async () => {
+    if (!eventForm.player_id || !eventForm.title.trim() || !eventForm.description.trim()) {
+      toast.error('Заполни все поля')
+      return
+    }
+    setSavingEvent(true)
+    try {
+      await fetch('/api/events', {
+        method: 'POST', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          player_id:   Number(eventForm.player_id),
+          icon:        eventForm.icon || '⚡',
+          title:       eventForm.title,
+          description: eventForm.description,
+          effect_type: eventForm.effect_type,
+        }),
+      })
+      toast.success('Событие создано')
+      setEventForm({ player_id: '', icon: '⚡', title: '', description: '', effect_type: 'neutral' })
+      await fetchSettingsEvents()
+    } catch { toast.error('Ошибка создания') }
+    finally  { setSavingEvent(false) }
+  }
+
+  const handleDeleteEvent = async (id: number) => {
+    try {
+      await fetch(`/api/events/${id}`, { method: 'DELETE', credentials: 'include' })
+      setEventsData((prev) => prev?.filter((e) => e.id !== id) ?? null)
+    } catch { toast.error('Ошибка удаления') }
+  }
+
   const [syncDay,              setSyncDay]              = useState<'' | '1' | '2'>('')
   const [showAllUsers,        setShowAllUsers]          = useState(false)
   const [showAllParticipants, setShowAllParticipants]   = useState(false)
@@ -1297,8 +1385,9 @@ export default function AdminPage() {
       {/* Tab bar */}
       <div className="flex gap-1 rounded-2xl border border-white/5 bg-white/[0.02] p-1">
         {([
-          { id: 'main',   label: 'Управление', icon: Shield   },
-          { id: 'charts', label: 'Графики',     icon: BarChart2 },
+          { id: 'main',     label: 'Управление', icon: Shield    },
+          { id: 'charts',   label: 'Графики',     icon: BarChart2 },
+          { id: 'settings', label: 'Настройки',   icon: Settings  },
         ] as const).map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -1316,6 +1405,252 @@ export default function AdminPage() {
       </div>
 
       {activeTab === 'charts' && <ChartsPanel />}
+
+      {/* ═══════════════════════════════════════════════════════════
+          НАСТРОЙКИ TAB
+      ═══════════════════════════════════════════════════════════ */}
+      {activeTab === 'settings' && <>
+
+        {/* ── Soda player ──────────────────────────────────────── */}
+        <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <Droplets size={20} className="text-yellow-400" />
+            Содовая анимация
+          </h2>
+          <p className="text-xs text-white/40">
+            Укажи никнейм игрока — при добавлении этого игрока в ростер будет запущена анимация.
+            Оставь пустым чтобы отключить.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={eventForm.player_id ? '' : sodaInput}
+              onChange={(e) => setSodaInput(e.target.value)}
+              className="flex-1 min-w-[200px] bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-yellow-400/40"
+            >
+              <option value="">— нет —</option>
+              {settingsPlayers.map((p) => (
+                <option key={p.id} value={p.nickname}>{p.nickname} ({p.team})</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="или введи никнейм вручную"
+              value={sodaInput}
+              onChange={(e) => setSodaInput(e.target.value)}
+              className="flex-1 min-w-[180px] bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-yellow-400/40"
+            />
+            <button
+              onClick={handleSaveSoda}
+              disabled={sodaSaving}
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 font-bold text-sm hover:bg-yellow-400/25 transition-all disabled:opacity-40"
+            >
+              {sodaSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+              Сохранить
+            </button>
+            {sodaPlayerStore && (
+              <button
+                onClick={() => { setSodaInput(''); setSodaPlayerStore(null); toast.success('Содовая снята') }}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white/40 font-bold text-sm hover:bg-white/10 transition-all"
+              >
+                <X size={14} /> Снять
+              </button>
+            )}
+          </div>
+          {sodaPlayerStore && (
+            <div className="flex items-center gap-2 text-sm text-yellow-300/70">
+              <Droplets size={14} />
+              Текущий игрок: <span className="font-black text-yellow-300">{sodaPlayerStore}</span>
+            </div>
+          )}
+        </div>
+
+        {/* ── Tab visibility ────────────────────────────────────── */}
+        <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <EyeIcon size={20} className="text-cyan" />
+            Видимость вкладок
+          </h2>
+          <p className="text-xs text-white/40">
+            Управляй какие вкладки видны в навигации. Изменения применяются сразу.
+          </p>
+          <div className="space-y-2">
+            {([
+              { path: '/',            label: 'Главная',      emoji: '🏠' },
+              { path: '/fantasy',     label: 'Фэнтези',      emoji: '⚔️' },
+              { path: '/predictions', label: 'Предсказания', emoji: '🎯' },
+              { path: '/leaderboard', label: 'Лидерборд',    emoji: '🏆' },
+              { path: '/rules',       label: 'Правила',      emoji: '📖' },
+              { path: '/events',      label: 'События',      emoji: '⚡' },
+              { path: '/votes',       label: 'Номинации',    emoji: '⭐' },
+              { path: '/admin',       label: 'Админ-панель', emoji: '⚙️' },
+            ]).map(({ path, label, emoji }) => {
+              const locked = path === '/admin'
+              const current = (tabVisStore[path as string] ?? DEFAULT_TAB_VISIBILITY[path as string] ?? 'all') as TabVisibility
+              return (
+                <div key={path} className="flex items-center gap-3 p-3 rounded-2xl bg-white/[0.02] border border-white/5">
+                  <span className="text-base w-7 text-center">{emoji}</span>
+                  <span className="flex-1 text-sm font-semibold text-white/80">{label}</span>
+                  <div className="flex gap-1">
+                    {([
+                      { vis: 'all'    as TabVisibility, label: 'Все',    color: 'green' },
+                      { vis: 'admin'  as TabVisibility, label: 'Админы', color: 'yellow' },
+                      { vis: 'hidden' as TabVisibility, label: 'Скрыта', color: 'red', disabledFor: locked },
+                    ]).map(({ vis, label: vLabel, color, disabledFor }) => {
+                      const isActive = current === vis
+                      const isDisabled = disabledFor
+                      const colors: Record<string, string> = {
+                        green:  isActive ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'text-white/30 border-white/10 hover:bg-white/5',
+                        yellow: isActive ? 'bg-yellow-400/20 text-yellow-300 border-yellow-400/30' : 'text-white/30 border-white/10 hover:bg-white/5',
+                        red:    isActive ? 'bg-red-500/20 text-red-400 border-red-500/30' : 'text-white/30 border-white/10 hover:bg-white/5',
+                      }
+                      return (
+                        <button
+                          key={vis}
+                          disabled={isDisabled || isActive}
+                          onClick={() => setTabVisStore(path as string, vis)}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${colors[color]}`}
+                        >
+                          {vLabel}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* ── Events management ─────────────────────────────────── */}
+        <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-black flex items-center gap-2">
+              <Zap size={20} className="text-cyan" />
+              Управление событиями
+            </h2>
+            <button
+              onClick={fetchSettingsEvents}
+              disabled={eventsLoading}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-white/50 text-sm hover:bg-white/10 transition-all disabled:opacity-40"
+            >
+              <RefreshCw size={14} className={eventsLoading ? 'animate-spin' : ''} />
+              Обновить
+            </button>
+          </div>
+
+          {/* Create event form */}
+          <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 space-y-3">
+            <div className="text-sm font-bold text-cyan/80 mb-1">Новое событие</div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-white/40">Игрок</label>
+                <select
+                  value={eventForm.player_id}
+                  onChange={(e) => setEventForm((f) => ({ ...f, player_id: e.target.value }))}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan/30"
+                >
+                  <option value="">Выбери игрока...</option>
+                  {settingsPlayers.map((p) => (
+                    <option key={p.id} value={p.id}>{p.nickname} ({p.team})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <div className="space-y-1 w-24">
+                  <label className="text-xs text-white/40">Иконка</label>
+                  <input
+                    type="text"
+                    placeholder="⚡"
+                    value={eventForm.icon}
+                    onChange={(e) => setEventForm((f) => ({ ...f, icon: e.target.value }))}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan/30"
+                  />
+                </div>
+                <div className="space-y-1 flex-1">
+                  <label className="text-xs text-white/40">Тип</label>
+                  <select
+                    value={eventForm.effect_type}
+                    onChange={(e) => setEventForm((f) => ({ ...f, effect_type: e.target.value }))}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan/30"
+                  >
+                    <option value="neutral">Нейтральный</option>
+                    <option value="buff">Бафф</option>
+                    <option value="debuff">Дебафф</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-white/40">Название</label>
+              <input
+                type="text"
+                placeholder="Например: Разогрев"
+                value={eventForm.title}
+                onChange={(e) => setEventForm((f) => ({ ...f, title: e.target.value }))}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-cyan/30"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs text-white/40">Описание</label>
+              <input
+                type="text"
+                placeholder="Например: +20% к очкам в следующем матче"
+                value={eventForm.description}
+                onChange={(e) => setEventForm((f) => ({ ...f, description: e.target.value }))}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder-white/20 focus:outline-none focus:border-cyan/30"
+              />
+            </div>
+            <button
+              onClick={handleCreateEvent}
+              disabled={savingEvent}
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-cyan/15 border border-cyan/25 text-cyan font-bold text-sm hover:bg-cyan/25 transition-all disabled:opacity-40"
+            >
+              {savingEvent ? <Loader2 size={15} className="animate-spin" /> : <Zap size={15} />}
+              Создать событие
+            </button>
+          </div>
+
+          {/* Events list */}
+          {eventsLoading && (
+            <div className="flex items-center gap-2 text-white/30 text-sm py-4 justify-center">
+              <Loader2 size={16} className="animate-spin" />Загружаем события…
+            </div>
+          )}
+          {!eventsLoading && eventsData?.length === 0 && (
+            <p className="text-center text-white/25 text-xs py-4">Событий пока нет — создай первое выше</p>
+          )}
+          {!eventsLoading && eventsData && eventsData.length > 0 && (
+            <div className="space-y-2">
+              {eventsData.map((ev) => {
+                const effectColors: Record<string, string> = {
+                  buff:    'text-green-400 bg-green-500/10 border-green-500/20',
+                  debuff:  'text-red-400 bg-red-500/10 border-red-500/20',
+                  neutral: 'text-white/40 bg-white/5 border-white/10',
+                }
+                return (
+                  <div key={ev.id} className="flex items-center gap-3 p-3 rounded-2xl border border-white/5 bg-white/[0.02]">
+                    <span className="text-xl w-8 text-center flex-shrink-0">{ev.icon}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-sm">{ev.title}</div>
+                      <div className="text-xs text-white/40 truncate">{ev.nickname} · {ev.description}</div>
+                    </div>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-lg border uppercase flex-shrink-0 ${effectColors[ev.effect_type] ?? effectColors.neutral}`}>
+                      {ev.effect_type}
+                    </span>
+                    <button
+                      onClick={() => handleDeleteEvent(ev.id)}
+                      className="p-1.5 rounded-lg text-red-400/50 hover:text-red-400 hover:bg-red-400/10 transition-all flex-shrink-0"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+      </>}
 
       {activeTab === 'main' && <>
 

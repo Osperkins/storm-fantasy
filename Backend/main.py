@@ -17,7 +17,7 @@ from rate_limit import limiter
 
 # FIX: imports match actual file locations in Backend/
 from database import init_db
-from routers import players, matches, auth, leaderboard, backup, predictions, votes, tournament
+from routers import players, matches, auth, leaderboard, backup, predictions, votes, tournament, events
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,6 +53,7 @@ app.include_router(backup.router,      prefix="/api/admin",       tags=["admin"]
 app.include_router(predictions.router, prefix="/api/predictions",  tags=["predictions"])
 app.include_router(votes.router,       prefix="/api/votes",         tags=["votes"])
 app.include_router(tournament.router,  prefix="/api/tournament",    tags=["tournament"])
+app.include_router(events.router,      prefix="/api/events",         tags=["events"])
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):

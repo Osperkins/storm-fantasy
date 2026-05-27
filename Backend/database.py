@@ -100,6 +100,16 @@ CREATE TABLE IF NOT EXISTS votes_showmatch (
     voted_at  TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(user_id, slot)
 );
+CREATE TABLE IF NOT EXISTS player_events (
+    id          SERIAL PRIMARY KEY,
+    player_id   BIGINT REFERENCES players(id) ON DELETE CASCADE,
+    icon        TEXT    NOT NULL DEFAULT '⚡',
+    title       TEXT    NOT NULL,
+    description TEXT    NOT NULL,
+    effect_type TEXT    NOT NULL DEFAULT 'neutral',
+    is_active   BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
+);
 """
 
 MIGRATIONS = """

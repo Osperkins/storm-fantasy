@@ -16,6 +16,7 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/admin':       'page_admin',
   '/rules':       'page_rules',
   '/votes':       'page_votes',
+  '/events':      'page_events',
 }
 
 export default function Topbar() {

@@ -8,6 +8,7 @@ export const ru = {
   nav_admin:       'Админ-панель',
   nav_profile:     'Профиль',
   nav_votes:       'Номинации',
+  nav_events:      'События',
 
   // ── Page titles (Topbar) ───────────────────────────────────────
   page_home:        'Главная',
@@ -18,6 +19,7 @@ export const ru = {
   page_admin:       'Админ-панель',
   page_rules:       'Правила',
   page_votes:       'Номинации',
+  page_events:      'События',
 
   // ── Common ──────────────────────────────────────────────────────
   btn_continue: 'Продолжить',
@@ -398,6 +400,14 @@ export const ru = {
   // ── Mobile navbar ──────────────────────────────────────────────
   mob_leaderboard: 'Топ',
   mob_login:       'Войти',
+
+  // ── Events page ────────────────────────────────────────────────
+  events_title:          'Специальные события',
+  events_subtitle:       'Случайные эффекты назначены игрокам турнира',
+  events_empty:          'Событий пока нет — следи за обновлениями',
+  events_effect_buff:    'Бафф',
+  events_effect_debuff:  'Дебафф',
+  events_effect_neutral: 'Нейтральный',
 } as const
 
 export type TranslationKey = keyof typeof ru

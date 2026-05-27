@@ -1,31 +1,40 @@
-import { Home, Trophy, Shield, Target, User, BookOpen, Settings } from 'lucide-react'
+import { Home, Trophy, Shield, Target, User, BookOpen, Settings, Star, Zap } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
+import { useConfigStore } from '../../store/configStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 
-const NAV_LINKS: Array<{ nameKey: TranslationKey; icon: React.ComponentType<{ size: number }>; path: string; adminOnly: boolean }> = [
-  { nameKey: 'nav_home',        icon: Home,     path: '/',            adminOnly: false },
-  { nameKey: 'nav_fantasy',     icon: Shield,   path: '/fantasy',     adminOnly: false },
-  { nameKey: 'nav_predictions', icon: Target,   path: '/predictions', adminOnly: false },
-  { nameKey: 'mob_leaderboard', icon: Trophy,   path: '/leaderboard', adminOnly: false },
-  { nameKey: 'nav_rules',       icon: BookOpen, path: '/rules',       adminOnly: false },
-  { nameKey: 'nav_admin',       icon: Settings, path: '/admin',       adminOnly: true  },
+const ALL_LINKS: Array<{ nameKey: TranslationKey; icon: React.ComponentType<{ size: number }>; path: string }> = [
+  { nameKey: 'nav_home',        icon: Home,     path: '/'            },
+  { nameKey: 'nav_fantasy',     icon: Shield,   path: '/fantasy'     },
+  { nameKey: 'nav_predictions', icon: Target,   path: '/predictions' },
+  { nameKey: 'mob_leaderboard', icon: Trophy,   path: '/leaderboard' },
+  { nameKey: 'nav_rules',       icon: BookOpen, path: '/rules'       },
+  { nameKey: 'nav_events',      icon: Zap,      path: '/events'      },
+  { nameKey: 'nav_votes',       icon: Star,     path: '/votes'       },
+  { nameKey: 'nav_admin',       icon: Settings, path: '/admin'       },
 ]
 
 export default function MobileNavbar() {
   const user     = useUserStore((s) => s.user)
   const isAdmin  = useUserStore((s) => s.isAdmin())
+  const tabVis   = useConfigStore((s) => s.tabVisibility)
   const navigate = useNavigate()
   const { t }    = useT()
 
-  const links = NAV_LINKS.filter((l) => !l.adminOnly || isAdmin)
+  const links = ALL_LINKS.filter(({ path }) => {
+    const vis = tabVis[path] ?? 'all'
+    if (vis === 'hidden') return false
+    if (vis === 'admin' && !isAdmin) return false
+    return true
+  })
 
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-black/80 backdrop-blur-2xl">
       <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${links.length + 1}, 1fr)` }}>
         {links.map(({ nameKey, icon: Icon, path }) => (
-          <NavLink key={nameKey} to={path} end={path === '/'}
+          <NavLink key={path} to={path} end={path === '/'}
             className={({ isActive }) =>
               `flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-all ${
                 isActive ? 'text-cyan' : 'text-white/40'
