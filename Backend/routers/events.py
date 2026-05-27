@@ -22,7 +22,10 @@ from typing import Optional
 from routers.auth import require_admin, require_session
 from database import get_pool
 from rate_limit import limiter
-from data.events_pool import EVENTS_POOL, get_role_pool, ROLES
+from services.redis_cache import get_redis
+from data.events_pool import EVENTS_POOL, get_role_pool, get_event_by_id, ROLES
+
+_POOL_CUSTOM_KEY = "events:pool:custom"   # Redis: {str(event_id): {name?, desc?}}
 
 router = APIRouter()
 
@@ -136,6 +139,23 @@ async def delete_event(request: Request, event_id: int, _: dict = Depends(requir
 # B) Pre-defined 100-event roll system
 # ════════════════════════════════════════════════════════════════════════════
 
+async def _load_customs() -> dict:
+    """Return the Redis overrides dict {str(event_id): {name?, desc?}}."""
+    r = get_redis()
+    raw = await r.get(_POOL_CUSTOM_KEY)
+    if not raw:
+        return {}
+    try:
+        return json.loads(raw)
+    except Exception:
+        return {}
+
+
+def _apply_customs(events: list[dict], customs: dict) -> list[dict]:
+    """Merge Redis overrides into a list of pool events."""
+    return [{**ev, **customs.get(str(ev["id"]), {})} for ev in events]
+
+
 @router.get("/pool")
 @limiter.limit("60/minute")
 async def get_event_pool(
@@ -143,16 +163,55 @@ async def get_event_pool(
     role: Optional[str] = Query(default=None, description="Carry | Mid | Offlane | Support"),
 ):
     """
-    Public: return the pre-defined event pool.
+    Public: return the pre-defined event pool merged with any admin text overrides.
     If ?role= is given, return only that role's 25 events.
     Otherwise return all 100 events grouped by role.
     """
+    customs = await _load_customs()
     if role:
         pool = get_role_pool(role)
         if not pool:
             raise HTTPException(400, f"Unknown role '{role}'. Valid: {', '.join(ROLES)}")
-        return {role: pool}
-    return EVENTS_POOL
+        return {role: _apply_customs(pool, customs)}
+    return {k: _apply_customs(v, customs) for k, v in EVENTS_POOL.items()}
+
+
+class PoolEventPatch(BaseModel):
+    name: Optional[str] = None
+    desc: Optional[str] = None
+
+
+@router.patch("/pool/{event_id}")
+@limiter.limit("20/minute")
+async def update_pool_event(
+    request: Request,
+    event_id: int,
+    body: PoolEventPatch,
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: override the name and/or description of a pool event.
+    Changes are stored in Redis and merged on every GET /pool response.
+    """
+    base = get_event_by_id(event_id)
+    if not base:
+        raise HTTPException(404, f"Pool event {event_id} not found")
+
+    r = get_redis()
+    customs = await _load_customs()
+
+    patch: dict = customs.get(str(event_id), {})
+    fields = body.model_fields_set
+    if "name" in fields and body.name is not None:
+        patch["name"] = body.name.strip() or base["name"]
+    if "desc" in fields and body.desc is not None:
+        patch["desc"] = body.desc.strip() or base["desc"]
+
+    if patch:
+        customs[str(event_id)] = patch
+        await r.set(_POOL_CUSTOM_KEY, json.dumps(customs))
+
+    return {**base, **patch}
 
 
 class RollBody(BaseModel):
