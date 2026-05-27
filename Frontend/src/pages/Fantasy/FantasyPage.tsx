@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef, Fragment } from 'react'
 import { motion } from 'framer-motion'
-import { Clock, Lock, Bell, BellRing, Check } from 'lucide-react'
+import { Clock, Lock, Bell, Check } from 'lucide-react'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
 import RosterPanel from '../../components/roster/RosterPanel'
