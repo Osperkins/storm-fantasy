@@ -347,7 +347,6 @@ export const en: Record<TranslationKey, string> = {
   profile_diff_title:   'Changes D1 → D2',
   profile_new_captain:  'new captain',
   profile_pred_section: 'Prediction Points',
-  profile_no_roster:    'Roster not assembled',
 
   // ── Votes page ─────────────────────────────────────────────────
   votes_title:           'Nominations',

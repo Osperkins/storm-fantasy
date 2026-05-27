@@ -345,7 +345,6 @@ export const ru = {
   profile_diff_title:   'Изменения Д1 → Д2',
   profile_new_captain:  'новый капитан',
   profile_pred_section: 'Очки за предсказания',
-  profile_no_roster:    'Состав не собран',
 
   // ── Votes page ─────────────────────────────────────────────────
   votes_title:           'Номинации',

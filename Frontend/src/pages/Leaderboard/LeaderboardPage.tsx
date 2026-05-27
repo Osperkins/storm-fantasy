@@ -32,13 +32,6 @@ export default function LeaderboardPage() {
     }
   }, [fetchLeaderboard])
 
-  const isLive = useMemo(() => {
-    const start = new Date('2026-05-30T09:00:00+03:00').getTime()
-    const end   = new Date(TOURNAMENT.endDate).getTime()
-    const now   = Date.now()
-    return now >= start && now < end
-  }, [])
-
   const leader = useMemo(() => {
     if (entries.length === 0) return '—'
     const sorted = [...entries].sort((a, b) => {
