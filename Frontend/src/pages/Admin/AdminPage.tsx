@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, Sparkles, Loader2, BarChart2, X } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
@@ -532,6 +532,242 @@ function PredictionStats({ byUser, registeredUsers }: PredictionStatsProps) {
   )
 }
 
+// ── Analytics Types ────────────────────────────────────────
+interface AnalyticsBucket { bucket: string | null; count: number }
+interface AnalyticsData {
+  hourly: { users: AnalyticsBucket[]; rosters: AnalyticsBucket[]; predictions: AnalyticsBucket[] }
+  daily:  { users: AnalyticsBucket[]; rosters: AnalyticsBucket[]; predictions: AnalyticsBucket[] }
+}
+
+const COLOR_HEX: Record<string, string> = {
+  'bg-cyan':       '#00E5FF',
+  'bg-yellow-400': '#FACC15',
+  'bg-purple-400': '#C084FC',
+}
+
+// ── MiniBarChart ────────────────────────────────────────────
+function MiniBarChart({ data, color, label }: { data: AnalyticsBucket[]; color: string; label: string }) {
+  const hex = COLOR_HEX[color] ?? '#00E5FF'
+  const maxCount = useMemo(() => Math.max(1, ...data.map((d) => d.count)), [data])
+  const W = 680
+  const H = 120
+  const PAD_L = 28
+  const PAD_B = 28
+  const chartW = W - PAD_L - 4
+  const chartH = H - PAD_B - 6
+  const n = data.length
+
+  if (n === 0) {
+    return (
+      <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
+        <div className="text-xs text-white/40 mb-2 font-semibold uppercase tracking-wider">{label}</div>
+        <div className="flex items-center justify-center h-20 text-white/20 text-sm">Нет данных</div>
+      </div>
+    )
+  }
+
+  const barW   = Math.max(2, Math.floor(chartW / n) - 2)
+  const step   = chartW / n
+
+  // Y-axis ticks (0, max/2, max)
+  const yTicks = [0, Math.round(maxCount / 2), maxCount]
+
+  // Format bucket label: show hour or day depending on granularity
+  const fmtLabel = (b: string | null): string => {
+    if (!b) return ''
+    const d = new Date(b)
+    if (isNaN(d.getTime())) return ''
+    const h = d.getUTCHours()
+    const day = d.getUTCDate()
+    const mon = d.getUTCMonth() + 1
+    // If time component is non-zero, we're in hourly mode
+    return `${String(day).padStart(2,'0')}.${String(mon).padStart(2,'0')} ${String(h).padStart(2,'0')}:00`
+  }
+
+  // Only show every Nth x-label to avoid overlap
+  const showEvery = Math.ceil(n / 8)
+
+  return (
+    <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
+      <div className="text-xs text-white/40 mb-3 font-semibold uppercase tracking-wider flex items-center gap-2">
+        <span className={`inline-block w-2 h-2 rounded-full ${color}`} />
+        {label}
+        <span className="ml-auto text-white/25 normal-case tracking-normal">
+          всего: {data.reduce((s, d) => s + d.count, 0)}
+        </span>
+      </div>
+      <div className="w-full overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="w-full"
+          style={{ minWidth: `${Math.max(300, n * 8)}px`, height: '120px' }}
+        >
+          {/* Y-axis grid lines */}
+          {yTicks.map((v) => {
+            const y = PAD_B + chartH - (v / maxCount) * chartH
+            return (
+              <g key={v}>
+                <line x1={PAD_L} y1={y} x2={W - 4} y2={y} stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
+                <text x={PAD_L - 3} y={y + 3} textAnchor="end" fill="rgba(255,255,255,0.25)" fontSize="9">{v}</text>
+              </g>
+            )
+          })}
+          {/* Bars */}
+          {data.map((d, i) => {
+            const barH   = Math.max(1, (d.count / maxCount) * chartH)
+            const x      = PAD_L + i * step + (step - barW) / 2
+            const y      = PAD_B + chartH - barH
+            const lbl    = fmtLabel(d.bucket)
+            return (
+              <g key={i}>
+                <rect
+                  x={x} y={y}
+                  width={barW} height={barH}
+                  rx="2"
+                  fill={hex}
+                  opacity={0.7}
+                />
+                {i % showEvery === 0 && lbl && (
+                  <text
+                    x={x + barW / 2}
+                    y={H - 2}
+                    textAnchor="middle"
+                    fill="rgba(255,255,255,0.2)"
+                    fontSize="7"
+                    transform={`rotate(-30 ${x + barW / 2} ${H - 2})`}
+                  >
+                    {lbl}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+// ── ChartsPanel ─────────────────────────────────────────────
+function ChartsPanel() {
+  const [data,    setData]    = useState<AnalyticsData | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error,   setError]   = useState<string | null>(null)
+  const [mode,    setMode]    = useState<'hourly' | 'daily'>('hourly')
+
+  const fetchData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/analytics', { credentials: 'include' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setData(await res.json())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Ошибка загрузки')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { fetchData() }, [fetchData])
+
+  const series = data ? data[mode] : null
+
+  return (
+    <div className="space-y-5">
+      {/* Toolbar */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <h2 className="text-xl font-black flex items-center gap-2 flex-1">
+          <BarChart2 size={20} className="text-cyan" />
+          Аналитика активности
+        </h2>
+        <div className="flex rounded-xl border border-white/10 overflow-hidden text-xs font-bold">
+          {(['hourly', 'daily'] as const).map((m) => (
+            <button
+              key={m}
+              onClick={() => setMode(m)}
+              className={`px-3 py-1.5 transition-all ${
+                mode === m ? 'bg-cyan/20 text-cyan' : 'text-white/40 hover:text-white/70 hover:bg-white/5'
+              }`}
+            >
+              {m === 'hourly' ? 'По часам' : 'По дням'}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={fetchData}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 text-white/50 text-xs hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
+        >
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          Обновить
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-2xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {loading && (
+        <div className="flex items-center justify-center py-16 text-white/30 gap-3">
+          <Loader2 size={20} className="animate-spin" />
+          Загрузка данных…
+        </div>
+      )}
+
+      {!loading && series && (
+        <div className="space-y-4">
+          <MiniBarChart
+            data={series.users}
+            color="bg-cyan"
+            label="Регистрации пользователей"
+          />
+          <MiniBarChart
+            data={series.rosters}
+            color="bg-yellow-400"
+            label="Сохранённые ростеры"
+          />
+          <MiniBarChart
+            data={series.predictions}
+            color="bg-purple-400"
+            label="Активность предсказаний"
+          />
+
+          {/* Summary numbers */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
+              <div className="text-xs text-white/40 mb-1">Всего пользователей</div>
+              <div className="text-2xl font-black text-cyan">
+                {series.users.reduce((s, d) => s + d.count, 0)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-yellow-400/15 bg-yellow-400/5 p-4 text-center">
+              <div className="text-xs text-white/40 mb-1">Ростеров сохранено</div>
+              <div className="text-2xl font-black text-yellow-300">
+                {series.rosters.reduce((s, d) => s + d.count, 0)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-purple-500/15 bg-purple-500/5 p-4 text-center">
+              <div className="text-xs text-white/40 mb-1">Предсказаний сохранено</div>
+              <div className="text-2xl font-black text-purple-400">
+                {series.predictions.reduce((s, d) => s + d.count, 0)}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && series && series.users.length === 0 && series.rosters.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-white/10 p-10 text-center text-white/30 text-sm">
+          Данных пока нет — пользователи ещё не регистрировались
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -575,9 +811,10 @@ export default function AdminPage() {
     }
   }
 
-  const [syncDay, setSyncDay] = useState<'' | '1' | '2'>('')
-  const [showAllUsers,        setShowAllUsers]        = useState(false)
-  const [showAllParticipants, setShowAllParticipants] = useState(false)
+  const [activeTab,            setActiveTab]            = useState<'main' | 'charts'>('main')
+  const [syncDay,              setSyncDay]              = useState<'' | '1' | '2'>('')
+  const [showAllUsers,        setShowAllUsers]          = useState(false)
+  const [showAllParticipants, setShowAllParticipants]   = useState(false)
 
   // ── Best possible rosters ──────────────────────────────────
   type BestRosterPlayer = { id: number; nickname: string; team: string; role: string; mmr: number; avatar: string; pts: number; is_captain: boolean }
@@ -1036,6 +1273,31 @@ export default function AdminPage() {
           <p className="text-sm text-white/40">Управление турниром</p>
         </div>
       </div>
+
+      {/* Tab bar */}
+      <div className="flex gap-1 rounded-2xl border border-white/5 bg-white/[0.02] p-1">
+        {([
+          { id: 'main',   label: 'Управление', icon: Shield   },
+          { id: 'charts', label: 'Графики',     icon: BarChart2 },
+        ] as const).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all flex-1 justify-center ${
+              activeTab === id
+                ? 'bg-cyan/15 text-cyan border border-cyan/20'
+                : 'text-white/40 hover:text-white/70 hover:bg-white/5'
+            }`}
+          >
+            <Icon size={15} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'charts' && <ChartsPanel />}
+
+      {activeTab === 'main' && <>
 
       {/* Actions */}
       <div className="grid sm:grid-cols-3 gap-3">
@@ -1698,6 +1960,8 @@ export default function AdminPage() {
           </p>
         )}
       </div>
+
+      </>}
 
     </motion.div>
   )

@@ -158,3 +158,96 @@ async def best_rosters(
 
     best.sort(key=lambda x: x["total_pts"], reverse=True)
     return best[:top]
+
+
+# ── Analytics ─────────────────────────────────────────────────────────
+
+@router.get("/analytics")
+async def get_analytics(_: dict = Depends(require_admin)):
+    """
+    Admin-only: return time-series data for users, rosters, and predictions.
+    Groups by hour (UTC) so the frontend can plot activity over time.
+    Falls back gracefully if any table is missing.
+    """
+    pool = await get_pool()
+
+    async def _fetch_buckets(query: str) -> list[dict]:
+        try:
+            rows = await pool.fetch(query)
+            return [
+                {
+                    "bucket": row["bucket"].isoformat() if row["bucket"] else None,
+                    "count":  int(row["count"]),
+                }
+                for row in rows
+            ]
+        except Exception:
+            return []
+
+    users_by_hour = await _fetch_buckets("""
+        SELECT DATE_TRUNC('hour', created_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM users
+        WHERE created_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    rosters_by_hour = await _fetch_buckets("""
+        SELECT DATE_TRUNC('hour', submitted_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM rosters
+        WHERE submitted_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    predictions_by_hour = await _fetch_buckets("""
+        SELECT DATE_TRUNC('hour', updated_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM predictions
+        WHERE updated_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    # Also return daily aggregates for a higher-level view
+    users_by_day = await _fetch_buckets("""
+        SELECT DATE_TRUNC('day', created_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM users
+        WHERE created_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    rosters_by_day = await _fetch_buckets("""
+        SELECT DATE_TRUNC('day', submitted_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM rosters
+        WHERE submitted_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    predictions_by_day = await _fetch_buckets("""
+        SELECT DATE_TRUNC('day', updated_at AT TIME ZONE 'UTC') AS bucket,
+               COUNT(*) AS count
+        FROM predictions
+        WHERE updated_at IS NOT NULL
+        GROUP BY bucket
+        ORDER BY bucket
+    """)
+
+    return {
+        "hourly": {
+            "users":       users_by_hour,
+            "rosters":     rosters_by_hour,
+            "predictions": predictions_by_hour,
+        },
+        "daily": {
+            "users":       users_by_day,
+            "rosters":     rosters_by_day,
+            "predictions": predictions_by_day,
+        },
+    }
