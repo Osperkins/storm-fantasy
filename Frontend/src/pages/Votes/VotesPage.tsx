@@ -229,7 +229,7 @@ export default function VotesPage() {
     if (section === 'results') loadResults()
   }, [section])
 
-  if (!user) return <Navigate to="/auth" replace />
+  if (!isAdmin) return <Navigate to="/" replace />
 
   const pickedCount = Object.keys(showPicks).length
   const mvpPlayer   = players.find((p) => p.id === mvpId) ?? null

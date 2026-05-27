@@ -5,22 +5,22 @@ export const teams: Team[] = [
   {
     id: 6,
     name: '007-Mentality',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/007-mentality.png',
   },
   {
     id: 13,
     name: 'STAK SOBAK',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/stak-sobak.png',
   },
   {
     id: 1,
     name: 'Team Addiction',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/addiction.png',
   },
   {
     id: 16,
     name: 'PrimalDance',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/primaldance.png',
   },
 
   // ── Group B ──────────────────────────────────────────────────────────────
@@ -32,60 +32,60 @@ export const teams: Team[] = [
   {
     id: 12,
     name: 'Worms Gaming',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/worms.png',
   },
   {
     id: 14,
     name: 'nvl',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/nvl.png',
   },
   {
     id: 8,
     name: 'Team Seedeem',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/seedeem.png',
   },
 
   // ── Group C ──────────────────────────────────────────────────────────────
   {
     id: 9,
     name: 'Team Situation',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/situation.png',
   },
   {
     id: 4,
     name: '2sisters1stormcup',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/2sisters.png',
   },
   {
     id: 2,
     name: 'Macro Abuse',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/macro-abuse.png',
   },
   {
     id: 15,
     name: 'TEAM_BANDA',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/banda.png',
   },
 
   // ── Group D ──────────────────────────────────────────────────────────────
   {
     id: 11,
     name: '1Anchor 4Carry',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/4carry.png',
   },
   {
     id: 10,
     name: 'XOF PIT Prime',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/xof.png',
   },
   {
     id: 3,
     name: 'NoTango',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/notango.png',
   },
   {
     id: 5,
     name: 'KANALIZACIYA',
-    logo: 'https://placehold.co/64x64',
+    logo: '/logos/kanalizaciya.png',
   },
 ]
