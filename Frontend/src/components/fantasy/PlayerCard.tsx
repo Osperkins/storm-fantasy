@@ -7,15 +7,15 @@ import type { Player } from '../../types/player'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { selectRoster } from '../../store/fantasyStore'
 
-// ── Sakuretti soda splash ────────────────────────────────────────────
+// ── Sakuretti soda stream ────────────────────────────────────────────
 interface SodaDrop {
   id: number
-  x: number
-  y: number
-  dx: number
-  dy: number
+  x: number   // spawn X (fixed)
+  y: number   // spawn Y (above card)
+  dx: number  // horizontal drift
+  dy: number  // fall distance
   size: number
-  delay: number
+  dur: number // animation duration per drop
 }
 
 interface Props {
@@ -45,29 +45,56 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
 
   const [imgFailed, setImgFailed] = useState(false)
 
-  // ── Sakuretti easter egg: yellow soda splash ──────────────────────
+  // ── Sakuretti easter egg: yellow soda stream (5 sec pour) ───────────
   const isSakuretti = player.nickname.toLowerCase() === 'sakuretti'
-  const [drops, setDrops] = useState<SodaDrop[]>([])
-  const dropCounter = useRef(0)
+  const [drops, setDrops]       = useState<SodaDrop[]>([])
+  const dropCounter             = useRef(0)
+  const cardRef                 = useRef<HTMLDivElement>(null)
+  const streamIntervalRef       = useRef<ReturnType<typeof setInterval> | null>(null)
+  const streamTimeoutRef        = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const spawnSodaSplash = useCallback((e: React.MouseEvent) => {
-    const cx = e.clientX
-    const cy = e.clientY
-    const COUNT = 22
-    const newDrops: SodaDrop[] = Array.from({ length: COUNT }, (_, i) => {
-      const angle = (i / COUNT) * Math.PI * 2 + (Math.random() * 0.5 - 0.25)
-      const speed = 70 + Math.random() * 160
-      return {
-        id: dropCounter.current++,
-        x: cx,
-        y: cy,
-        dx: Math.cos(angle) * speed,
-        dy: Math.sin(angle) * speed - 40, // slight upward bias like real splash
-        size: 5 + Math.random() * 10,
-        delay: Math.random() * 0.06,
+  // Cleanup on unmount
+  useEffect(() => () => {
+    if (streamIntervalRef.current) clearInterval(streamIntervalRef.current)
+    if (streamTimeoutRef.current)  clearTimeout(streamTimeoutRef.current)
+  }, [])
+
+  const startSodaStream = useCallback(() => {
+    // Don't start a second stream while one is running
+    if (streamIntervalRef.current) return
+
+    const TICK_MS    = 70   // spawn every 70ms
+    const PER_TICK   = 3    // drops per tick
+    const STREAM_MS  = 5000 // total duration
+
+    streamIntervalRef.current = setInterval(() => {
+      const card = cardRef.current
+      if (!card) return
+      const rect = card.getBoundingClientRect()
+
+      // Stream centre ± narrow spread (like a bottle mouth)
+      const cx = rect.left + rect.width / 2
+      const spawnY = rect.top - 12   // just above the card
+
+      const batch: SodaDrop[] = Array.from({ length: PER_TICK }, () => ({
+        id:   dropCounter.current++,
+        x:    cx + (Math.random() - 0.5) * rect.width * 0.35,
+        y:    spawnY,
+        dx:   (Math.random() - 0.5) * 18,          // slight horizontal wobble
+        dy:   rect.height * 0.9 + Math.random() * 40, // fall through card height
+        size: 4 + Math.random() * 9,
+        dur:  0.55 + Math.random() * 0.25,
+      }))
+
+      setDrops(prev => [...prev, ...batch])
+    }, TICK_MS)
+
+    streamTimeoutRef.current = setTimeout(() => {
+      if (streamIntervalRef.current) {
+        clearInterval(streamIntervalRef.current)
+        streamIntervalRef.current = null
       }
-    })
-    setDrops(prev => [...prev, ...newDrops])
+    }, STREAM_MS)
   }, [])
 
   const removeDrop = useCallback((id: number) => {
@@ -105,6 +132,7 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
   return (
     <>
     <motion.div
+      ref={cardRef}
       whileHover={exists ? {} : { y: -2, scale: 1.01 }}
       animate={
         flash === 'add'    ? { scale: [1, 1.06, 1] } :
@@ -190,10 +218,10 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
           {/* Add button */}
           <button
             disabled={exists || locked}
-            onClick={(e) => {
+            onClick={() => {
               if (locked || exists) return
               addPlayer(player)
-              if (isSakuretti) spawnSodaSplash(e)
+              if (isSakuretti) startSodaStream()
             }}
             aria-label={locked ? 'Roster locked' : exists ? 'Already in roster' : `Add ${player.nickname}`}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all flex-shrink-0 ${
@@ -210,7 +238,7 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
       </div>
     </motion.div>
 
-    {/* Sakuretti soda-splash portal — escapes overflow:hidden */}
+    {/* Sakuretti soda-stream portal — escapes overflow:hidden */}
     {isSakuretti && drops.length > 0 && createPortal(
       <AnimatePresence>
         {drops.map(drop => (
@@ -219,26 +247,26 @@ export default memo(function PlayerCard({ player, locked = false }: Props) {
             style={{
               position: 'fixed',
               left: drop.x - drop.size / 2,
-              top: drop.y - drop.size * 0.7,
-              width: drop.size,
-              height: drop.size * 1.45,
-              borderRadius: '50% 50% 48% 52% / 62% 62% 38% 38%',
-              background: 'radial-gradient(circle at 35% 28%, #FFFDE7, #FFD600, #FF8F00)',
-              boxShadow: '0 0 6px rgba(255,214,0,0.95), 0 0 18px rgba(255,193,7,0.5)',
+              top:  drop.y,
+              width:  drop.size,
+              height: drop.size * 2.2,          // tall teardrop — stream orientation
+              borderRadius: '50% 50% 45% 45% / 40% 40% 60% 60%',
+              background: 'radial-gradient(ellipse at 40% 25%, #FFFDE7, #FFD600 55%, #FF9800)',
+              boxShadow: '0 0 5px rgba(255,214,0,0.9), 0 2px 12px rgba(255,193,7,0.45)',
               pointerEvents: 'none',
               zIndex: 99999,
             }}
-            initial={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+            initial={{ opacity: 0.9, x: 0, y: 0, scaleX: 1, scaleY: 1 }}
             animate={{
-              opacity: [1, 1, 0.6, 0],
+              opacity: [0.9, 1, 0.8, 0],
               x: drop.dx,
-              y: drop.dy + 55,   // gravity arc
-              scale: [1, 1.25, 0.55],
+              y: drop.dy,                       // fall straight down
+              scaleX: [1, 0.85, 0.6],           // slightly squash as it falls
+              scaleY: [1, 1.1,  0.7],
             }}
             transition={{
-              duration: 0.82,
-              ease: [0.25, 0.46, 0.45, 0.94],
-              delay: drop.delay,
+              duration: drop.dur,
+              ease: [0.4, 0, 0.6, 1],           // accelerating gravity curve
             }}
             onAnimationComplete={() => removeDrop(drop.id)}
           />
