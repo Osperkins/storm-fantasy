@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Users, Trophy, Crown, Shield, Swords, Check, BarChart2, Loader2, X, Search } from 'lucide-react'
+import { Star, Users, Trophy, Crown, Shield, Swords, ChevronRight, Check, BarChart2, Loader2, X, Search } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { fetchPlayers } from '../../api/playersApi'
