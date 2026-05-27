@@ -215,7 +215,12 @@ export default function PredictionsPage() {
 
       {/* ── GROUP STAGE ── */}
       <section>
-        <h2 className="text-xl font-black mb-4">Групповой этап</h2>
+        <div className="flex flex-wrap items-baseline gap-3 mb-4">
+          <h2 className="text-xl font-black">Групповой этап</h2>
+          <span className="text-xs text-white/35 font-medium">
+            В каждой группе учитываются 2 лучшие БО1 серии
+          </span>
+        </div>
         <GroupStage disabled={locked} />
       </section>
 

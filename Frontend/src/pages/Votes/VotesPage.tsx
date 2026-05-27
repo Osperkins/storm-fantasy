@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Users, Trophy, Crown, Shield, Swords, ChevronRight, Check, BarChart2, Loader2 } from 'lucide-react'
+import { Star, Users, Trophy, Crown, Shield, Swords, ChevronRight, Check, BarChart2, Loader2, X, Search } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { fetchPlayers } from '../../api/playersApi'
@@ -173,8 +173,9 @@ export default function VotesPage() {
   const [fetchError, setFetchError] = useState<string | null>(null)
 
   // MVP
-  const [mvpId,    setMvpId]    = useState<number | null>(null)
+  const [mvpId,     setMvpId]     = useState<number | null>(null)
   const [mvpSaving, setMvpSaving] = useState(false)
+  const [mvpSearch, setMvpSearch] = useState('')
 
   // Showmatch
   const [showPicks,   setShowPicks]   = useState<Partial<Record<SlotKey, number>>>({})
@@ -375,16 +376,41 @@ export default function VotesPage() {
             </div>
           )}
 
+          {/* Поиск по нику / команде */}
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Поиск по нику или команде…"
+              value={mvpSearch}
+              onChange={(e) => setMvpSearch(e.target.value)}
+              className="w-full pl-4 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-yellow-400/30 transition-all"
+            />
+            {mvpSearch && (
+              <button
+                onClick={() => setMvpSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-white/25 hover:text-white/60 transition-colors"
+              >
+                <ChevronRight size={14} className="rotate-90" />
+              </button>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {players.map((p) => (
-              <PlayerChip
-                key={p.id}
-                player={p}
-                selected={p.id === mvpId}
-                dimmed={false}
-                onClick={() => setMvpId(p.id === mvpId ? null : p.id)}
-              />
-            ))}
+            {players
+              .filter((p) => {
+                if (!mvpSearch.trim()) return true
+                const q = mvpSearch.toLowerCase()
+                return p.nickname.toLowerCase().includes(q) || p.team.toLowerCase().includes(q)
+              })
+              .map((p) => (
+                <PlayerChip
+                  key={p.id}
+                  player={p}
+                  selected={p.id === mvpId}
+                  dimmed={false}
+                  onClick={() => setMvpId(p.id === mvpId ? null : p.id)}
+                />
+              ))}
           </div>
 
           <button
