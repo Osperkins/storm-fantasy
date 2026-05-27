@@ -21,6 +21,10 @@ export const TOURNAMENT = {
   rosterSize: 5,
   mmrCap: 30000,
   prizePool: '$1,300+',
+
+  // Когда турнир считается завершённым — следующий день после последнего матча.
+  // Используется на главной для показа баннера "Итоги опубликованы".
+  endDate: '2026-06-01T00:00:00+03:00',
 }
 
 export function msUntilLock(day: 1 | 2): number | null {

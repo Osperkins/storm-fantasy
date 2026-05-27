@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { useState, useEffect, Fragment } from 'react'
 import { motion } from 'framer-motion'
-import { Swords, Trophy, Target, ChevronRight, Clock, Users, Lock } from 'lucide-react'
+import { Swords, Trophy, Target, ChevronRight, Clock, Users, Lock, PartyPopper } from 'lucide-react'
 import { TOURNAMENT, msUntilLock, isFantasyLockedForDay } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
 
@@ -205,6 +205,32 @@ export default function HomePage() {
           </div>
         </motion.div>
       </section>
+
+      {/* ── TOURNAMENT ENDED BANNER ── */}
+      {Date.now() > new Date(TOURNAMENT.endDate).getTime() && (
+        <section className="px-6 pb-4">
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-3xl border border-yellow-400/30 bg-yellow-400/10 px-6 py-5 flex items-center gap-4"
+          >
+            <PartyPopper size={28} className="text-yellow-400 flex-shrink-0" />
+            <div>
+              <div className="text-xl font-black text-yellow-300">🏆 Турнир завершён</div>
+              <div className="text-sm text-white/50 mt-0.5">
+                Итоги опубликованы — смотри таблицу лидеров
+              </div>
+            </div>
+            <button
+              onClick={() => navigate('/leaderboard')}
+              className="ml-auto flex items-center gap-2 px-4 py-2 rounded-2xl bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 font-bold text-sm hover:bg-yellow-400/25 transition-all flex-shrink-0"
+            >
+              Лидерборд
+              <ChevronRight size={14} />
+            </button>
+          </motion.div>
+        </section>
+      )}
 
       {/* ── COUNTDOWN ── */}
       <section className="px-6 pb-6">

@@ -780,6 +780,58 @@ export default function AdminPage() {
   const [scoreForm, setScoreForm] = useState({ userId: '', day: 1 as 1 | 2, pts: '' })
   const [scoreLoading, setScoreLoading] = useState(false)
 
+  // ── Batch CSV score import ─────────────────────────────────
+  const [csvText,       setCsvText]       = useState('')
+  const [csvParsed,     setCsvParsed]     = useState<Array<{ userId: string; day: 1 | 2; pts: number }>>([])
+  const [csvError,      setCsvError]      = useState<string | null>(null)
+  const [csvImporting,  setCsvImporting]  = useState(false)
+  const [csvImportDone, setCsvImportDone] = useState(false)
+
+  const parseCsv = (raw: string) => {
+    setCsvError(null); setCsvImportDone(false)
+    const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean)
+    const parsed: Array<{ userId: string; day: 1 | 2; pts: number }> = []
+    const errors: string[] = []
+    for (const [i, line] of lines.entries()) {
+      // Skip header rows
+      if (i === 0 && /никнейм|nickname|user/i.test(line)) continue
+      const parts = line.split(/[,;\t]/).map((p) => p.trim())
+      if (parts.length < 3) { errors.push(`Строка ${i + 1}: нужно 3 колонки (ник, день, очки)`); continue }
+      const [userId, dayStr, ptsStr] = parts
+      const day = parseInt(dayStr, 10) as 1 | 2
+      const pts = parseFloat(ptsStr)
+      if (!userId) { errors.push(`Строка ${i + 1}: пустой никнейм`); continue }
+      if (day !== 1 && day !== 2) { errors.push(`Строка ${i + 1}: день должен быть 1 или 2`); continue }
+      if (isNaN(pts) || pts < 0) { errors.push(`Строка ${i + 1}: некорректные очки "${ptsStr}"`); continue }
+      parsed.push({ userId, day, pts })
+    }
+    if (errors.length > 0) { setCsvError(errors.join('\n')); setCsvParsed([]); return }
+    if (parsed.length === 0) { setCsvError('Не найдено ни одной строки для импорта'); return }
+    setCsvParsed(parsed)
+  }
+
+  const handleCsvImport = async () => {
+    if (csvParsed.length === 0) return
+    setCsvImporting(true); setCsvImportDone(false)
+    let ok = 0; let fail = 0
+    for (const { userId, day, pts } of csvParsed) {
+      try {
+        const res = await fetch('/api/leaderboard/admin/scores', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ user_id: userId, day, total_pts: pts }),
+        })
+        if (res.ok) ok++; else fail++
+      } catch { fail++ }
+    }
+    setCsvImporting(false); setCsvImportDone(true)
+    if (fail === 0) toast.success(`✅ Импортировано ${ok} записей`)
+    else toast(`Импортировано ${ok}, ошибок: ${fail}`, { icon: '⚠️' })
+    fetchLeaderboard()
+    if (fail === 0) { setCsvText(''); setCsvParsed([]) }
+  }
+
   const handleSetScore = async () => {
     if (!scoreForm.userId.trim()) { toast.error('Введите никнейм'); return }
     const pts = parseFloat(scoreForm.pts)
@@ -1363,6 +1415,58 @@ export default function AdminPage() {
           >
             <Trash2 size={15} />
             Удалить
+          </button>
+        </div>
+      </div>
+
+      {/* Batch CSV import */}
+      <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+        <h2 className="text-xl font-black mb-2 flex items-center gap-2">
+          <Download size={20} className="text-cyan" />
+          Массовый импорт очков (CSV)
+        </h2>
+        <p className="text-xs text-white/40 mb-4">
+          Формат: <span className="text-white/70 font-mono">Никнейм, День, Очки</span> — по одной строке.
+          Пример: <span className="text-white/70 font-mono">ShibalaТМ, 1, 112.5</span>
+        </p>
+        <textarea
+          rows={6}
+          placeholder={"Никнейм, День, Очки\nShibalaТМ, 1, 112.5\nPlayerTwo, 2, 98.0"}
+          value={csvText}
+          onChange={(e) => { setCsvText(e.target.value); setCsvParsed([]); setCsvError(null); setCsvImportDone(false) }}
+          className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3 text-sm text-white placeholder-white/20 font-mono focus:outline-none focus:border-cyan/30 resize-y mb-3"
+        />
+        {csvError && (
+          <div className="mb-3 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-2 text-xs text-red-400 whitespace-pre-line">
+            {csvError}
+          </div>
+        )}
+        {csvParsed.length > 0 && !csvError && (
+          <div className="mb-3 rounded-xl border border-green-500/20 bg-green-500/5 px-4 py-2 text-xs text-green-400">
+            ✓ Найдено {csvParsed.length} строк для импорта.{' '}
+            {csvParsed.map((r) => `${r.userId} Д${r.day}→${r.pts}`).join(' | ')}
+          </div>
+        )}
+        {csvImportDone && !csvImporting && (
+          <div className="mb-3 text-xs text-green-400">✅ Импорт завершён</div>
+        )}
+        <div className="flex gap-3">
+          <button
+            onClick={() => parseCsv(csvText)}
+            disabled={!csvText.trim()}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-white/5 border border-white/10 text-white/60 font-bold text-sm hover:bg-white/10 transition-all disabled:opacity-40"
+          >
+            Проверить
+          </button>
+          <button
+            onClick={handleCsvImport}
+            disabled={csvParsed.length === 0 || csvImporting}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-cyan/10 border border-cyan/20 text-cyan font-bold text-sm hover:bg-cyan/20 transition-all disabled:opacity-40"
+          >
+            {csvImporting
+              ? <><RefreshCw size={14} className="animate-spin" /> Импортируем…</>
+              : <><Save size={14} /> Импортировать {csvParsed.length > 0 ? `(${csvParsed.length})` : ''}</>
+            }
           </button>
         </div>
       </div>
