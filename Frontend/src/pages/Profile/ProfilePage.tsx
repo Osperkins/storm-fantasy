@@ -1,12 +1,13 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { Crown, Star, Trophy, Target, Share2, Check, ArrowRight, Plus, Minus } from 'lucide-react'
+import { Crown, Star, Trophy, Target, Share2, Check, ArrowRight, Plus, Minus, Download } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { Navigate } from 'react-router-dom'
 import type { Player } from '../../types/player'
 import PredictionScorePanel from '../../components/leaderboard/PredictionScorePanel'
+import { toPng } from 'html-to-image'
 
 // ── helpers ──────────────────────────────────────────────
 
@@ -94,7 +95,29 @@ export default function ProfilePage() {
 
   useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
 
-  const [shareCopied, setShareCopied] = useState(false)
+  const rosterRef    = useRef<HTMLDivElement>(null)
+  const [shareCopied, setShareCopied]  = useState(false)
+  const [exporting,   setExporting]    = useState(false)
+
+  const handleExportPng = async () => {
+    if (!rosterRef.current || !user) return
+    setExporting(true)
+    try {
+      const dataUrl = await toPng(rosterRef.current, {
+        backgroundColor: '#070B14',
+        pixelRatio: 2,
+        style: { borderRadius: '24px', padding: '24px' },
+      })
+      const a = document.createElement('a')
+      a.href = dataUrl
+      a.download = `storm-fantasy-${user.login}.png`
+      a.click()
+    } catch {
+      // silent — browser may block canvas for cross-origin images
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const handleShare = () => {
     if (!user) return
@@ -159,13 +182,24 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
-        <button
-          onClick={handleShare}
-          title="Поделиться ростером"
-          className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all flex-shrink-0"
-        >
-          {shareCopied ? <><Check size={14} className="text-green-400" /> Скопировано</> : <><Share2 size={14} /> Поделиться</>}
-        </button>
+        <div className="flex gap-2 flex-shrink-0">
+          <button
+            onClick={handleExportPng}
+            disabled={exporting}
+            title="Скачать ростер как PNG"
+            className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all disabled:opacity-40"
+          >
+            <Download size={14} />
+            <span className="hidden sm:inline">{exporting ? 'Скачиваем…' : 'PNG'}</span>
+          </button>
+          <button
+            onClick={handleShare}
+            title="Поделиться ростером"
+            className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all"
+          >
+            {shareCopied ? <><Check size={14} className="text-green-400" /> Скопировано</> : <><Share2 size={14} /> Поделиться</>}
+          </button>
+        </div>
       </div>
 
       {/* ── Score summary ── */}
@@ -193,7 +227,7 @@ export default function ProfilePage() {
       </div>
 
       {/* ── Fantasy rosters ── */}
-      <section>
+      <section ref={rosterRef}>
         <h2 className="text-xl font-black mb-3 flex items-center gap-2">
           <Star size={18} className="text-yellow-400" />
           Фэнтези составы
