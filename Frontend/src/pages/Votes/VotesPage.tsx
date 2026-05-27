@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { Star, Users, Trophy, Crown, Shield, Swords, ChevronRight, Check, BarChart2, Loader2, X, Search } from 'lucide-react'
+import { Star, Users, Trophy, Crown, Shield, Swords, Check, BarChart2, Loader2, X, Search } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { fetchPlayers } from '../../api/playersApi'
@@ -378,19 +378,20 @@ export default function VotesPage() {
 
           {/* Поиск по нику / команде */}
           <div className="relative">
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/25 pointer-events-none" />
             <input
               type="text"
               placeholder="Поиск по нику или команде…"
               value={mvpSearch}
               onChange={(e) => setMvpSearch(e.target.value)}
-              className="w-full pl-4 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-yellow-400/30 transition-all"
+              className="w-full pl-9 pr-9 py-2.5 rounded-2xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-yellow-400/30 transition-all"
             />
             {mvpSearch && (
               <button
                 onClick={() => setMvpSearch('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-white/25 hover:text-white/60 transition-colors"
               >
-                <ChevronRight size={14} className="rotate-90" />
+                <X size={14} />
               </button>
             )}
           </div>
