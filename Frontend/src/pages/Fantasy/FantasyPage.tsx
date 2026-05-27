@@ -1,12 +1,71 @@
-import { useState, useCallback, useEffect, Fragment } from 'react'
+import { useState, useCallback, useEffect, useRef, Fragment } from 'react'
 import { motion } from 'framer-motion'
-import { Clock, Lock } from 'lucide-react'
+import { Clock, Lock, Bell, BellRing, Check } from 'lucide-react'
 import DaySwitcher from '../../components/fantasy/DaySwitcher'
 import PlayerGrid from '../../components/fantasy/PlayerGrid'
 import RosterPanel from '../../components/roster/RosterPanel'
 import { useFantasyStore } from '../../store/fantasyStore'
 import { isFantasyLockedForDay, msUntilLock } from '../../config/tournament'
 import { useTournamentStore } from '../../store/tournamentStore'
+
+// ── Deadline reminder button ────────────────────────────────────────
+const THIRTY_MIN = 30 * 60 * 1000
+
+function ReminderButton({ ms, day }: { ms: number; day: 1 | 2 }) {
+  const [status, setStatus]  = useState<'idle' | 'set' | 'denied' | 'unsupported'>('idle')
+  const timerRef             = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Clean up timeout on unmount
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
+
+  if (!('Notification' in window)) return null   // not supported (old browsers)
+  if (ms <= THIRTY_MIN) return null               // already within 30 min — no point
+  if (ms <= 0) return null                        // locked
+
+  const handleRemind = async () => {
+    if (Notification.permission === 'denied') { setStatus('denied'); return }
+
+    const perm = Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission()
+
+    if (perm !== 'granted') { setStatus('denied'); return }
+
+    const delay = ms - THIRTY_MIN
+    timerRef.current = setTimeout(() => {
+      new Notification(`⏰ До лока Дня ${day} — 30 минут!`, {
+        body: 'Успей сохранить ростер до блокировки.',
+        icon: '/logo.png',
+      })
+    }, delay)
+    setStatus('set')
+  }
+
+  if (status === 'set') {
+    return (
+      <div className="flex items-center gap-1.5 text-xs text-green-400/70 font-semibold">
+        <Check size={11} /> Напоминание установлено
+      </div>
+    )
+  }
+
+  if (status === 'denied') {
+    return (
+      <div className="text-[10px] text-red-400/60">
+        Уведомления заблокированы браузером
+      </div>
+    )
+  }
+
+  return (
+    <button
+      onClick={handleRemind}
+      className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
+    >
+      <Bell size={11} /> Напомнить за 30 мин
+    </button>
+  )
+}
 
 // ── Big countdown ────────────────────────────────────────────────────
 function BigCountdown({ day }: { day: 1 | 2 }) {
@@ -82,6 +141,10 @@ function BigCountdown({ day }: { day: 1 | 2 }) {
             )}
           </Fragment>
         ))}
+      </div>
+
+      <div className="flex justify-center mt-3">
+        <ReminderButton ms={ms} day={day} />
       </div>
     </div>
   )
