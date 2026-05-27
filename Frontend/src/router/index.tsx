@@ -142,10 +142,10 @@ export const router = createBrowserRouter([
         element: <ProtectedRoute adminOnly><ViewUserPage /></ProtectedRoute>,
       },
 
-      // Votes / Nominations — admin-only
+      // Votes / Nominations — all logged-in users
       {
         path: 'votes',
-        element: <ProtectedRoute adminOnly><VotesPage /></ProtectedRoute>,
+        element: <ProtectedRoute><VotesPage /></ProtectedRoute>,
       },
 
       // Results removed from nav — content moved to /profile

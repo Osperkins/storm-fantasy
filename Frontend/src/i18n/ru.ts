@@ -347,8 +347,9 @@ export const ru = {
   profile_pred_section: 'Очки за предсказания',
 
   // ── Votes page ─────────────────────────────────────────────────
-  votes_title:           'Номинации',
-  votes_subtitle:        'MVP турнира и отбор участников для шоу-матча · только для администраторов',
+  votes_title:              'Номинации',
+  votes_subtitle:           'MVP турнира и отбор участников для шоу-матча · только для администраторов',
+  votes_subtitle_public:    'Голосуй за MVP турнира и выбирай состав шоу-матча',
   votes_tab_mvp:         'MVP',
   votes_tab_show:        'Шоу-матч',
   votes_tab_results:     'Результаты',

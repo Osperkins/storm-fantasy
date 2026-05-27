@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from database import get_pool
 from routers.auth import require_admin
+from services.redis_cache import get_redis
 
 router = APIRouter()
 
@@ -250,4 +251,68 @@ async def get_analytics(_: dict = Depends(require_admin)):
             "rosters":     rosters_by_day,
             "predictions": predictions_by_day,
         },
+    }
+
+
+# ── Redis key dashboard ────────────────────────────────────────────────
+
+def _categorize_key(key: str) -> str:
+    k = key.lower()
+    if k.startswith("sess:") or k.startswith("session:"):
+        return "session"
+    if k in ("leaderboard", "players_day1", "players_day2"):
+        return "cache"
+    if "limiter" in k or "limit" in k or "slowapi" in k or "rate" in k:
+        return "ratelimit"
+    if "LIMITS" in key or key.startswith("/"):
+        return "ratelimit"
+    return "other"
+
+
+@router.get("/rate-limits")
+async def get_redis_keys(_: dict = Depends(require_admin)):
+    """
+    Admin-only: scan all Redis keys and return their values, TTLs and categories.
+    Useful for monitoring rate-limit counters, session counts, cache state.
+    """
+    r = get_redis()
+
+    # Full key scan (SCAN iterates safely without blocking)
+    cursor = "0"
+    all_keys: list[str] = []
+    while True:
+        cursor, batch = await r.scan(cursor, count=200)
+        all_keys.extend(batch)
+        if cursor == 0:
+            break
+
+    entries = []
+    for key in all_keys[:200]:        # cap at 200 to avoid huge responses
+        try:
+            val = await r.get(key)
+            ttl = await r.ttl(key)    # -1 = no expiry, -2 = key gone
+            entries.append({
+                "key":      key,
+                "value":    val,
+                "ttl":      ttl,
+                "category": _categorize_key(key),
+            })
+        except Exception:
+            pass
+
+    # Sort: rate-limit keys first (shortest TTL = most recent hit), then rest
+    entries.sort(key=lambda x: (
+        x["category"] != "ratelimit",
+        -(x["ttl"] if x["ttl"] and x["ttl"] > 0 else 0),
+    ))
+
+    total_by_cat: dict[str, int] = {}
+    for e in entries:
+        total_by_cat[e["category"]] = total_by_cat.get(e["category"], 0) + 1
+
+    return {
+        "total_keys": len(all_keys),
+        "shown":      len(entries),
+        "by_category": total_by_cat,
+        "entries":    entries,
     }

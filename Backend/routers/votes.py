@@ -91,7 +91,7 @@ async def vote_showmatch(body: ShowmatchVoteBody, session: dict = Depends(requir
 
 
 @router.get("/results")
-async def get_vote_results(_: dict = Depends(require_admin)):
+async def get_vote_results(_: dict = Depends(require_session)):
     """Aggregated vote results — admin only."""
     pool = await get_pool()
 

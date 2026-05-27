@@ -171,6 +171,7 @@ function VoteBar({ entry, rank }: { entry: VoteEntry; rank: number }) {
 // ── Main page ─────────────────────────────────────────────────────
 export default function VotesPage() {
   const { t }   = useT()
+  const user    = useUserStore((s) => s.user)
   const isAdmin = useUserStore((s) => s.isAdmin())
 
   const [players,    setPlayers]    = useState<Player[]>([])
@@ -228,7 +229,7 @@ export default function VotesPage() {
     if (section === 'results') loadResults()
   }, [section])
 
-  if (!isAdmin) return <Navigate to="/" replace />
+  if (!user) return <Navigate to="/auth" replace />
 
   const pickedCount = Object.keys(showPicks).length
   const mvpPlayer   = players.find((p) => p.id === mvpId) ?? null
@@ -308,7 +309,7 @@ export default function VotesPage() {
       <div>
         <h1 className="text-3xl md:text-4xl font-black">{t('votes_title')}</h1>
         <p className="mt-1 text-white/40 text-sm">
-          {t('votes_subtitle')}
+          {t('votes_subtitle_public')}
         </p>
       </div>
 
@@ -340,16 +341,18 @@ export default function VotesPage() {
             </span>
           )}
         </button>
-        <button
-          onClick={() => setSection('results')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl border text-sm font-bold transition-all ${
-            section === 'results'
-              ? 'border-purple-400/30 bg-purple-400/10 text-purple-300'
-              : 'border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
-          }`}
-        >
-          <BarChart2 size={14} /> {t('votes_tab_results')}
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => setSection('results')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-2xl border text-sm font-bold transition-all ${
+              section === 'results'
+                ? 'border-purple-400/30 bg-purple-400/10 text-purple-300'
+                : 'border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <BarChart2 size={14} /> {t('votes_tab_results')}
+          </button>
+        )}
       </div>
 
       {/* ── Loading / error ── */}

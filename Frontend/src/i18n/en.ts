@@ -351,6 +351,7 @@ export const en: Record<TranslationKey, string> = {
   // ── Votes page ─────────────────────────────────────────────────
   votes_title:           'Nominations',
   votes_subtitle:        'Tournament MVP and showmatch lineup · admins only',
+  votes_subtitle_public: 'Vote for Tournament MVP and pick the showmatch lineup',
   votes_tab_mvp:         'MVP',
   votes_tab_show:        'Showmatch',
   votes_tab_results:     'Results',
