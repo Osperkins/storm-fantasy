@@ -1,18 +1,9 @@
-import { useLanguageStore } from '../store/languageStore'
 import { ru, type TranslationKey } from './ru'
-import { en } from './en'
 
-const translations = { ru, en }
-
-/** Returns a `t(key, vars?)` function bound to the current language. */
+/** Returns a `t(key, vars?)` function that always uses the Russian locale. */
 export function useT() {
-  const lang = useLanguageStore((s) => s.lang)
-
   const t = (key: TranslationKey, vars?: Record<string, string | number>): string => {
-    const dict = translations[lang]
-    let text: string = (dict as Record<string, string>)[key]
-      ?? (translations.ru as Record<string, string>)[key]
-      ?? key
+    let text: string = (ru as Record<string, string>)[key] ?? key
 
     if (vars) {
       Object.entries(vars).forEach(([k, v]) => {
@@ -22,7 +13,7 @@ export function useT() {
     return text
   }
 
-  return { t, lang }
+  return { t }
 }
 
 export type { TranslationKey }

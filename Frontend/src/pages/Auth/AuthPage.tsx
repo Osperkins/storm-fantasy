@@ -14,7 +14,6 @@ import { useUserStore } from '../../store/userStore'
 import * as authApi from '../../services/auth/api'
 import SocialLinks from '../../components/layout/SocialLinks'
 import { useT } from '../../i18n'
-import { useLanguageStore } from '../../store/languageStore' // kept for lang-dependent strings below
 
 const FORM_URL = 'https://forms.gle/y3w4edNteGgTs3Pq8'
 
@@ -22,7 +21,6 @@ type Step = 'nickname' | 'create-password' | 'enter-password' | 'reset-password'
 
 export default function AuthPage() {
   const { t } = useT()
-  const lang = useLanguageStore((s) => s.lang)
 
   const [step, setStep]               = useState<Step>('nickname')
   const [login, setLogin]             = useState('')
@@ -183,9 +181,9 @@ export default function AuthPage() {
                 {t('auth_code_hint').split('заполнения формы')[0]}
                 <a href={FORM_URL} target="_blank" rel="noopener noreferrer"
                   className="text-cyan/60 hover:text-cyan underline underline-offset-2 transition-colors">
-                  {lang === 'ru' ? 'заполнения формы' : 'the form'}
+                  заполнения формы
                 </a>
-                {lang === 'ru' ? ' и обновляется каждые 6 часов. Уже заполнил — проверь ЛС от организатора.' : ' and updates every 6 hours. Already filled? Check DMs.'}
+                {' и обновляется каждые 6 часов. Уже заполнил — проверь ЛС от организатора.'}
               </p>
               {error && <Err text={error} />}
               <button
@@ -205,7 +203,7 @@ export default function AuthPage() {
               <div>
                 <h2 className="text-xl font-black">{t('auth_enter_pwd_title')}</h2>
                 <p className="text-sm text-white/40 mt-1">
-                  {lang === 'ru' ? 'Аккаунт ' : 'Account '}<span className="text-cyan font-semibold">{displayLogin}</span>
+                  {'Аккаунт '}<span className="text-cyan font-semibold">{displayLogin}</span>
                 </p>
               </div>
               <PwdField label={t('auth_pwd_label')} value={password}
@@ -237,7 +235,7 @@ export default function AuthPage() {
               <div>
                 <h2 className="text-xl font-black">{t('auth_reset_pwd_title')}</h2>
                 <p className="text-sm text-white/40 mt-1">
-                  {lang === 'ru' ? 'Аккаунт ' : 'Account '}<span className="text-cyan font-semibold">{displayLogin}</span>
+                  {'Аккаунт '}<span className="text-cyan font-semibold">{displayLogin}</span>
                 </p>
               </div>
               <PwdField label={t('auth_new_pwd_label')} value={password}
@@ -282,10 +280,8 @@ export default function AuthPage() {
             </div>
 
             <p className="text-sm text-white/70 leading-relaxed">
-              {lang === 'ru'
-                ? <>{t('auth_code_info_updates').replace('Код обновляется ', '')}{' '}<span className="text-cyan font-semibold">каждые 6 часов</span>.</>
-                : <>{t('auth_code_info_updates')}</>
-              }
+              {t('auth_code_info_updates').replace('Код обновляется ', '')}{' '}
+              <span className="text-cyan font-semibold">каждые 6 часов</span>.
             </p>
 
             <p className="text-sm text-white/45 leading-relaxed">
