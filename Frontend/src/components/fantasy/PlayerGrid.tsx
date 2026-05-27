@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { Player } from '../../types/player'
 import { fetchPlayers } from '../../api/playersApi'
 import { useFantasyStore } from '../../store/fantasyStore'
+import { isFantasyLockedForDay } from '../../config/tournament'
+import { useTournamentStore } from '../../store/tournamentStore'
 import PlayerCard from './PlayerCard'
 import PlayerFilters from './PlayerFilters'
 import Loader from '../ui/Loader'
@@ -21,9 +23,11 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
   const [role, setRole]       = useState('All')
   const [sort, setSort]       = useState('mmr')
 
-  const currentDay        = useFantasyStore((s) => s.currentDay)
-  const refreshPoints     = useFantasyStore((s) => s.refreshPoints)
+  const currentDay         = useFantasyStore((s) => s.currentDay)
+  const refreshPoints      = useFantasyStore((s) => s.refreshPoints)
   const hydrateFromBackend = useFantasyStore((s) => s.hydrateFromBackend)
+  const adminLocked        = useTournamentStore((s) => s.fantasyLocked)
+  const dayLocked          = adminLocked || isFantasyLockedForDay(currentDay as 1 | 2)
 
   // Track whether we've already fetched the roster from the backend for the
   // current day. Resets to false when currentDay changes (new useEffect call).
@@ -99,7 +103,7 @@ export default memo(function PlayerGrid({ onPlayersLoaded, externalRole }: Props
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-2 p-2">
           {filtered.map((player) => (
-            <PlayerCard key={player.id} player={player} />
+            <PlayerCard key={player.id} player={player} locked={dayLocked} />
           ))}
         </div>
       )}

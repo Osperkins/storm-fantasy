@@ -12,6 +12,7 @@ import AdminPage       from '../pages/Admin/AdminPage'
 import ViewUserPage    from '../pages/Admin/ViewUserPage'
 import RulesPage       from '../pages/Rules/RulesPage'
 import VotesPage       from '../pages/Votes/VotesPage'
+import SharePage       from '../pages/Share/SharePage'
 import ProtectedRoute  from '../guards/ProtectedRoute'
 
 // Standalone 404 page — rendered by the catch-all '*' route
@@ -107,7 +108,8 @@ function ErrorBoundary() {
 }
 
 export const router = createBrowserRouter([
-  { path: '/auth', element: <AuthPage />, errorElement: <ErrorBoundary /> },
+  { path: '/auth',           element: <AuthPage />,  errorElement: <ErrorBoundary /> },
+  { path: '/share/:nickname', element: <SharePage />, errorElement: <ErrorBoundary /> },
 
   {
     path: '/',

@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Crown, Star, Trophy, Target } from 'lucide-react'
+import { Crown, Star, Trophy, Target, Share2, Check } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
@@ -94,6 +94,17 @@ export default function ProfilePage() {
 
   useEffect(() => { fetchLeaderboard() }, [fetchLeaderboard])
 
+  const [shareCopied, setShareCopied] = useState(false)
+
+  const handleShare = () => {
+    if (!user) return
+    const url = `${window.location.origin}/share/${encodeURIComponent(user.login)}`
+    navigator.clipboard.writeText(url).then(() => {
+      setShareCopied(true)
+      setTimeout(() => setShareCopied(false), 2000)
+    })
+  }
+
   if (!user) return <Navigate to="/auth" replace />
 
   const myEntry            = entries.find((e) => e.login === user.login)
@@ -135,6 +146,13 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
+        <button
+          onClick={handleShare}
+          title="Поделиться ростером"
+          className="flex items-center gap-2 px-3 py-2 rounded-2xl border border-white/10 bg-white/5 text-white/50 text-sm hover:text-white hover:bg-white/10 transition-all flex-shrink-0"
+        >
+          {shareCopied ? <><Check size={14} className="text-green-400" /> Скопировано</> : <><Share2 size={14} /> Поделиться</>}
+        </button>
       </div>
 
       {/* ── Score summary ── */}

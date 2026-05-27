@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
-import { Plus, Check, Star, Swords, Target, Shield, Sparkles } from 'lucide-react'
+import { Plus, Check, Star, Swords, Target, Shield, Sparkles, Lock } from 'lucide-react'
 import { getCountryCode } from '../../utils/getCountryCode'
 import type { Player } from '../../types/player'
 import { useFantasyStore } from '../../store/fantasyStore'
@@ -8,9 +8,11 @@ import { selectRoster } from '../../store/fantasyStore'
 
 interface Props {
   player: Player
+  /** When true, the card shows a lock overlay and add is disabled. */
+  locked?: boolean
 }
 
-export default memo(function PlayerCard({ player }: Props) {
+export default memo(function PlayerCard({ player, locked = false }: Props) {
   const addPlayer = useFantasyStore((s) => s.addPlayer)
   const exists = useFantasyStore(
     useCallback((s) => selectRoster(s).some((p) => p.id === player.id), [player.id])
@@ -69,11 +71,19 @@ export default memo(function PlayerCard({ player }: Props) {
       }
       transition={{ duration: 0.38, ease: [0.34, 1.56, 0.64, 1] }}
       className={`panel-highlight relative overflow-hidden rounded-2xl border transition-all ${
-        exists
-          ? 'border-green-500/40 bg-green-500/5'
-          : 'border-white/5 bg-black/30 backdrop-blur-xl hover:border-cyan/20 hover:shadow-[0_0_22px_rgba(0,229,255,0.1)]'
+        locked
+          ? 'border-white/5 bg-black/30 backdrop-blur-xl opacity-60 cursor-not-allowed'
+          : exists
+            ? 'border-green-500/40 bg-green-500/5'
+            : 'border-white/5 bg-black/30 backdrop-blur-xl hover:border-cyan/20 hover:shadow-[0_0_22px_rgba(0,229,255,0.1)]'
       }`}
     >
+      {/* Lock overlay */}
+      {locked && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/20 backdrop-blur-[1px] rounded-2xl">
+          <Lock size={18} className="text-white/30" />
+        </div>
+      )}
       <div className="absolute inset-0 bg-gradient-to-br from-cyan/5 to-orange/5 opacity-0 hover:opacity-100 transition-all" />
 
       <div className="relative p-3">
@@ -137,16 +147,18 @@ export default memo(function PlayerCard({ player }: Props) {
 
           {/* Add button */}
           <button
-            disabled={exists}
-            onClick={() => addPlayer(player)}
-            aria-label={exists ? 'Already in roster' : `Add ${player.nickname}`}
+            disabled={exists || locked}
+            onClick={() => !locked && addPlayer(player)}
+            aria-label={locked ? 'Roster locked' : exists ? 'Already in roster' : `Add ${player.nickname}`}
             className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all flex-shrink-0 ${
-              exists
-                ? 'bg-green-500/20 text-green-300 cursor-default'
-                : 'bg-cyan/10 text-cyan hover:bg-cyan/20 active:scale-95'
+              locked
+                ? 'bg-white/5 text-white/20 cursor-not-allowed'
+                : exists
+                  ? 'bg-green-500/20 text-green-300 cursor-default'
+                  : 'bg-cyan/10 text-cyan hover:bg-cyan/20 active:scale-95'
             }`}
           >
-            {exists ? <Check size={16} /> : <Plus size={18} />}
+            {locked ? <Lock size={14} /> : exists ? <Check size={16} /> : <Plus size={18} />}
           </button>
         </div>
       </div>
