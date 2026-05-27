@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { Crown, Star, Trophy, Target, Share2, Check } from 'lucide-react'
+import { Crown, Star, Trophy, Target, Share2, Check, ArrowRight, Plus, Minus } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useFantasyStore, selectDays } from '../../store/fantasyStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
@@ -118,6 +118,19 @@ export default function ProfilePage() {
 
   const fantasyTotal = day1.totalPoints + day2.totalPoints
 
+  // Compute Day 1 → Day 2 diff (only when both days have players)
+  const rosterDiff = useMemo(() => {
+    if (day1.roster.length === 0 || day2.roster.length === 0) return null
+    const ids1 = new Set(day1.roster.map((p) => p.id))
+    const ids2 = new Set(day2.roster.map((p) => p.id))
+    const added   = day2.roster.filter((p) => !ids1.has(p.id))
+    const removed = day1.roster.filter((p) => !ids2.has(p.id))
+    const captain1 = day1.captainId
+    const captain2 = day2.captainId
+    const captainChanged = captain1 !== captain2
+    return { added, removed, captainChanged, captain1, captain2 }
+  }, [day1, day2])
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -200,6 +213,40 @@ export default function ProfilePage() {
           />
         </div>
       </section>
+
+      {/* ── Day 1 → Day 2 diff ── */}
+      {rosterDiff && (rosterDiff.added.length > 0 || rosterDiff.removed.length > 0 || rosterDiff.captainChanged) && (
+        <section>
+          <h2 className="text-xl font-black mb-3 flex items-center gap-2">
+            <ArrowRight size={18} className="text-cyan" />
+            Изменения Д1 → Д2
+          </h2>
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-4 flex flex-wrap gap-3">
+            {rosterDiff.removed.map((p) => (
+              <div key={p.id} className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border border-red-500/20 bg-red-500/5 text-sm text-red-400">
+                <Minus size={11} className="flex-shrink-0" />
+                <span className="font-semibold truncate max-w-[100px]">{p.nickname}</span>
+              </div>
+            ))}
+            {rosterDiff.added.map((p) => (
+              <div key={p.id} className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border border-green-500/20 bg-green-500/5 text-sm text-green-400">
+                <Plus size={11} className="flex-shrink-0" />
+                <span className="font-semibold truncate max-w-[100px]">{p.nickname}</span>
+              </div>
+            ))}
+            {rosterDiff.captainChanged && (
+              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border border-yellow-400/20 bg-yellow-400/5 text-sm text-yellow-300">
+                <Crown size={11} className="flex-shrink-0" />
+                <span className="font-semibold">
+                  {day2.roster.find((p) => p.id === rosterDiff.captain2)?.nickname ?? '?'}
+                </span>
+                <span className="text-yellow-400/50 text-xs">новый капитан</span>
+              </div>
+            )}
+            {rosterDiff.added.length === 0 && rosterDiff.removed.length === 0 && rosterDiff.captainChanged && null}
+          </div>
+        </section>
+      )}
 
       {/* ── Prediction score breakdown ── */}
       <section>

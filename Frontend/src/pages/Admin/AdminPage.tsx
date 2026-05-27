@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
-import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, Sparkles, Loader2, BarChart2 } from 'lucide-react'
+import { Lock, Unlock, RefreshCw, Users, Shield, ExternalLink, ChevronDown, ChevronUp, Crown, Star, Target, Save, Database, Calculator, Download, Edit3, AlertCircle, Trash2, Eraser, UserCheck, KeyRound, RotateCcw, Trophy, Eye, Activity, CheckCircle, XCircle, Sparkles, Loader2, BarChart2, X } from 'lucide-react'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { usePredictionsStore } from '../../store/predictionsStore'
@@ -918,6 +918,7 @@ export default function AdminPage() {
   const [users,        setUsers]        = useState<Array<{ nickname: string; role: string; created_at: string | null }>>([])
   const [usersLoading, setUsersLoading] = useState(false)
   const [usersError,   setUsersError]   = useState<string | null>(null)
+  const [usersSearch,  setUsersSearch]  = useState('')
 
   const fetchUsers = useCallback(async () => {
     setUsersLoading(true)
@@ -1207,6 +1208,26 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* Search */}
+        {users.length > 0 && (
+          <div className="relative mb-3">
+            <input
+              type="text"
+              placeholder="Поиск по нику…"
+              value={usersSearch}
+              onChange={(e) => setUsersSearch(e.target.value)}
+              className="w-full pl-3 pr-8 py-2 rounded-xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-cyan/30 transition-all"
+            />
+            {usersSearch && (
+              <button onClick={() => setUsersSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/25 hover:text-white/60"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        )}
+
         {usersLoading && users.length === 0 ? (
           <div className="text-white/30 text-sm">Загрузка…</div>
         ) : users.length === 0 ? (
@@ -1214,10 +1235,16 @@ export default function AdminPage() {
         ) : (() => {
           // API returns newest-first (ORDER BY created_at DESC).
           // Show first 5 by default (= most recently registered).
-          const displayedUsers = showAllUsers ? users : users.slice(0, 5)
-          const hiddenCount    = users.length - 5
+          const filteredUsers  = usersSearch
+            ? users.filter((u) => u.nickname.toLowerCase().includes(usersSearch.toLowerCase()))
+            : users
+          const displayedUsers = showAllUsers ? filteredUsers : filteredUsers.slice(0, 5)
+          const hiddenCount    = filteredUsers.length - 5
           return (
             <div className="space-y-1">
+              {filteredUsers.length === 0 && (
+                <div className="text-xs text-white/30 py-2 text-center">Никого не нашлось</div>
+              )}
               {displayedUsers.map((u, i) => (
                 <div
                   key={u.nickname}
@@ -1273,7 +1300,7 @@ export default function AdminPage() {
                   )}
                 </div>
               ))}
-              {users.length > 5 && (
+              {filteredUsers.length > 5 && !usersSearch && (
                 <button
                   onClick={() => setShowAllUsers((v) => !v)}
                   className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"

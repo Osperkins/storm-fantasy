@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { useThemeStore } from '../../store/themeStore'
+import { useLanguageStore } from '../../store/languageStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import SocialLinks from './SocialLinks'
@@ -28,6 +29,8 @@ export default function Topbar() {
   const theme       = useThemeStore((s) => s.theme)
   const toggleTheme = useThemeStore((s) => s.toggle)
   const isLight     = theme === 'light'
+  const lang    = useLanguageStore((s) => s.lang)
+  const setLang = useLanguageStore((s) => s.setLang)
 
   const titleKey = PAGE_TITLE_KEYS[location.pathname]
   const title = titleKey ? t(titleKey) : ''
@@ -49,8 +52,8 @@ export default function Topbar() {
 
       <div className="flex items-center gap-2">
 
-        {/* Language switcher — скрыт до полного перевода */}
-        {/* <div className="flex items-center rounded-xl border border-white/10 overflow-hidden">
+        {/* Language switcher */}
+        <div className="flex items-center rounded-xl border border-white/10 overflow-hidden">
           {(['ru', 'en'] as const).map((l) => (
             <button
               key={l}
@@ -64,7 +67,7 @@ export default function Topbar() {
               {l.toUpperCase()}
             </button>
           ))}
-        </div> */}
+        </div>
 
         {/* Social links — скрыты на мобиле */}
         <div className="hidden md:flex">
