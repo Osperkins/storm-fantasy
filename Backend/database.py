@@ -124,18 +124,34 @@ CREATE TABLE IF NOT EXISTS event_rolls (
 );
 
 -- Event condition results: admin marks whether each rolled event's condition was met.
+-- player_id = 0 is the legacy role-level fallback; real player IDs are used for
+-- per-player tracking (e.g. two Support players each have their own row).
 -- source: 'pending' | 'auto' | 'manual'
 -- met: NULL = not yet decided, TRUE/FALSE = resolved
 CREATE TABLE IF NOT EXISTS event_results (
     user_id   TEXT     NOT NULL,
     day       SMALLINT NOT NULL,
     role      TEXT     NOT NULL,
+    player_id INTEGER  NOT NULL DEFAULT 0,
     met       BOOLEAN  DEFAULT NULL,
     source    TEXT     NOT NULL DEFAULT 'pending',
     marked_by TEXT,
     marked_at TIMESTAMPTZ DEFAULT NOW(),
-    PRIMARY KEY (user_id, day, role)
+    PRIMARY KEY (user_id, day, role, player_id)
 );
+
+-- Migration: add player_id column to event_results if it was created without it.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'event_results' AND column_name = 'player_id'
+    ) THEN
+        ALTER TABLE event_results ADD COLUMN player_id INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE event_results DROP CONSTRAINT event_results_pkey;
+        ALTER TABLE event_results ADD PRIMARY KEY (user_id, day, role, player_id);
+    END IF;
+END$$;
 
 -- Fix #14: older databases were created before the UNIQUE constraint was
 -- added to player_match_stats.  DO block makes this idempotent — it only

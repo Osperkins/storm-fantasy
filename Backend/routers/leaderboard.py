@@ -135,8 +135,10 @@ async def _calc_roster_pts(
         player_ids,
     )
 
-    # Build role → multiplier map from event_rolls + event_results
-    role_mult: dict[str, float] = {}
+    # Build per-player multiplier map from event_rolls + event_results.
+    # Each player gets their own multiplier so two Supports can independently
+    # receive or miss the buff based on their individual condition result.
+    player_mult: dict[int, float] = {}
     if user_id:
         roll_row = await pool.fetchrow(
             "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
@@ -144,12 +146,16 @@ async def _calc_roster_pts(
         )
         if roll_row:
             rolls: dict = json.loads(roll_row["rolls"])
+            # Load per-player results (player_id > 0) and legacy role-level fallbacks (player_id = 0)
             result_rows = await pool.fetch(
-                "SELECT role, met FROM event_results "
+                "SELECT role, player_id, met FROM event_results "
                 "WHERE user_id = $1 AND day = $2 AND met IS NOT NULL",
                 user_id, day,
             )
-            result_map = {r["role"]: bool(r["met"]) for r in result_rows}
+            # (role, player_id) → met
+            per_player_met: dict[tuple[str, int], bool] = {
+                (r["role"], int(r["player_id"])): bool(r["met"]) for r in result_rows
+            }
 
             for role, roll_data in rolls.items():
                 if not isinstance(roll_data, dict):
@@ -157,20 +163,27 @@ async def _calc_roster_pts(
                 chosen = roll_data.get("chosen")
                 if not chosen:
                     continue
-                met = result_map.get(role)
-                if met is None:
-                    continue
                 pct      = int(chosen.get("pct", 0))
                 evt_type = chosen.get("type", "neutral")
-                mult     = _apply_event_multiplier(1.0, evt_type, pct, met)
-                role_mult[role] = mult
+
+                # Apply to each player in the roster whose role matches
+                for row in rows:
+                    if row["role"] != role:
+                        continue
+                    pid = int(row["id"])
+                    # Per-player result first; role-level (player_id=0) as legacy fallback
+                    met = per_player_met.get((role, pid))
+                    if met is None:
+                        met = per_player_met.get((role, 0))
+                    if met is None:
+                        continue
+                    player_mult[pid] = _apply_event_multiplier(1.0, evt_type, pct, met)
 
     total = 0.0
     for row in rows:
         pts = float(row["pts"] or 0)
-        # Apply event multiplier by the player's role
-        mult = role_mult.get(row["role"], 1.0)
-        pts  = pts * mult
+        # Per-player event multiplier (defaults to 1.0 = no buff/debuff)
+        pts  = pts * player_mult.get(int(row["id"]), 1.0)
         # Captain bonus applied on top of event-adjusted pts
         if captain_id and row["id"] == captain_id:
             pts *= 2

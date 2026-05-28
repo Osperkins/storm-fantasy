@@ -466,10 +466,11 @@ async def clear_user_rolls(
 # ════════════════════════════════════════════════════════════════════════════
 
 class ConditionResultBody(BaseModel):
-    user_id: str
-    day:     int
-    role:    str
-    met:     Optional[bool]   # None = reset to auto
+    user_id:   str
+    day:       int
+    role:      str
+    player_id: Optional[int] = None   # None / 0 = legacy role-level; real pid = per-player
+    met:       Optional[bool]          # None = reset to auto
 
 
 @router.get("/condition-status")
@@ -555,12 +556,13 @@ async def get_condition_status(
         for r in stats_rows
     }
 
-    # ── 5. Load manual overrides ─────────────────────────────────────────────
+    # ── 5. Load per-player (and legacy role-level) overrides ────────────────
     result_rows = await pool.fetch(
-        "SELECT user_id, role, met, source FROM event_results WHERE day = $1", day,
+        "SELECT user_id, role, player_id, met, source FROM event_results WHERE day = $1", day,
     )
-    result_map: dict[tuple[str, str], dict] = {
-        (r["user_id"], r["role"]): {"met": r["met"], "source": r["source"]}
+    # Key: (user_id, role, player_id)  — player_id=0 is the legacy role-level fallback
+    result_map: dict[tuple[str, str, int], dict] = {
+        (r["user_id"], r["role"], int(r["player_id"])): {"met": r["met"], "source": r["source"]}
         for r in result_rows
     }
 
@@ -598,43 +600,56 @@ async def get_condition_status(
                 }
                 continue
 
-            # Build per-player entries (supports multiple players sharing the same role)
+            # Build per-player entries — each player carries their own condition result
             pids = role_to_players.get(role, [])
             player_entries = []
             for pid in pids:
                 pstats = stats_map.get(pid)
                 pnick  = player_info[pid]["nickname"] if pid in player_info else None
+
+                # Auto-check for this individual player
                 indiv_auto: Optional[bool] = None
                 if pstats is not None:
                     indiv_auto = check_condition(chosen["event_id"], pstats)
+
+                # Per-player override (falls back to role-level override at player_id=0)
+                override = (
+                    result_map.get((user_id, role, pid)) or
+                    result_map.get((user_id, role, 0))
+                )
+                indiv_manual: Optional[bool] = override["met"]     if override else None
+                indiv_source: str            = override["source"]  if override else (
+                    "auto" if indiv_auto is not None else "pending"
+                )
+                indiv_final:  Optional[bool] = indiv_manual if indiv_manual is not None else indiv_auto
+
                 player_entries.append({
                     "player_id":              pid,
                     "player_nickname":        pnick,
                     "player_stats":           pstats,
                     "individual_auto_result": indiv_auto,
+                    "manual_result":          indiv_manual,
+                    "final_result":           indiv_final,
+                    "source":                 indiv_source,
                 })
 
-            # OR logic: condition met if ANY player meets it
-            true_results  = [e for e in player_entries if e["individual_auto_result"] is True]
-            false_results = [e for e in player_entries if e["individual_auto_result"] is False]
-            if true_results:
-                auto_result: Optional[bool] = True
-            elif false_results:
-                auto_result = False
-            else:
-                auto_result = None  # all checkers returned None (manual required) or no players
+            # Top-level auto/final (backward compat summary fields — OR of individual results)
+            indiv_autos  = [e["individual_auto_result"] for e in player_entries]
+            indiv_finals = [e["final_result"]           for e in player_entries]
+            auto_result:  Optional[bool] = True if True in indiv_autos  else (False if False in indiv_autos  else None)
+            final_result: Optional[bool] = True if True in indiv_finals else (False if False in indiv_finals else None)
+            source: str = (
+                "manual" if any(e["source"] == "manual" for e in player_entries) else
+                "auto"   if any(e["source"] == "auto"   for e in player_entries) else
+                "pending"
+            )
+            manual_result: Optional[bool] = None  # individual per-player, not role-level
 
-            # Backwards-compat single-player fields (first player)
+            # Backwards-compat single fields (first player)
             first  = player_entries[0] if player_entries else None
             pid    = first["player_id"]       if first else None
             pstats = first["player_stats"]    if first else None
             pnick  = first["player_nickname"] if first else None
-
-            # Manual override
-            override = result_map.get((user_id, role))
-            manual_result: Optional[bool] = override["met"] if override else None
-            source: str = override["source"] if override else ("auto" if auto_result is not None else "pending")
-            final_result: Optional[bool] = manual_result if manual_result is not None else auto_result
 
             roles_out[role] = {
                 "player_id":       pid,
@@ -679,28 +694,29 @@ async def set_condition_result(
 
     pool = await get_pool()
     admin_nick = admin.get("nickname", "admin")
+    eff_pid = body.player_id if body.player_id is not None else 0
 
     if body.met is None:
-        # Reset: delete the row so auto-check result prevails
+        # Reset: delete the specific (role, player_id) row so auto result prevails
         await pool.execute(
-            "DELETE FROM event_results WHERE user_id = $1 AND day = $2 AND role = $3",
-            body.user_id, body.day, body.role,
+            "DELETE FROM event_results WHERE user_id = $1 AND day = $2 AND role = $3 AND player_id = $4",
+            body.user_id, body.day, body.role, eff_pid,
         )
-        return {"ok": True, "action": "reset", "user_id": body.user_id, "day": body.day, "role": body.role}
+        return {"ok": True, "action": "reset", "user_id": body.user_id, "day": body.day, "role": body.role, "player_id": eff_pid}
 
     await pool.execute(
         """
-        INSERT INTO event_results (user_id, day, role, met, source, marked_by, marked_at)
-        VALUES ($1, $2, $3, $4, 'manual', $5, NOW())
-        ON CONFLICT (user_id, day, role) DO UPDATE
+        INSERT INTO event_results (user_id, day, role, player_id, met, source, marked_by, marked_at)
+        VALUES ($1, $2, $3, $4, $5, 'manual', $6, NOW())
+        ON CONFLICT (user_id, day, role, player_id) DO UPDATE
           SET met       = EXCLUDED.met,
               source    = 'manual',
               marked_by = EXCLUDED.marked_by,
               marked_at = NOW()
         """,
-        body.user_id, body.day, body.role, body.met, admin_nick,
+        body.user_id, body.day, body.role, eff_pid, body.met, admin_nick,
     )
-    return {"ok": True, "action": "set", "met": body.met, "user_id": body.user_id, "day": body.day, "role": body.role}
+    return {"ok": True, "action": "set", "met": body.met, "user_id": body.user_id, "day": body.day, "role": body.role, "player_id": eff_pid}
 
 
 @router.post("/auto-check")
@@ -760,11 +776,11 @@ async def auto_check_conditions(
         for r in stats_rows
     }
 
-    # Load existing manual overrides (skip them)
+    # Load existing manual overrides per player — skip those during auto-check
     manual_rows = await pool.fetch(
-        "SELECT user_id, role FROM event_results WHERE day = $1 AND source = 'manual'", day,
+        "SELECT user_id, role, player_id FROM event_results WHERE day = $1 AND source = 'manual'", day,
     )
-    manual_set: set[tuple[str, str]] = {(r["user_id"], r["role"]) for r in manual_rows}
+    manual_set: set[tuple[str, str, int]] = {(r["user_id"], r["role"], int(r["player_id"])) for r in manual_rows}
 
     checked = 0
     skipped_no_checker = 0
@@ -789,39 +805,34 @@ async def auto_check_conditions(
             if not chosen:
                 continue
 
-            if (user_id, role) in manual_set:
-                skipped_manual += 1
-                continue
-
-            # Check condition against ALL players of this role; condition met if ANY passes (OR)
+            # Check each player individually — write one event_results row per player
             pids = role_to_pids.get(role, [])
-            individual: list[Optional[bool]] = []
             for pid in pids:
+                # Skip if this specific (role, player_id) already has a manual override
+                if (user_id, role, pid) in manual_set or (user_id, role, 0) in manual_set:
+                    skipped_manual += 1
+                    continue
+
                 stats = stats_map.get(pid)
-                if stats is not None:
-                    individual.append(check_condition(chosen["event_id"], stats))
+                if stats is None:
+                    skipped_no_checker += 1
+                    continue
 
-            true_res  = [r for r in individual if r is True]
-            false_res = [r for r in individual if r is False]
-            if true_res:
-                overall_result: Optional[bool] = True
-            elif false_res:
-                overall_result = False
-            else:
-                # No checker available for any player (all returned None) or no players found
-                skipped_no_checker += 1
-                continue
+                result = check_condition(chosen["event_id"], stats)
+                if result is None:
+                    skipped_no_checker += 1
+                    continue
 
-            await pool.execute(
-                """
-                INSERT INTO event_results (user_id, day, role, met, source, marked_by, marked_at)
-                VALUES ($1, $2, $3, $4, 'auto', 'system', NOW())
-                ON CONFLICT (user_id, day, role) DO UPDATE
-                  SET met = EXCLUDED.met, source = 'auto',
-                      marked_by = 'system', marked_at = NOW()
-                """,
-                user_id, day, role, overall_result,
-            )
-            checked += 1
+                await pool.execute(
+                    """
+                    INSERT INTO event_results (user_id, day, role, player_id, met, source, marked_by, marked_at)
+                    VALUES ($1, $2, $3, $4, $5, 'auto', 'system', NOW())
+                    ON CONFLICT (user_id, day, role, player_id) DO UPDATE
+                      SET met = EXCLUDED.met, source = 'auto',
+                          marked_by = 'system', marked_at = NOW()
+                    """,
+                    user_id, day, role, pid, result,
+                )
+                checked += 1
 
     return {"ok": True, "checked": checked, "skipped_no_checker": skipped_no_checker, "skipped_manual_override": skipped_manual}
