@@ -29,7 +29,7 @@ from database import get_pool
 from rate_limit import limiter
 from services.redis_cache import get_redis
 from data.events_pool import EVENTS_POOL, get_role_pool, get_event_by_id, ROLES
-from data.event_conditions import check_condition
+from data.event_conditions import EVENT_CONDITIONS, check_condition
 from config import is_day_time_locked
 
 _POOL_CUSTOM_KEY = "events:pool:custom"   # Redis: {str(event_id): {name?, desc?}}
