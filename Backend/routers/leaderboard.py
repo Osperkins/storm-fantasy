@@ -35,7 +35,8 @@ router = APIRouter()
 
 
 @router.get("")
-async def get_leaderboard():
+@limiter.limit("120/minute")
+async def get_leaderboard(request: Request):
     cached = await cache_get("leaderboard")
     if cached:
         return cached
@@ -381,7 +382,8 @@ async def recalculate_all_rosters(request: Request, _: dict = Depends(require_ad
 
 
 @router.post("/admin/delete-roster")
-async def delete_roster(body: AdminDeleteRosterRequest, _: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def delete_roster(request: Request, body: AdminDeleteRosterRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: completely remove all roster rows for a user (e.g. accidental stub).
     Body: { "user_id": "..." }
@@ -495,7 +497,8 @@ async def update_scores(request: Request, body: AdminScoreUpdate, _: dict = Depe
 
 
 @router.get("/roster/{day}")
-async def get_my_roster(day: int, session: dict = Depends(require_session)):
+@limiter.limit("30/minute")
+async def get_my_roster(request: Request, day: int, session: dict = Depends(require_session)):
     """
     Return the current user's roster for the given day so the frontend can
     restore it after login on a fresh device (localStorage is empty there).
@@ -524,7 +527,8 @@ async def get_my_roster(day: int, session: dict = Depends(require_session)):
 
 
 @router.get("/user-roster/{user_id}")
-async def get_user_roster(user_id: str):
+@limiter.limit("60/minute")
+async def get_user_roster(request: Request, user_id: str):
     """
     Public: return a user's submitted rosters (Day 1 and/or Day 2) with
     player names and captain highlighted.  Used by the leaderboard expand panel.

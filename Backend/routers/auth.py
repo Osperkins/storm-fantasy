@@ -230,13 +230,16 @@ async def login(request: Request, body: AuthLoginRequest, response: Response):
 
 
 @router.get("/me", response_model=AuthResponse)
-async def me(session: dict = Depends(require_session)):
+@limiter.limit("60/minute")
+async def me(request: Request, session: dict = Depends(require_session)):
     """Return current session user (used on page load to restore auth state)."""
     return AuthResponse(nickname=session["nickname"], role=session["role"])
 
 
 @router.post("/logout")
+@limiter.limit("30/minute")
 async def logout(
+    request: Request,
     response: Response,
     session_id: str | None = Cookie(default=None, alias=COOKIE_NAME),
 ):
@@ -270,7 +273,8 @@ async def list_users(request: Request, _: dict = Depends(require_admin)):
 
 
 @router.post("/admin/set-password")
-async def admin_set_password(body: AdminSetPasswordRequest, _: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def admin_set_password(request: Request, body: AdminSetPasswordRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: set a new password for any user.
     Does NOT require REGISTRATION_CODE — uses admin session instead.
@@ -292,7 +296,8 @@ async def admin_set_password(body: AdminSetPasswordRequest, _: dict = Depends(re
 
 
 @router.post("/admin/delete-user")
-async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def delete_user(request: Request, body: AdminDeleteUserRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: permanently delete a user account and all their rosters.
     Body: { "nickname": "..." }
@@ -327,7 +332,8 @@ async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_ad
 
 
 @router.post("/admin/set-role")
-async def admin_set_role(body: AdminSetRoleRequest, _: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def admin_set_role(request: Request, body: AdminSetRoleRequest, _: dict = Depends(require_admin)):
     """
     Admin-only: change a user's role in the database.
     Body: { "nickname": "...", "role": "admin" | "player" }
@@ -382,7 +388,8 @@ async def reset_password(request: Request, body: PasswordResetRequest, response:
 
 
 @router.get("/stats")
-async def get_stats():
+@limiter.limit("60/minute")
+async def get_stats(request: Request):
     """Public endpoint: returns registered user count for homepage display."""
     pool = await get_pool()
     count = await pool.fetchval("SELECT COUNT(*) FROM users")
