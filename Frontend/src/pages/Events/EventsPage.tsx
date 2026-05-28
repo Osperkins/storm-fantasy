@@ -1,8 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
-  Zap, RefreshCw, BookOpen, Crown,
-  ChevronDown, ChevronUp, Pencil, X, Check,
+  Zap, RefreshCw, Pencil, X, Check,
   TrendingUp, TrendingDown, Loader2,
 } from 'lucide-react'
 import axios from 'axios'
@@ -49,77 +48,6 @@ const ROLE_STYLE: Record<string, { text: string; border: string; bg: string }> =
 }
 
 const ROLES = ['Carry', 'Mid', 'Offlane', 'Support'] as const
-
-// ── Rules block ────────────────────────────────────────────────────────────────
-
-function EventRulesBlock() {
-  const { t } = useT()
-  const [open, setOpen] = useState(false)
-
-  const rules = [
-    { icon: '🎲', text: t('events_rules_p1') },
-    { icon: '📦', text: t('events_rules_p2') },
-    { icon: '⚡', text: t('events_rules_p3') },
-    { icon: '👑', text: t('events_rules_p4') },
-    { icon: '🔒', text: t('events_rules_p5') },
-  ]
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="rounded-3xl border border-cyan/15 bg-cyan/5 overflow-hidden"
-    >
-      <button
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center gap-3 px-5 py-4 hover:bg-white/[0.02] transition-colors"
-      >
-        <div className="w-8 h-8 rounded-xl bg-cyan/15 border border-cyan/20 flex items-center justify-center flex-shrink-0">
-          <BookOpen size={15} className="text-cyan" />
-        </div>
-        <span className="font-black text-sm text-cyan tracking-wide">{t('events_rules_title')}</span>
-        <span className="ml-auto text-white/30">
-          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </span>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            className="overflow-hidden"
-          >
-            <div className="px-5 pb-5 space-y-3 border-t border-cyan/10">
-              {rules.map(({ icon, text }, i) => (
-                <div key={i} className="flex items-start gap-3 pt-3">
-                  <span className="text-xl flex-shrink-0 leading-none mt-0.5">{icon}</span>
-                  <p className="text-sm text-white/70 leading-relaxed">{text}</p>
-                </div>
-              ))}
-              <div className="mt-4 rounded-2xl bg-black/30 border border-yellow-400/15 p-4">
-                <div className="flex items-center gap-2 mb-3">
-                  <Crown size={14} className="text-yellow-400" />
-                  <span className="text-xs font-bold text-yellow-400 uppercase tracking-wider">Формула капитана</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-sm font-mono">
-                  <span className="px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-white/60">Базовые очки</span>
-                  <span className="text-white/30">→</span>
-                  <span className="px-2 py-1 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400">× (1 ± бонус%)</span>
-                  <span className="text-white/30">→</span>
-                  <span className="px-2 py-1 rounded-lg bg-yellow-400/10 border border-yellow-400/20 text-yellow-400">× 2</span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  )
-}
 
 // ── Pool event card (editable for admins) ──────────────────────────────────────
 
@@ -482,9 +410,6 @@ export default function EventsPage() {
           <p className="text-sm text-white/40 mt-0.5">{t('events_subtitle')}</p>
         </div>
       </motion.div>
-
-      {/* Rules */}
-      <EventRulesBlock />
 
       {/* Full event pool (all 100, admin-editable) */}
       <EventPoolSection isAdmin={isAdmin} />

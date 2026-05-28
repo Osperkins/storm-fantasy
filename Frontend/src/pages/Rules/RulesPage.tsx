@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion'
-import { BookOpen, Swords, Target, Trophy, Crown, Users, Clock } from 'lucide-react'
+import { BookOpen, Swords, Target, Trophy, Crown, Users, Clock, Zap } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { useT } from '../../i18n'
 
 export default function RulesPage() {
@@ -150,6 +151,65 @@ export default function RulesPage() {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* Event rules */}
+      <section>
+        <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+          <Zap size={18} className="text-cyan" /> {t('events_rules_title')}
+        </h2>
+        <p className="text-sm text-white/45 mb-4 leading-relaxed">
+          Система случайных событий добавляет непредсказуемость — каждый день каждому
+          игроку в твоём ростере достаётся событие, которое изменяет его итоговые очки.
+        </p>
+        <div className="space-y-2 mb-4">
+          {([
+            { icon: '🎲', text: t('events_rules_p1') },
+            { icon: '📦', text: t('events_rules_p2') },
+            { icon: '⚡', text: t('events_rules_p3') },
+            { icon: '👑', text: t('events_rules_p4') },
+            { icon: '🔒', text: t('events_rules_p5') },
+          ] as const).map(({ icon, text }, i) => (
+            <div key={i} className="flex items-start gap-3 rounded-2xl border border-white/5 bg-white/[0.02] p-4">
+              <span className="text-xl flex-shrink-0 leading-none mt-0.5">{icon}</span>
+              <p className="text-sm text-white/70 leading-relaxed">{text}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Captain formula */}
+        <div className="rounded-2xl border border-yellow-400/15 bg-yellow-400/5 p-4 mb-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Crown size={14} className="text-yellow-400" />
+            <span className="text-xs font-bold text-yellow-400 uppercase tracking-wider">
+              Формула капитана с событием
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-sm font-mono">
+            <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-white/60">
+              Базовые очки
+            </span>
+            <span className="text-white/30">→</span>
+            <span className="px-2.5 py-1 rounded-lg bg-green-500/10 border border-green-500/20 text-green-400">
+              × (1 ± бонус%)
+            </span>
+            <span className="text-white/30">→</span>
+            <span className="px-2.5 py-1 rounded-lg bg-yellow-400/10 border border-yellow-400/20 text-yellow-400">
+              × 2
+            </span>
+          </div>
+          <p className="text-xs text-white/35 mt-2">
+            Сначала применяется событие, только потом множитель капитана.
+          </p>
+        </div>
+
+        <Link
+          to="/events"
+          className="inline-flex items-center gap-2 text-xs text-cyan/60 hover:text-cyan font-semibold transition-colors"
+        >
+          <Zap size={12} />
+          Смотреть все 100 событий на странице «События» →
+        </Link>
       </section>
 
       {/* Timeline */}
