@@ -39,9 +39,10 @@ import { BestRostersCalculator } from './components/BestRostersCalculator'
 import { RateLimitDashboard }    from './components/RateLimitDashboard'
 import { ManualScoreEditor }     from './components/ManualScoreEditor'
 import { EventConditionsPanel }  from './components/EventConditionsPanel'
+import { MatchesPanel }           from './components/MatchesPanel'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings'
+type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings' | 'matches'
 
 type PlayerEvent = {
   id: number; player_id: number; icon: string; title: string
@@ -305,8 +306,9 @@ export default function AdminPage() {
   // ── Tab definitions ───────────────────────────────────────────────────────────
   const TABS = [
     { id: 'ops'       as AdminTab, label: 'Управление', icon: Shield    },
-    { id: 'users'     as AdminTab, label: 'Участники',  icon: Users     },
+    { id: 'matches'   as AdminTab, label: 'Матчи',      icon: Download  },
     { id: 'buffs'     as AdminTab, label: 'Баффы',      icon: Zap       },
+    { id: 'users'     as AdminTab, label: 'Участники',  icon: Users     },
     { id: 'analytics' as AdminTab, label: 'Аналитика',  icon: BarChart2 },
     { id: 'settings'  as AdminTab, label: 'Настройки',  icon: Settings  },
   ]
@@ -638,7 +640,9 @@ export default function AdminPage() {
           <div className="rounded-2xl border border-white/5 bg-white/[0.015] px-4 py-3">
             <p className="text-sm text-white/50">
               Система эвент-баффов: игроки катают события по 3 варианта на каждую роль и выбирают одно.
-              После матчей — авто-проверка условий и пересчёт очков с учётом баффов / дебаффов.
+              Условия проверяются <span className="text-white/70 font-semibold">автоматически через AI</span> при
+              загрузке матча во вкладке «Матчи». Каждый матч проверяется отдельно — бафф применяется к очкам
+              только тех матчей, где условие выполнено.
             </p>
           </div>
 
@@ -648,6 +652,16 @@ export default function AdminPage() {
           {/* Condition checker + recalculate */}
           <EventConditionsPanel />
 
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: МАТЧИ
+          Match ID input → STRATZ sync → AI condition evaluation
+          ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'matches' && (
+        <div className="space-y-4">
+          <MatchesPanel />
         </div>
       )}
 

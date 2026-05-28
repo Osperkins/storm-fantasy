@@ -153,6 +153,20 @@ BEGIN
     END IF;
 END$$;
 
+-- Per-match AI condition evaluation results.
+-- One row per (player, match, event) — shared across all users who picked the same event.
+-- At scoring time: manual override in event_results > ai result here > inline lambda.
+CREATE TABLE IF NOT EXISTS event_match_results (
+    player_id  BIGINT   NOT NULL,
+    match_id   BIGINT   NOT NULL,
+    event_id   INTEGER  NOT NULL,
+    met        BOOLEAN  NOT NULL,
+    source     TEXT     NOT NULL DEFAULT 'ai',   -- 'ai' | 'lambda'
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (player_id, match_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_emr_player_match ON event_match_results(player_id, match_id);
+
 -- Fix #14: older databases were created before the UNIQUE constraint was
 -- added to player_match_stats.  DO block makes this idempotent — it only
 -- adds the constraint when it doesn't already exist, so re-running init_db()

@@ -25,15 +25,30 @@ interface EventInfo {
   pct:      number
 }
 
+/** Per-match breakdown inside a player entry */
+interface MatchResult {
+  match_id:    number
+  stats:       PlayerStats
+  fantasy_pts: number
+  ai_result:   boolean | null   // from Claude AI evaluation
+  auto_result: boolean | null   // best available (ai ?? lambda)
+}
+
 /** One player's individual condition result inside a role entry */
 interface PlayerEntry {
   player_id:              number | null
   player_nickname:        string | null
+  // Per-match breakdown (new API)
+  has_auto_checker:       boolean
+  matches:                MatchResult[]
+  met_count:              number   // matches where condition was met (or override=true)
+  total_count:            number
+  manual_result:          boolean | null   // day-level admin override (covers ALL matches)
+  final_result:           boolean | null
+  source:                 'ai' | 'auto' | 'manual' | 'pending'
+  // Legacy compat
   player_stats:           PlayerStats | null
-  individual_auto_result: boolean | null   // from auto-checker
-  manual_result:          boolean | null   // admin override for THIS player
-  final_result:           boolean | null   // manual ?? auto
-  source:                 'auto' | 'manual' | 'pending'
+  individual_auto_result: boolean | null
 }
 
 /** Per-role condition block returned by GET /api/events/condition-status */
@@ -73,28 +88,36 @@ function fmtStats(s: PlayerStats): string {
 
 // ── StatusBadge — takes per-player values directly ────────────────────────────
 
-function StatusBadge({ source, finalResult }: { source: string; finalResult: boolean | null }) {
+function StatusBadge({
+  source, finalResult, compact = false,
+}: {
+  source: string; finalResult: boolean | null; compact?: boolean
+}) {
   const isManual = source === 'manual'
+  const isAi     = source === 'ai'
+  const label    = isManual ? 'МАН' : isAi ? 'AI' : 'АВТО'
 
   if (finalResult === true) {
     return (
-      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border
-        ${isManual
+      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${
+        isManual
           ? 'bg-blue-500/15 border-blue-400/25 text-blue-300'
-          : 'bg-green-500/15 border-green-400/25 text-green-300'}`}>
+          : 'bg-green-500/15 border-green-400/25 text-green-300'
+      }`}>
         <CheckCircle size={11} />
-        {isManual ? 'МАН ✓' : 'АВТО ✓'}
+        {!compact && `${label} `}✓
       </span>
     )
   }
   if (finalResult === false) {
     return (
-      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border
-        ${isManual
+      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border ${
+        isManual
           ? 'bg-blue-500/15 border-blue-400/25 text-blue-300'
-          : 'bg-red-500/15 border-red-400/25 text-red-300'}`}>
+          : 'bg-red-500/15 border-red-400/25 text-red-300'
+      }`}>
         <XCircle size={11} />
-        {isManual ? 'МАН ✗' : 'АВТО ✗'}
+        {!compact && `${label} `}✗
       </span>
     )
   }
@@ -207,71 +230,92 @@ function ConditionRow({
         )}
 
         {players.map((p, i) => {
-          const isSaving    = savingFor === p.player_id
-          const pFinal      = p.final_result
-          const pManual     = p.manual_result
-          const pSource     = p.source ?? 'pending'
+          const isSaving = savingFor === p.player_id
+          const pManual  = p.manual_result
+          const pSource  = p.source ?? 'pending'
 
           return (
-            <div key={p.player_id ?? i} className={`flex flex-wrap items-center gap-2 ${
-              multiPlayer ? 'rounded-lg border border-white/[0.04] bg-white/[0.015] px-2 py-1' : ''
+            <div key={p.player_id ?? i} className={`space-y-1 ${
+              multiPlayer ? 'rounded-lg border border-white/[0.04] bg-white/[0.015] px-2 py-1.5' : ''
             }`}>
-              {/* Nickname prefix — only when multiple players share the role */}
+              {/* Nickname + match summary when multiple players share the role */}
               {multiPlayer && (
-                <span className="text-[10px] text-white/40 font-semibold w-[76px] truncate flex-shrink-0">
-                  {p.player_nickname}
-                </span>
+                <div className="flex items-center gap-2 mb-0.5">
+                  <span className="text-[10px] text-white/50 font-bold">{p.player_nickname}</span>
+                  <span className="text-[10px] text-white/30">
+                    {p.met_count}/{p.total_count} матч.
+                  </span>
+                </div>
               )}
 
-              {/* Stats */}
-              {p.player_stats ? (
-                <span className="text-[11px] text-white/40 font-mono flex-1">
-                  {fmtStats(p.player_stats)}
-                </span>
+              {/* Per-match rows */}
+              {p.matches.length > 0 ? (
+                <div className="space-y-0.5">
+                  {p.matches.map((m) => {
+                    const effectiveResult = pManual !== null ? pManual : m.auto_result
+                    const matchSource     = pManual !== null ? 'manual' : (m.ai_result !== null ? 'ai' : 'auto')
+                    return (
+                      <div key={m.match_id} className="flex flex-wrap items-center gap-1.5 py-0.5">
+                        <span className="text-[10px] text-white/25 font-mono flex-shrink-0 w-[66px]">
+                          #{String(m.match_id).slice(-6)}
+                        </span>
+                        <span className="text-[11px] text-white/35 font-mono flex-1 min-w-0 truncate">
+                          {fmtStats(m.stats)}
+                        </span>
+                        <StatusBadge source={matchSource} finalResult={effectiveResult} compact />
+                      </div>
+                    )
+                  })}
+                </div>
               ) : (
-                <span className="text-[11px] text-white/20 flex-1">нет данных матча</span>
+                <span className="text-[11px] text-white/20">нет данных матча — загрузи матч во вкладке «Матчи»</span>
               )}
 
-              {/* Controls */}
-              <div className="flex items-center gap-1.5 ml-auto">
-                <StatusBadge source={pSource} finalResult={pFinal} />
-
-                <button
-                  disabled={isSaving || pManual === true}
-                  onClick={() => setResult(true, p.player_id)}
-                  title="Пометить как выполнено"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
-                    bg-green-500/10 border-green-500/20 text-green-400 hover:bg-green-500/20
-                    disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  {isSaving ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle size={10} />}
-                  Да
-                </button>
-
-                <button
-                  disabled={isSaving || pManual === false}
-                  onClick={() => setResult(false, p.player_id)}
-                  title="Пометить как не выполнено"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
-                    bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20
-                    disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  <XCircle size={10} />
-                  Нет
-                </button>
-
-                {pManual !== null && (
+              {/* Day-level override controls */}
+              <div className="flex items-center gap-1.5 pt-0.5">
+                {!multiPlayer && p.matches.length > 0 && (
+                  <span className="text-[10px] text-white/30 flex-1">
+                    {p.met_count}/{p.total_count} матч. выполнено
+                  </span>
+                )}
+                <div className="flex items-center gap-1 ml-auto">
                   <button
-                    disabled={isSaving}
-                    onClick={() => setResult(null, p.player_id)}
-                    title="Сбросить ручной override"
+                    disabled={isSaving || pManual === true}
+                    onClick={() => setResult(true, p.player_id)}
+                    title="Override: считать выполненным во всех матчах"
                     className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
-                      bg-white/5 border-white/10 text-white/40 hover:bg-white/10
+                      bg-green-500/10 border-green-500/20 text-green-400 hover:bg-green-500/20
                       disabled:opacity-30 disabled:cursor-not-allowed"
                   >
-                    <RotateCcw size={10} />
+                    {isSaving ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle size={10} />}
+                    Да
                   </button>
-                )}
+
+                  <button
+                    disabled={isSaving || pManual === false}
+                    onClick={() => setResult(false, p.player_id)}
+                    title="Override: считать не выполненным"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
+                      bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20
+                      disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <XCircle size={10} />
+                    Нет
+                  </button>
+
+                  {pManual !== null && (
+                    <button
+                      disabled={isSaving}
+                      onClick={() => setResult(null, p.player_id)}
+                      title="Сбросить override — вернуть AI результат"
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
+                        bg-white/5 border-white/10 text-white/40 hover:bg-white/10
+                        disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <RotateCcw size={10} />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )

@@ -11,9 +11,15 @@ FIX #5:  replaced N+1 (3 DB calls per player × 10 players = 30 round-trips)
          3. single UPDATE … WHERE player_id = ANY(…) for fantasy totals
 
 FIX #11: POST /sync now requires admin session.
+
+AI evaluation: after storing stats, Claude evaluates event conditions for all
+roster players found in the match and stores results in event_match_results.
+Roster total_pts are then recalculated using per-match scoring.
 """
 
 import json
+import logging
+import os
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from database import get_pool
@@ -22,6 +28,8 @@ from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
 from rate_limit import limiter
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -129,33 +137,50 @@ async def sync_match(
                     matched_ids, body.day,
                 )
 
-            # 5. Recalculate total_pts for all submitted rosters of this day.
-            #    After player points change, every roster that contains those
-            #    players must be updated (captain still counts as ×2).
-            await conn.execute(
-                f"""
-                UPDATE rosters r
-                SET total_pts = sub.total
-                FROM (
-                    SELECT
-                        r2.id AS roster_id,
-                        COALESCE(SUM(
-                            CASE WHEN r2.captain_id = p.id
-                                 THEN p.{col} * 2
-                                 ELSE p.{col}
-                            END
-                        ), 0) AS total
-                    FROM rosters r2
-                    JOIN players p ON p.id = ANY(r2.player_ids)
-                    WHERE r2.day = $1
-                    GROUP BY r2.id
-                ) sub
-                WHERE r.id = sub.roster_id AND r.day = $1
-                """,
-                body.day,
+    updated = len(stats_rows)
+
+    # ── AI condition evaluation (outside transaction — needs the committed data) ──
+    # Run only when ANTHROPIC_API_KEY is configured; gracefully skipped otherwise.
+    ai_evaluated = 0
+    if os.environ.get("ANTHROPIC_API_KEY") and matched_ids:
+        try:
+            ai_evaluated = await _evaluate_and_store_conditions(
+                pool=pool,
+                match_id=scored["match_id"],
+                day=body.day,
+                match_players_raw=scored["players"],
+                name_to_id=name_to_id,
+            )
+            logger.info(
+                "AI conditions evaluated for match %s: %d result(s)",
+                scored["match_id"], ai_evaluated,
+            )
+        except Exception as exc:
+            logger.warning(
+                "AI condition evaluation skipped for match %s: %s",
+                scored["match_id"], exc,
             )
 
-    updated = len(stats_rows)
+    # ── Recalculate roster total_pts using per-match scoring + event multipliers ──
+    # Replaces the old raw-SQL roster update (which ignored event bonuses).
+    from routers.leaderboard import _calc_roster_pts  # local import avoids circular dep at module load
+
+    roster_rows = await pool.fetch(
+        "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", body.day,
+    )
+    async with pool.acquire() as conn:
+        for roster in roster_rows:
+            total = await _calc_roster_pts(
+                pool,
+                list(roster["player_ids"] or []),
+                roster["captain_id"],
+                body.day,
+                roster["user_id"],
+            )
+            await conn.execute(
+                "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                total, roster["user_id"], body.day,
+            )
 
     bg.add_task(cache_del, f"players:day{body.day}")
     bg.add_task(cache_del, "leaderboard")
@@ -176,3 +201,139 @@ async def get_match(request: Request, match_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Match not found")
     return dict(row)
+
+
+# ── AI evaluation helper ──────────────────────────────────────────────────────
+
+async def _evaluate_and_store_conditions(
+    pool,
+    match_id:         int,
+    day:              int,
+    match_players_raw: list[dict],   # scored["players"] from STRATZ
+    name_to_id:       dict[str, int],  # nickname → player_id (tournament players only)
+) -> int:
+    """
+    For every roster player found in this match, evaluate their chosen event
+    condition via Claude AI and store the result in event_match_results.
+
+    Returns the number of unique (player_id, event_id) pairs evaluated.
+    """
+    from services.ai_eval import evaluate_conditions_for_match
+
+    # 1. Get roles for tournament players present in this match
+    pid_list = list(name_to_id.values())
+    role_rows = await pool.fetch(
+        "SELECT id, nickname, role FROM players WHERE id = ANY($1)", pid_list
+    )
+    pid_to_role:  dict[int, str] = {r["id"]: r["role"]     for r in role_rows}
+    name_to_role: dict[str, str] = {r["nickname"]: r["role"] for r in role_rows}
+
+    # 2. Build full match player list for AI context (all 10, with role where known)
+    match_players_for_ai: list[dict] = [
+        {
+            "nickname":     p["name"],
+            "role":         name_to_role.get(p["name"], "?"),
+            "kills":        p.get("kills", 0),
+            "deaths":       p.get("deaths", 0),
+            "assists":      p.get("assists", 0),
+            "last_hits":    p.get("last_hits", 0),
+            "gpm":          p.get("gpm", 0),
+            "xpm":          p.get("xpm", 0),
+            "hero_damage":  p.get("hero_damage", 0),
+            "tower_damage": p.get("tower_damage", 0),
+            "healing":      p.get("healing", 0),
+        }
+        for p in match_players_raw
+    ]
+
+    # 3. Find rosters for this day that contain any match player
+    roster_rows = await pool.fetch(
+        "SELECT user_id, player_ids FROM rosters WHERE day = $1", day
+    )
+    # Build set of pid_list members for fast lookup
+    match_pid_set = set(pid_list)
+    affected: dict[str, list[int]] = {}
+    for row in roster_rows:
+        in_match = [pid for pid in (row["player_ids"] or []) if pid in match_pid_set]
+        if in_match:
+            affected[row["user_id"]] = in_match
+
+    if not affected:
+        return 0
+
+    # 4. Get event rolls for affected users
+    user_ids = list(affected.keys())
+    roll_rows = await pool.fetch(
+        "SELECT user_id, rolls FROM event_rolls WHERE user_id = ANY($1) AND day = $2",
+        user_ids, day,
+    )
+    roll_map: dict[str, dict] = {
+        r["user_id"]: json.loads(r["rolls"]) for r in roll_rows
+    }
+
+    # 5. Skip players that already have a manual override
+    manual_rows = await pool.fetch(
+        "SELECT user_id, role, player_id FROM event_results "
+        "WHERE day = $1 AND source = 'manual'", day,
+    )
+    manual_set: set[tuple[str, str, int]] = {
+        (r["user_id"], r["role"], int(r["player_id"])) for r in manual_rows
+    }
+
+    # 6. Collect unique (player_id, event_id) pairs — avoid duplicate AI calls
+    # key = (player_id, event_id), value = {player_nickname, event_desc}
+    unique_evals: dict[tuple[int, int], dict] = {}
+
+    for user_id, pids in affected.items():
+        rolls = roll_map.get(user_id, {})
+        for pid in pids:
+            role = pid_to_role.get(pid)
+            if not role:
+                continue
+            chosen = rolls.get(role, {}).get("chosen") if isinstance(rolls.get(role), dict) else None
+            if not chosen:
+                continue
+            event_id  = chosen.get("event_id")
+            event_desc = chosen.get("desc", "")
+            if not event_id or not event_desc:
+                continue
+            if (user_id, role, pid) in manual_set or (user_id, role, 0) in manual_set:
+                continue  # manual override already set — respect it
+
+            key = (pid, event_id)
+            if key not in unique_evals:
+                # Resolve nickname for this player_id
+                nick = next(
+                    (p["name"] for p in match_players_raw if name_to_id.get(p["name"]) == pid),
+                    f"pid:{pid}",
+                )
+                unique_evals[key] = {
+                    "player_nickname": nick,
+                    "event_desc":      event_desc,
+                    "key":             key,
+                }
+
+    if not unique_evals:
+        return 0
+
+    # 7. Call Claude to evaluate all conditions in one batch
+    evals_list = list(unique_evals.values())
+    results = await evaluate_conditions_for_match(match_players_for_ai, evals_list)
+
+    # 8. Store results in event_match_results
+    if results:
+        rows_to_insert = [
+            (player_id, match_id, event_id, bool(met))
+            for (player_id, event_id), met in results.items()
+        ]
+        await pool.executemany(
+            """
+            INSERT INTO event_match_results (player_id, match_id, event_id, met, source)
+            VALUES ($1, $2, $3, $4, 'ai')
+            ON CONFLICT (player_id, match_id, event_id) DO UPDATE
+              SET met = EXCLUDED.met, source = 'ai', created_at = NOW()
+            """,
+            rows_to_insert,
+        )
+
+    return len(results)

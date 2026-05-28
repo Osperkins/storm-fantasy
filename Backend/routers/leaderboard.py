@@ -14,6 +14,13 @@ from routers.auth import require_session, require_admin
 from Schemas import RosterSubmitBody, AdminScoreUpdate, AdminDeleteRosterRequest
 from rate_limit import limiter
 from config import is_day_time_locked
+from data.event_conditions import check_condition
+
+# Stat column names used when building per-match stats dicts
+_STAT_COLS = (
+    "kills", "deaths", "assists", "last_hits",
+    "gpm", "xpm", "hero_damage", "tower_damage", "healing",
+)
 
 # Allowlist of permitted fantasy-point column names (SQL injection guard)
 _VALID_FANTASY_COLS = frozenset({"fantasy_pts_day1", "fantasy_pts_day2"})
@@ -120,74 +127,126 @@ async def _calc_roster_pts(
     user_id: str | None = None,
 ) -> float:
     """
-    Calculate total fantasy points for a roster.
-    - Captain's points are doubled (applied after event multiplier).
-    - If user_id is supplied, event buff/debuff multipliers from event_results
-      are applied per player role (requires match data + admin condition review).
+    Calculate total fantasy points for a roster using per-match scoring.
+
+    For each player, iterate over their individual match rows in player_match_stats.
+    Event condition is evaluated per match:
+      1. Manual day-level override in event_results (source='manual') — covers all matches
+      2. AI result in event_match_results (written by match sync)
+      3. Inline lambda fallback from event_conditions.py
+    Captain bonus (×2) applied to the player's total across all their matches.
     """
     if not player_ids:
         return 0.0
-    col = _day_col(day)   # validated against allowlist
 
-    # Fetch player pts AND role in one query
-    rows = await pool.fetch(
-        f"SELECT id, {col} AS pts, role FROM players WHERE id = ANY($1)",
-        player_ids,
+    # 1. Roles for all roster players
+    role_rows = await pool.fetch(
+        "SELECT id, role FROM players WHERE id = ANY($1)", player_ids
     )
+    player_role: dict[int, str] = {int(r["id"]): r["role"] for r in role_rows}
 
-    # Build per-player multiplier map from event_rolls + event_results.
-    # Each player gets their own multiplier so two Supports can independently
-    # receive or miss the buff based on their individual condition result.
-    player_mult: dict[int, float] = {}
+    # 2. Per-match stats for all players for this day
+    match_rows = await pool.fetch(
+        """
+        SELECT player_id, match_id,
+               kills, deaths, assists, last_hits,
+               gpm, xpm, hero_damage, tower_damage, healing,
+               fantasy_pts
+        FROM player_match_stats
+        WHERE player_id = ANY($1) AND day = $2
+        """,
+        player_ids, day,
+    )
+    matches_by_pid: dict[int, list[dict]] = {}
+    for r in match_rows:
+        matches_by_pid.setdefault(int(r["player_id"]), []).append(dict(r))
+
+    # 3. Event rolls + manual day-level overrides (source='manual' only)
+    rolls: dict = {}
+    manual_met: dict[tuple[str, int], bool] = {}   # (role, player_id) → met
     if user_id:
         roll_row = await pool.fetchrow(
             "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
             user_id, day,
         )
         if roll_row:
-            rolls: dict = json.loads(roll_row["rolls"])
-            # Load per-player results (player_id > 0) and legacy role-level fallbacks (player_id = 0)
-            result_rows = await pool.fetch(
-                "SELECT role, player_id, met FROM event_results "
-                "WHERE user_id = $1 AND day = $2 AND met IS NOT NULL",
-                user_id, day,
-            )
-            # (role, player_id) → met
-            per_player_met: dict[tuple[str, int], bool] = {
-                (r["role"], int(r["player_id"])): bool(r["met"]) for r in result_rows
-            }
+            rolls = json.loads(roll_row["rolls"])
 
-            for role, roll_data in rolls.items():
-                if not isinstance(roll_data, dict):
-                    continue
-                chosen = roll_data.get("chosen")
-                if not chosen:
-                    continue
+        result_rows = await pool.fetch(
+            "SELECT role, player_id, met FROM event_results "
+            "WHERE user_id = $1 AND day = $2 AND met IS NOT NULL AND source = 'manual'",
+            user_id, day,
+        )
+        manual_met = {
+            (r["role"], int(r["player_id"])): bool(r["met"]) for r in result_rows
+        }
+
+    # 4. Pre-fetch AI results from event_match_results for efficiency
+    all_match_ids = list({int(r["match_id"]) for r in match_rows})
+    needed_event_ids: list[int] = []
+    for rd in rolls.values():
+        if isinstance(rd, dict):
+            chosen = rd.get("chosen")
+            if chosen and chosen.get("event_id"):
+                needed_event_ids.append(int(chosen["event_id"]))
+
+    ai_results: dict[tuple[int, int, int], bool] = {}   # (player_id, match_id, event_id) → met
+    if all_match_ids and needed_event_ids:
+        ai_rows = await pool.fetch(
+            """
+            SELECT player_id, match_id, event_id, met
+            FROM event_match_results
+            WHERE player_id = ANY($1) AND match_id = ANY($2) AND event_id = ANY($3)
+            """,
+            player_ids, all_match_ids, needed_event_ids,
+        )
+        for r in ai_rows:
+            ai_results[(int(r["player_id"]), int(r["match_id"]), int(r["event_id"]))] = bool(r["met"])
+
+    # 5. Compute per-player total across all their matches
+    total = 0.0
+    for pid in player_ids:
+        role    = player_role.get(pid)
+        roll_rd = rolls.get(role) if role else None
+        chosen  = roll_rd.get("chosen") if isinstance(roll_rd, dict) else None
+        matches = matches_by_pid.get(pid, [])
+
+        player_pts = 0.0
+        for m in matches:
+            mpts     = float(m.get("fantasy_pts") or 0)
+            match_id = int(m["match_id"])
+
+            if chosen and role:
                 pct      = int(chosen.get("pct", 0))
                 evt_type = chosen.get("type", "neutral")
+                event_id = int(chosen["event_id"]) if chosen.get("event_id") else None
 
-                # Apply to each player in the roster whose role matches
-                for row in rows:
-                    if row["role"] != role:
-                        continue
-                    pid = int(row["id"])
-                    # Per-player result first; role-level (player_id=0) as legacy fallback
-                    met = per_player_met.get((role, pid))
-                    if met is None:
-                        met = per_player_met.get((role, 0))
-                    if met is None:
-                        continue
-                    player_mult[pid] = _apply_event_multiplier(1.0, evt_type, pct, met)
+                # Priority: manual override > AI per-match > inline lambda
+                manual = manual_met.get((role, pid))
+                if manual is None:
+                    manual = manual_met.get((role, 0))   # legacy role-level fallback
 
-    total = 0.0
-    for row in rows:
-        pts = float(row["pts"] or 0)
-        # Per-player event multiplier (defaults to 1.0 = no buff/debuff)
-        pts  = pts * player_mult.get(int(row["id"]), 1.0)
-        # Captain bonus applied on top of event-adjusted pts
-        if captain_id and row["id"] == captain_id:
-            pts *= 2
-        total += pts
+                if manual is not None:
+                    # Manual override applies uniformly to all matches
+                    met: bool | None = manual
+                elif event_id and (pid, match_id, event_id) in ai_results:
+                    met = ai_results[(pid, match_id, event_id)]
+                elif event_id:
+                    # Inline lambda fallback (for simple conditions without AI result)
+                    stats = {k: int(m.get(k) or 0) for k in _STAT_COLS}
+                    met = check_condition(event_id, stats)
+                else:
+                    met = None
+
+                if met is not None:
+                    mpts = _apply_event_multiplier(mpts, evt_type, pct, met)
+
+            player_pts += mpts
+
+        if captain_id and pid == captain_id:
+            player_pts *= 2
+        total += player_pts
+
     return total
 
 

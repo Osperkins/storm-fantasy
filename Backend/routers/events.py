@@ -521,28 +521,23 @@ async def get_condition_status(
         )
         player_info = {r["id"]: {"nickname": r["nickname"], "role": r["role"]} for r in p_rows}
 
-    # ── 4. Load aggregated match stats for the day ───────────────────────────
-    stats_rows = await pool.fetch(
+    # ── 4. Load per-match stats for the day (not aggregated) ────────────────
+    raw_stat_rows = await pool.fetch(
         """
-        SELECT
-            player_id,
-            SUM(kills)::int        AS kills,
-            SUM(deaths)::int       AS deaths,
-            SUM(assists)::int      AS assists,
-            SUM(last_hits)::int    AS last_hits,
-            ROUND(AVG(gpm))::int   AS gpm,
-            ROUND(AVG(xpm))::int   AS xpm,
-            SUM(hero_damage)::bigint  AS hero_damage,
-            SUM(tower_damage)::bigint AS tower_damage,
-            SUM(healing)::bigint   AS healing
+        SELECT player_id, match_id,
+               kills, deaths, assists, last_hits,
+               gpm, xpm, hero_damage, tower_damage, healing, fantasy_pts
         FROM player_match_stats
         WHERE day = $1
-        GROUP BY player_id
+        ORDER BY player_id, match_id
         """,
         day,
     )
-    stats_map: dict[int, dict] = {
-        r["player_id"]: {
+    _STAT_KEYS = ("kills","deaths","assists","last_hits","gpm","xpm","hero_damage","tower_damage","healing")
+    match_list_by_pid: dict[int, list[dict]] = {}
+    for r in raw_stat_rows:
+        match_list_by_pid.setdefault(int(r["player_id"]), []).append({
+            "match_id":     int(r["match_id"]),
             "kills":        r["kills"]        or 0,
             "deaths":       r["deaths"]       or 0,
             "assists":      r["assists"]      or 0,
@@ -552,13 +547,26 @@ async def get_condition_status(
             "hero_damage":  r["hero_damage"]  or 0,
             "tower_damage": r["tower_damage"] or 0,
             "healing":      r["healing"]      or 0,
-        }
-        for r in stats_rows
-    }
+            "fantasy_pts":  float(r["fantasy_pts"] or 0),
+        })
 
-    # ── 5. Load per-player (and legacy role-level) overrides ────────────────
+    # ── 4b. Load AI results from event_match_results ─────────────────────────
+    all_match_ids = list({r["match_id"] for r in raw_stat_rows})
+    ai_result_map: dict[tuple[int, int, int], bool] = {}  # (player_id, match_id, event_id) → met
+    if all_match_ids:
+        ai_rows = await pool.fetch(
+            """SELECT player_id, match_id, event_id, met
+               FROM event_match_results
+               WHERE player_id = ANY($1) AND match_id = ANY($2)""",
+            list(all_player_ids), all_match_ids,
+        )
+        for r in ai_rows:
+            ai_result_map[(int(r["player_id"]), int(r["match_id"]), int(r["event_id"]))] = bool(r["met"])
+
+    # ── 5. Load per-player manual overrides (source='manual' only) ─────────
     result_rows = await pool.fetch(
-        "SELECT user_id, role, player_id, met, source FROM event_results WHERE day = $1", day,
+        "SELECT user_id, role, player_id, met, source FROM event_results "
+        "WHERE day = $1 AND source = 'manual'", day,
     )
     # Key: (user_id, role, player_id)  — player_id=0 is the legacy role-level fallback
     result_map: dict[tuple[str, str, int], dict] = {
@@ -600,37 +608,61 @@ async def get_condition_status(
                 }
                 continue
 
-            # Build per-player entries — each player carries their own condition result
+            # Build per-player entries — each player shows per-match breakdown
             pids = role_to_players.get(role, [])
             player_entries = []
+            checker = EVENT_CONDITIONS.get(chosen["event_id"])
+            has_auto_checker = checker is not None
+
             for pid in pids:
-                pstats = stats_map.get(pid)
-                pnick  = player_info[pid]["nickname"] if pid in player_info else None
+                pnick    = player_info[pid]["nickname"] if pid in player_info else None
+                p_matches = match_list_by_pid.get(pid, [])
 
-                # Auto-check for this individual player
-                indiv_auto: Optional[bool] = None
-                if pstats is not None:
-                    indiv_auto = check_condition(chosen["event_id"], pstats)
+                # Per-match breakdown
+                match_results = []
+                for m in p_matches:
+                    stats      = {k: m[k] for k in _STAT_KEYS}
+                    # AI result takes precedence over inline lambda
+                    ai_met     = ai_result_map.get((pid, m["match_id"], chosen["event_id"]))
+                    lambda_met = checker(stats) if checker is not None else None
+                    auto_res   = ai_met if ai_met is not None else lambda_met
+                    match_results.append({
+                        "match_id":    m["match_id"],
+                        "stats":       stats,
+                        "fantasy_pts": m["fantasy_pts"],
+                        "ai_result":   ai_met,
+                        "auto_result": auto_res,   # best available
+                    })
 
-                # Per-player override (falls back to role-level override at player_id=0)
+                # Manual override (day-level, covers all matches for this player)
                 override = (
                     result_map.get((user_id, role, pid)) or
                     result_map.get((user_id, role, 0))
                 )
-                indiv_manual: Optional[bool] = override["met"]     if override else None
-                indiv_source: str            = override["source"]  if override else (
-                    "auto" if indiv_auto is not None else "pending"
+                indiv_manual: Optional[bool] = override["met"] if override else None
+
+                # Summary counts
+                met_count   = sum(1 for mr in match_results if (indiv_manual if indiv_manual is not None else mr["auto_result"]) is True)
+                total_count = len(match_results)
+                indiv_source = "manual" if override else ("ai" if any(mr["ai_result"] is not None for mr in match_results) else ("auto" if has_auto_checker else "pending"))
+                indiv_final: Optional[bool] = (
+                    indiv_manual if indiv_manual is not None
+                    else (True if any(mr["auto_result"] for mr in match_results) else (False if match_results else None))
                 )
-                indiv_final:  Optional[bool] = indiv_manual if indiv_manual is not None else indiv_auto
 
                 player_entries.append({
-                    "player_id":              pid,
-                    "player_nickname":        pnick,
-                    "player_stats":           pstats,
-                    "individual_auto_result": indiv_auto,
-                    "manual_result":          indiv_manual,
-                    "final_result":           indiv_final,
-                    "source":                 indiv_source,
+                    "player_id":       pid,
+                    "player_nickname": pnick,
+                    "has_auto_checker": has_auto_checker,
+                    "matches":         match_results,
+                    "met_count":       met_count,
+                    "total_count":     total_count,
+                    "manual_result":   indiv_manual,
+                    "final_result":    indiv_final,
+                    "source":          indiv_source,
+                    # Legacy compat fields
+                    "player_stats":           match_results[0]["stats"] if match_results else None,
+                    "individual_auto_result": match_results[0]["auto_result"] if match_results else None,
                 })
 
             # Top-level auto/final (backward compat summary fields — OR of individual results)
@@ -727,112 +759,36 @@ async def auto_check_conditions(
     _: dict = Depends(require_admin),
 ):
     """
-    Admin-only: run automatic condition checkers for all users on the given day.
-    Writes results to event_results with source='auto'.
-    Skips roles that already have a manual override.
+    Informational endpoint — returns a summary of how many conditions have been
+    evaluated (via AI during match sync) vs. still pending manual review.
+
+    No longer writes to DB: AI evaluation now happens automatically in POST /api/match/sync.
+    This endpoint is kept for backward compatibility (the Баффы panel refresh button calls it).
     """
     if day not in (1, 2):
         raise HTTPException(400, "day must be 1 or 2")
     pool = await get_pool()
 
-    roll_rows = await pool.fetch(
-        "SELECT user_id, rolls FROM event_rolls WHERE day = $1", day,
-    )
-    if not roll_rows:
-        return {"ok": True, "checked": 0, "skipped_no_checker": 0, "skipped_manual_override": 0}
-
-    # Load rosters → player roles
-    roster_rows = await pool.fetch(
-        "SELECT user_id, player_ids FROM rosters WHERE day = $1", day,
-    )
-    roster_map: dict[str, list[int]] = {r["user_id"]: list(r["player_ids"] or []) for r in roster_rows}
-
-    all_pids: set[int] = set()
-    for ids in roster_map.values():
-        all_pids.update(ids)
-
-    player_info: dict[int, str] = {}   # id → role
-    if all_pids:
-        p_rows = await pool.fetch("SELECT id, role FROM players WHERE id = ANY($1)", list(all_pids))
-        player_info = {r["id"]: r["role"] for r in p_rows}
-
-    # Aggregate stats
-    stats_rows = await pool.fetch(
-        """
-        SELECT player_id,
-               SUM(kills)::int AS kills, SUM(deaths)::int AS deaths,
-               SUM(assists)::int AS assists, SUM(last_hits)::int AS last_hits,
-               ROUND(AVG(gpm))::int AS gpm, ROUND(AVG(xpm))::int AS xpm,
-               SUM(hero_damage)::bigint AS hero_damage,
-               SUM(tower_damage)::bigint AS tower_damage,
-               SUM(healing)::bigint AS healing
-        FROM player_match_stats WHERE day = $1 GROUP BY player_id
-        """,
+    # Count AI results already stored
+    ai_count = await pool.fetchval(
+        """SELECT COUNT(*) FROM event_match_results emr
+           JOIN player_match_stats pms
+             ON pms.player_id = emr.player_id AND pms.match_id = emr.match_id
+           WHERE pms.day = $1""",
         day,
-    )
-    stats_map: dict[int, dict] = {
-        r["player_id"]: {k: (r[k] or 0) for k in
-            ("kills","deaths","assists","last_hits","gpm","xpm","hero_damage","tower_damage","healing")}
-        for r in stats_rows
+    ) or 0
+
+    # Count manual overrides
+    manual_count = await pool.fetchval(
+        "SELECT COUNT(*) FROM event_results WHERE day = $1 AND source = 'manual'", day,
+    ) or 0
+
+    return {
+        "ok":                    True,
+        "message":               "AI evaluation runs automatically on match sync. Use POST /api/match/sync to load matches.",
+        "ai_results_stored":     int(ai_count),
+        "manual_overrides":      int(manual_count),
+        "checked":               int(ai_count),
+        "skipped_no_checker":    0,
+        "skipped_manual_override": int(manual_count),
     }
-
-    # Load existing manual overrides per player — skip those during auto-check
-    manual_rows = await pool.fetch(
-        "SELECT user_id, role, player_id FROM event_results WHERE day = $1 AND source = 'manual'", day,
-    )
-    manual_set: set[tuple[str, str, int]] = {(r["user_id"], r["role"], int(r["player_id"])) for r in manual_rows}
-
-    checked = 0
-    skipped_no_checker = 0
-    skipped_manual = 0
-
-    for rr in roll_rows:
-        user_id = rr["user_id"]
-        rolls: dict = json.loads(rr["rolls"])
-
-        # Build role → list of pids (handles two Supports sharing the same role string)
-        roster_pids = roster_map.get(user_id, [])
-        role_to_pids: dict[str, list[int]] = {}
-        for pid in roster_pids:
-            role_str = player_info.get(pid)
-            if role_str:
-                role_to_pids.setdefault(role_str, []).append(pid)
-
-        for role, roll_data in rolls.items():
-            if not isinstance(roll_data, dict):
-                continue
-            chosen = roll_data.get("chosen")
-            if not chosen:
-                continue
-
-            # Check each player individually — write one event_results row per player
-            pids = role_to_pids.get(role, [])
-            for pid in pids:
-                # Skip if this specific (role, player_id) already has a manual override
-                if (user_id, role, pid) in manual_set or (user_id, role, 0) in manual_set:
-                    skipped_manual += 1
-                    continue
-
-                stats = stats_map.get(pid)
-                if stats is None:
-                    skipped_no_checker += 1
-                    continue
-
-                result = check_condition(chosen["event_id"], stats)
-                if result is None:
-                    skipped_no_checker += 1
-                    continue
-
-                await pool.execute(
-                    """
-                    INSERT INTO event_results (user_id, day, role, player_id, met, source, marked_by, marked_at)
-                    VALUES ($1, $2, $3, $4, $5, 'auto', 'system', NOW())
-                    ON CONFLICT (user_id, day, role, player_id) DO UPDATE
-                      SET met = EXCLUDED.met, source = 'auto',
-                          marked_by = 'system', marked_at = NOW()
-                    """,
-                    user_id, day, role, pid, result,
-                )
-                checked += 1
-
-    return {"ok": True, "checked": checked, "skipped_no_checker": skipped_no_checker, "skipped_manual_override": skipped_manual}
