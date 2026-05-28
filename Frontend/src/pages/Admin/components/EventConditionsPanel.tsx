@@ -187,11 +187,15 @@ function ConditionRow({
       ? [{
           player_id:              cond.player_id,
           player_nickname:        cond.player_nickname,
+          has_auto_checker:       false,
+          matches:                [],
+          met_count:              cond.final_result === true ? 1 : 0,
+          total_count:            0,
           player_stats:           cond.player_stats,
           individual_auto_result: cond.auto_result,
           manual_result:          cond.manual_result,
           final_result:           cond.final_result,
-          source:                 cond.source,
+          source:                 cond.source === 'pending' ? 'pending' : cond.source as PlayerEntry['source'],
         }]
       : []
 
@@ -232,7 +236,6 @@ function ConditionRow({
         {players.map((p, i) => {
           const isSaving = savingFor === p.player_id
           const pManual  = p.manual_result
-          const pSource  = p.source ?? 'pending'
 
           return (
             <div key={p.player_id ?? i} className={`space-y-1 ${
