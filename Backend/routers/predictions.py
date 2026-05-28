@@ -215,7 +215,7 @@ async def calculate_prediction_scores(request: Request, _: dict = Depends(requir
     if not result_row:
         raise HTTPException(
             status_code=400,
-            detail="Фактические результаты не заданы. Сначала нажми «Сохранить результаты»."
+            detail="actual_results_not_set"
         )
 
     actual_group   = result_row["group_placements"] or {}
@@ -224,7 +224,7 @@ async def calculate_prediction_scores(request: Request, _: dict = Depends(requir
     if not actual_group and not actual_bracket:
         raise HTTPException(
             status_code=400,
-            detail="Фактические результаты пустые. Заполни их перед расчётом."
+            detail="actual_results_empty"
         )
 
     pred_rows = await pool.fetch(

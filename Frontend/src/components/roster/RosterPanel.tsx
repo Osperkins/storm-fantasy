@@ -191,7 +191,6 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
       day:        currentDay,
       player_ids: roster.map(p => p.id),
       captain_id: captainId,
-      total_pts:  totalPoints,
     })
       .then(() => {
         lastSavedRef.current = hash

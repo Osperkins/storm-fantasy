@@ -153,6 +153,33 @@ html.light {
   .text-purple-300      { color: #7C3AED !important; }   /* violet-600 */
   .text-orange-300      { color: #EA580C !important; }
 
+  /* ── Cyan / Sky — opacity variants (sky-600 #0284C7 base, opacity +10pp) ── */
+  .text-cyan\/50  { color: rgba(2,132,199, 0.62) !important; }
+  .text-cyan\/60  { color: rgba(2,132,199, 0.72) !important; }
+  .text-cyan\/70  { color: rgba(2,132,199, 0.82) !important; }
+  .text-cyan\/80  { color: rgba(2,132,199, 0.90) !important; }
+
+  /* ── Orange — opacity variants (orange-600 #EA580C base) ── */
+  .text-orange\/60  { color: rgba(234,88,12, 0.72) !important; }
+  .text-orange\/70  { color: rgba(234,88,12, 0.82) !important; }
+  .text-orange\/80  { color: rgba(234,88,12, 0.90) !important; }
+
+  /* ── Green — opacity variants (green-600 #16A34A base) ── */
+  .text-green-400\/60 { color: rgba(22,163,74, 0.72) !important; }
+  .text-green-400\/70 { color: rgba(22,163,74, 0.82) !important; }
+  .text-green-400\/80 { color: rgba(22,163,74, 0.90) !important; }
+
+  /* ── Red — opacity variants (red-600 #DC2626 base) ── */
+  .text-red-300\/40   { color: rgba(220,38,38, 0.55) !important; }
+  .text-red-300\/80   { color: rgba(220,38,38, 0.90) !important; }
+  .text-red-400\/50   { color: rgba(220,38,38, 0.65) !important; }
+  .text-red-400\/60   { color: rgba(220,38,38, 0.72) !important; }
+  .text-red-400\/70   { color: rgba(220,38,38, 0.82) !important; }
+  .text-red-400\/80   { color: rgba(220,38,38, 0.90) !important; }
+
+  /* ── Purple / Violet — opacity variants (violet-600 #7C3AED base) ── */
+  .text-purple-400\/60 { color: rgba(124,58,237, 0.72) !important; }
+
   /* ── Yellow/Amber — all opacity variants (bright yellow invisible on white) ──
      Base: yellow-300 → amber-600 #D97706 · yellow-400 → amber-700 #B45309     */
   .text-yellow-300      { color: #D97706 !important; }
@@ -338,6 +365,40 @@ html.light {
   }
   input::placeholder,
   textarea::placeholder { color: #94A3B8 !important; }
+
+  /* ── Cyan — extra bg/border variants ── */
+  .bg-cyan\/8   { background-color: #F0F9FF !important; }   /* sky-50 */
+  .bg-cyan\/25  { background-color: #E0F2FE !important; }   /* sky-100 */
+  .bg-cyan\/90  { background-color: #0369A1 !important; }   /* sky-700 — solid hover */
+  .border-cyan\/50 { border-color: #0EA5E9 !important; }    /* sky-500 */
+
+  /* ── Orange — extra bg/border variants ── */
+  .bg-orange\/8   { background-color: #FFF7ED !important; }  /* orange-50 */
+  .bg-orange\/90  { background-color: #C2410C !important; }  /* orange-700 — solid hover */
+  .border-orange\/50 { border-color: #FB923C !important; }   /* orange-400 */
+
+  /* ── Yellow — extra bg/border/solid variants ── */
+  .bg-yellow-400  { background-color: #F59E0B !important; }  /* amber-500 */
+  .bg-yellow-500\/15 { background-color: #FEF3C7 !important; } /* amber-100 */
+  .border-yellow-400\/40 { border-color: #FBBF24 !important; } /* amber-400 */
+
+  /* ── Green — extra border variants ── */
+  .border-green-500\/25 { border-color: #86EFAC !important; } /* green-300 */
+  .border-green-500\/40 { border-color: #4ADE80 !important; } /* green-400 */
+
+  /* ── Red — extra bg/border/solid variants ── */
+  .bg-red-400  { background-color: #EF4444 !important; }     /* red-500 */
+  .border-red-400\/30 { border-color: #FCA5A5 !important; }  /* red-300 */
+  .border-red-400\/50 { border-color: #F87171 !important; }  /* red-400 */
+
+  /* ── Purple — extra bg/border/solid variants ── */
+  .bg-purple-400     { background-color: #8B5CF6 !important; }  /* violet-500 */
+  .bg-purple-500\/25 { background-color: #EDE9FE !important; }  /* violet-100 */
+  .border-purple-400\/40 { border-color: #C4B5FD !important; }  /* violet-300 */
+  .border-purple-400\/50 { border-color: #A78BFA !important; }  /* violet-400 */
+
+  /* ── Profile avatar — neutral slate border instead of cyan ── */
+  header img.rounded-full { border-color: #CBD5E1 !important; }  /* slate-300 */
 
   /* ── Shimmer → light version ── */
   .shimmer-empty {

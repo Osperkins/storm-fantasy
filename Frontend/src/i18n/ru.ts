@@ -419,14 +419,20 @@ export const ru = {
 
   // Event roll section (FantasyPage)
   event_roll_title:      'События дня',
-  event_roll_subtitle:   'Брось кубик — получи случайный бонус для каждой роли',
-  event_roll_btn:        '🎲 Бросить события',
+  event_roll_subtitle:   'Для каждой роли выпадут 3 варианта — выбери один',
+  event_roll_btn:        '🎲 Бросить 3 варианта',
   event_roll_rolling:    'Бросаем…',
-  event_roll_locked:     'События зафиксированы',
+  event_roll_locked:     'Выбор зафиксирован',
   event_roll_locked_sub: 'Изменить невозможно',
-  event_roll_buff_label: '+{pct}% к очкам',
-  event_roll_debuff_label: '−{pct}% к очкам',
+  event_roll_buff_label:   'Бафф',
+  event_roll_debuff_label: 'Дебафф',
+  event_roll_buff_pct:     '+{pct}% к очкам',
+  event_roll_debuff_pct:   '−{pct}% к очкам',
   event_roll_load_err:   'Не удалось загрузить события',
+  event_roll_description: 'Для каждой роли выпадут 3 случайных события — выбери одно. После выбора изменить нельзя.',
+  event_roll_choose:       'Выбрать',
+  event_roll_pick_hint:    'Выбери одно из 3 событий',
+  event_roll_all_done:     '✅ Все события выбраны',
 } as const
 
 export type TranslationKey = keyof typeof ru

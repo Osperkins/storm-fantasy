@@ -17,13 +17,14 @@ B) Pre-defined 100-event roll system (used on /fantasy page):
 import json
 import random
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from routers.auth import require_admin, require_session
 from database import get_pool
 from rate_limit import limiter
 from services.redis_cache import get_redis
 from data.events_pool import EVENTS_POOL, get_role_pool, get_event_by_id, ROLES
+from config import is_day_time_locked
 
 _POOL_CUSTOM_KEY = "events:pool:custom"   # Redis: {str(event_id): {name?, desc?}}
 
@@ -34,10 +35,10 @@ router = APIRouter()
 
 class CreateEventBody(BaseModel):
     player_id:   int
-    icon:        str = "⚡"
-    title:       str
-    description: str
-    effect_type: str = "neutral"   # 'buff' | 'debuff' | 'neutral'
+    icon:        str = Field(default="⚡", max_length=10)
+    title:       str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=1000)
+    effect_type: str = Field(default="neutral", pattern=r"^(buff|debuff|neutral)$")
 
 
 class AssignEventBody(BaseModel):
@@ -215,65 +216,141 @@ async def update_pool_event(
 
 
 class RollBody(BaseModel):
-    day: int  # 1 or 2
+    day:  int  # 1 or 2
+    role: str  # "Carry" | "Mid" | "Offlane" | "Support"
 
 
 @router.post("/roll")
-@limiter.limit("5/minute")
+@limiter.limit("20/minute")
 async def roll_events(
     request: Request,
     body: RollBody,
     session: dict = Depends(require_session),
 ):
     """
-    Session-required: roll random events for each role slot for a given day.
-    One roll per (user, day) — locked permanently after first roll.
+    Session-required: roll 3 random event options for one role slot.
+    Idempotent — returns existing options if already rolled for this role.
 
-    Returns the rolls dict (same as GET /my-rolls response).
+    Returns: { day, rolls: { <role>: { options: [...], chosen: null|{...} }, ... } }
     """
     if body.day not in (1, 2):
         raise HTTPException(400, "day must be 1 or 2")
+    if body.role not in ROLES:
+        raise HTTPException(400, f"role must be one of {list(ROLES)}")
+
+    if is_day_time_locked(body.day):
+        raise HTTPException(status_code=423, detail="event_roll_locked_day")
 
     user_id = session["nickname"]
-    pool = await get_pool()
+    pool    = await get_pool()
 
-    # Check if already rolled — if so, return existing (locked).
+    # Load existing row for this (user, day)
     existing = await pool.fetchrow(
         "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
         user_id, body.day,
     )
+    rolls: dict = json.loads(existing["rolls"]) if existing else {}
+
+    # Already rolled for this role → return existing (idempotent)
+    if body.role in rolls and "options" in rolls[body.role]:
+        return {"day": body.day, "rolls": rolls}
+
+    # Draw 3 distinct events from the role pool
+    role_pool = get_role_pool(body.role)
+    sample    = random.sample(role_pool, min(3, len(role_pool)))
+    rolls[body.role] = {
+        "options": [
+            {
+                "event_id": ev["id"],
+                "icon":     ev["icon"],
+                "name":     ev["name"],
+                "desc":     ev["desc"],
+                "type":     ev["type"],
+                "pct":      random.randint(5, 30),
+            }
+            for ev in sample
+        ],
+        "chosen": None,
+    }
+
     if existing:
-        return {"locked": True, "day": body.day, "rolls": json.loads(existing["rolls"])}
+        await pool.execute(
+            "UPDATE event_rolls SET rolls = $1::jsonb WHERE user_id = $2 AND day = $3",
+            json.dumps(rolls), user_id, body.day,
+        )
+    else:
+        await pool.execute(
+            """
+            INSERT INTO event_rolls (user_id, day, rolls)
+            VALUES ($1, $2, $3::jsonb)
+            ON CONFLICT (user_id, day) DO UPDATE
+              SET rolls = EXCLUDED.rolls
+            """,
+            user_id, body.day, json.dumps(rolls),
+        )
 
-    # Roll one event per role with a random pct 5-30%.
-    rolls: dict[str, dict] = {}
-    for role in ROLES:
-        role_pool = get_role_pool(role)
-        chosen = random.choice(role_pool)
-        rolls[role] = {
-            "event_id": chosen["id"],
-            "icon":     chosen["icon"],
-            "name":     chosen["name"],
-            "desc":     chosen["desc"],
-            "type":     chosen["type"],
-            "pct":      random.randint(5, 30),
-        }
+    return {"day": body.day, "rolls": rolls}
 
-    await pool.execute(
-        """
-        INSERT INTO event_rolls (user_id, day, rolls)
-        VALUES ($1, $2, $3::jsonb)
-        ON CONFLICT (user_id, day) DO NOTHING
-        """,
-        user_id, body.day, json.dumps(rolls),
-    )
 
-    # Re-fetch to handle the (unlikely) race where another request won the race.
+class PickBody(BaseModel):
+    day:      int  # 1 or 2
+    role:     str  # "Carry" | "Mid" | "Offlane" | "Support"
+    event_id: int
+
+
+@router.post("/pick")
+@limiter.limit("20/minute")
+async def pick_event(
+    request: Request,
+    body: PickBody,
+    session: dict = Depends(require_session),
+):
+    """
+    Session-required: lock in the user's chosen event for one role slot.
+    The event_id must be one of the 3 previously rolled options for that role.
+    Idempotent — returns existing choice silently if already picked.
+    """
+    if body.day not in (1, 2):
+        raise HTTPException(400, "day must be 1 or 2")
+    if body.role not in ROLES:
+        raise HTTPException(400, f"role must be one of {list(ROLES)}")
+
+    if is_day_time_locked(body.day):
+        raise HTTPException(status_code=423, detail="event_roll_locked_day")
+
+    user_id = session["nickname"]
+    pool    = await get_pool()
+
     row = await pool.fetchrow(
         "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
         user_id, body.day,
     )
-    return {"locked": True, "day": body.day, "rolls": json.loads(row["rolls"])}
+    if not row:
+        raise HTTPException(400, "No rolls found for this day — roll options first")
+
+    rolls     = json.loads(row["rolls"])
+    role_data = rolls.get(body.role)
+
+    if not role_data or "options" not in role_data:
+        raise HTTPException(400, "No options rolled for this role yet")
+
+    # Already chosen → idempotent
+    if role_data.get("chosen"):
+        return {"ok": True, "rolls": rolls}
+
+    chosen = next(
+        (o for o in role_data["options"] if o["event_id"] == body.event_id),
+        None,
+    )
+    if not chosen:
+        raise HTTPException(400, "event_id is not one of the rolled options for this role")
+
+    rolls[body.role]["chosen"] = chosen
+    await pool.execute(
+        "UPDATE event_rolls SET rolls = $1::jsonb WHERE user_id = $2 AND day = $3",
+        json.dumps(rolls), user_id, body.day,
+    )
+    return {"ok": True, "rolls": rolls}
 
 
 @router.get("/my-rolls")
@@ -296,8 +373,9 @@ async def get_my_rolls(
 
     result: dict = {"day1": None, "day2": None}
     for row in rows:
-        key = f"day{row['day']}"
-        result[key] = {"locked": True, "rolls": json.loads(row["rolls"])}
+        key  = f"day{row['day']}"
+        rolls_data = json.loads(row["rolls"])
+        result[key] = {"rolls": rolls_data}
 
     return result
 

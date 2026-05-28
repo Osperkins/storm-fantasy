@@ -25,14 +25,13 @@ class MatchSyncResponse(BaseModel):
     radiant_win: bool
 
 # Used by POST /api/leaderboard/roster (user submitting their roster).
-# total_pts is optional: server always recalculates from players.fantasy_pts_day*.
-# If the DB has no match data yet (pre-tournament), the client-computed value is
-# used as a fallback so rosters aren't stuck at 0 during testing.
+# total_pts is always computed server-side from players.fantasy_pts_day*.
+# Pre-tournament (no match data yet) rosters are saved with 0 pts and
+# recalculated automatically once STRATZ sync runs.
 class RosterSubmitBody(BaseModel):
     day: int = Field(ge=1, le=2)
     player_ids: list[int] = Field(min_length=5, max_length=5)
     captain_id: Optional[int] = None
-    total_pts: Optional[float] = None  # client hint; ignored when server can compute
 
 # Used by POST /api/leaderboard/admin/scores (admin updating points after a day).
 class AdminScoreUpdate(BaseModel):
@@ -53,7 +52,7 @@ class NicknameCheckResponse(BaseModel):
 class AuthRegisterRequest(BaseModel):
     nickname: str = Field(min_length=2, max_length=50)
     password: str = Field(min_length=8)
-    reg_code: Optional[str] = None
+    reg_code: Optional[str] = Field(default=None, max_length=128)
 
 class AuthLoginRequest(BaseModel):
     nickname: str

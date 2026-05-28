@@ -12,6 +12,7 @@ from services.redis_cache import cache_get, cache_set
 from routers.auth import require_session, require_admin
 from Schemas import RosterSubmitBody, AdminScoreUpdate, AdminDeleteRosterRequest
 from rate_limit import limiter
+from config import is_day_time_locked
 
 # Allowlist of permitted fantasy-point column names (SQL injection guard)
 _VALID_FANTASY_COLS = frozenset({"fantasy_pts_day1", "fantasy_pts_day2"})
@@ -132,7 +133,11 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
     r = get_redis()
     manual_lock = await r.get("tournament:manual_lock")
     if manual_lock in (b"1", "1"):
-        raise HTTPException(status_code=423, detail="Приём ростеров заблокирован администратором")
+        raise HTTPException(status_code=423, detail="roster_locked_admin")
+
+    # Check time-based lock (roster deadline passed for this day)
+    if is_day_time_locked(body.day):
+        raise HTTPException(status_code=423, detail="roster_locked_day")
 
     # Validate captain is in the roster
     if body.captain_id is not None and body.captain_id not in body.player_ids:
@@ -152,10 +157,9 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
         raise HTTPException(status_code=400, detail=f"Unknown player id(s): {sorted(invalid)}")
 
     # Calculate points server-side (captain × 2, others × 1).
-    # If players have no fantasy_pts yet (no STRATZ matches synced), falls back to
-    # the client-computed value so the leaderboard isn't stuck at 0 pre-tournament.
-    server_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day)
-    total_pts  = server_pts if server_pts > 0 else max(0.0, body.total_pts or 0.0)
+    # Always uses server data; pre-tournament rosters are saved with 0 pts
+    # and recalculated via /admin/recalculate once STRATZ sync runs.
+    total_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day)
 
     await pool.execute(
         """
@@ -265,7 +269,8 @@ async def delete_roster(body: AdminDeleteRosterRequest, _: dict = Depends(requir
 
 
 @router.get("/admin/all-rosters")
-async def get_all_rosters_admin(_: dict = Depends(require_admin)):
+@limiter.limit("20/minute")
+async def get_all_rosters_admin(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: return every submitted roster with resolved player nicknames.
     Used by the admin panel to compute accurate player-pick statistics
@@ -305,7 +310,8 @@ async def get_all_rosters_admin(_: dict = Depends(require_admin)):
 
 
 @router.post("/admin/refresh-cache")
-async def refresh_leaderboard_cache(_: dict = Depends(require_admin)):
+@limiter.limit("10/minute")
+async def refresh_leaderboard_cache(request: Request, _: dict = Depends(require_admin)):
     """Admin-only: bust the leaderboard Redis cache to force a fresh DB query on next GET."""
     from services.redis_cache import cache_del
     await cache_del("leaderboard")
@@ -313,7 +319,8 @@ async def refresh_leaderboard_cache(_: dict = Depends(require_admin)):
 
 
 @router.post("/admin/clear-all-rosters")
-async def clear_all_rosters(_: dict = Depends(require_admin)):
+@limiter.limit("5/minute")
+async def clear_all_rosters(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: delete ALL roster rows (wipe test data before tournament).
     Irreversible — use only during testing.

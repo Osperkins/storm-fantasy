@@ -37,7 +37,8 @@ router = APIRouter()
 # ── Config ────────────────────────────────────────────────────────
 SESSION_TTL        = 60 * 60 * 24 * 7   # 7 days in seconds
 COOKIE_NAME        = "session_id"
-ADMIN_NICKS        = {n.lower() for n in os.environ.get("ADMIN_NICKNAMES", "0speryll").split(",")}
+_admin_env         = os.environ.get("ADMIN_NICKNAMES", "")
+ADMIN_NICKS        = {n.lower().strip() for n in _admin_env.split(",") if n.strip()}
 REGISTRATION_CODE  = os.environ.get("REGISTRATION_CODE", "")   # empty = code check disabled
 
 # Pre-computed dummy hash used in login to guarantee constant-time
@@ -100,7 +101,7 @@ def _set_cookie(response: Response, session_id: str) -> None:
         key=COOKIE_NAME,
         value=session_id,
         httponly=True,
-        samesite="lax",
+        samesite="strict",     # Prevents cross-site request forgery
         secure=not DEV_MODE,   # True in prod (HTTPS), False in local dev
         max_age=SESSION_TTL,
         path="/",
@@ -171,9 +172,11 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
     # can be created without distributing the code to themselves.
     # Comparison is case-insensitive and strips surrounding whitespace so
     # "SC Fantasy" / "sc fantasy" / " SC FANTASY " all match "SC FANTASY".
-    if REGISTRATION_CODE and nick_lower not in ADMIN_NICKS and \
-            body.reg_code.strip().lower() != REGISTRATION_CODE.strip().lower():
-        raise HTTPException(status_code=403, detail="Неверный код регистрации")
+    if REGISTRATION_CODE and nick_lower not in ADMIN_NICKS:
+        provided = (body.reg_code or "").strip().lower()
+        expected = REGISTRATION_CODE.strip().lower()
+        if not hmac.compare_digest(provided, expected):
+            raise HTTPException(status_code=403, detail="invalid_registration_code")
 
     # Check duplicate
     existing = await pool.fetchval(
@@ -181,7 +184,7 @@ async def register(request: Request, body: AuthRegisterRequest, response: Respon
         nick_lower,
     )
     if existing:
-        raise HTTPException(status_code=409, detail="Никнейм уже занят")
+        raise HTTPException(status_code=409, detail="nickname_taken")
 
     # Fantasy users are independent of the players table.
     # Use the nickname as typed (preserve casing from the form).
@@ -219,7 +222,7 @@ async def login(request: Request, body: AuthLoginRequest, response: Response):
 
     if row is None or not password_ok:
         # Same error for both: don't leak which field was wrong
-        raise HTTPException(status_code=401, detail="Неверный никнейм или пароль")
+        raise HTTPException(status_code=401, detail="invalid_credentials")
 
     session_id = await _create_session(row["nickname"], row["role"])
     _set_cookie(response, session_id)
@@ -246,7 +249,8 @@ async def logout(
 
 
 @router.get("/admin/users")
-async def list_users(_: dict = Depends(require_admin)):
+@limiter.limit("30/minute")
+async def list_users(request: Request, _: dict = Depends(require_admin)):
     """
     Admin-only: return all registered users (nickname, role, created_at).
     Useful for seeing who has signed up even without submitting a roster.
@@ -277,7 +281,7 @@ async def admin_set_password(body: AdminSetPasswordRequest, _: dict = Depends(re
         "SELECT nickname FROM users WHERE nickname_lower = $1", nick_lower
     )
     if not row:
-        raise HTTPException(status_code=404, detail="Пользователь не найден")
+        raise HTTPException(status_code=404, detail="user_not_found")
 
     pw_hash = _hash_password(body.new_password)
     await pool.execute(
@@ -303,15 +307,17 @@ async def delete_user(body: AdminDeleteUserRequest, _: dict = Depends(require_ad
         nick_lower,
     )
     if not row:
-        raise HTTPException(status_code=404, detail=f"Пользователь «{body.nickname}» не найден")
+        raise HTTPException(status_code=404, detail="user_not_found")
     if row["role"] == "admin":
-        raise HTTPException(status_code=403, detail="Нельзя удалить администратора")
+        raise HTTPException(status_code=403, detail="cannot_delete_admin")
 
-    # Delete all user data (no FK cascade assumed)
-    await pool.execute("DELETE FROM rosters          WHERE user_id = $1", row["nickname"])
-    await pool.execute("DELETE FROM predictions      WHERE user_id = $1", row["nickname"])
-    await pool.execute("DELETE FROM prediction_scores WHERE user_id = $1", row["nickname"])
-    await pool.execute("DELETE FROM users WHERE nickname_lower = $1", nick_lower)
+    # Delete all user data atomically (no FK cascade assumed)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute("DELETE FROM rosters           WHERE user_id = $1", row["nickname"])
+            await conn.execute("DELETE FROM predictions       WHERE user_id = $1", row["nickname"])
+            await conn.execute("DELETE FROM prediction_scores WHERE user_id = $1", row["nickname"])
+            await conn.execute("DELETE FROM users WHERE nickname_lower = $1", nick_lower)
 
     # Bust leaderboard cache
     from services.redis_cache import cache_del
@@ -334,7 +340,7 @@ async def admin_set_role(body: AdminSetRoleRequest, _: dict = Depends(require_ad
         "SELECT nickname FROM users WHERE nickname_lower = $1", nick_lower
     )
     if not row:
-        raise HTTPException(status_code=404, detail=f"Пользователь «{body.nickname}» не найден")
+        raise HTTPException(status_code=404, detail="user_not_found")
 
     await pool.execute(
         "UPDATE users SET role = $1 WHERE nickname_lower = $2",
@@ -351,7 +357,7 @@ async def reset_password(request: Request, body: PasswordResetRequest, response:
     No active session required — used when the admin is locked out.
     """
     if not REGISTRATION_CODE or body.token != REGISTRATION_CODE:
-        raise HTTPException(status_code=403, detail="Неверный токен")
+        raise HTTPException(status_code=403, detail="invalid_token")
 
     pool = await get_pool()
     nick_lower = body.nickname.lower()
@@ -361,7 +367,7 @@ async def reset_password(request: Request, body: PasswordResetRequest, response:
         nick_lower,
     )
     if not row:
-        raise HTTPException(status_code=404, detail="Пользователь не найден")
+        raise HTTPException(status_code=404, detail="user_not_found")
 
     pw_hash = _hash_password(body.new_password)
     await pool.execute(

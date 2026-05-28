@@ -21,10 +21,22 @@ from routers import players, matches, auth, leaderboard, backup, predictions, vo
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _required = ["DATABASE_URL", "REDIS_URL", "ADMIN_NICKNAMES"]
+    _missing = [k for k in _required if not os.getenv(k)]
+    if _missing:
+        raise RuntimeError(f"Missing required environment variables: {_missing}")
     await init_db()
     yield
 
-app = FastAPI(title="Storm Fantasy API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="Storm Fantasy API",
+    version="1.0.0",
+    lifespan=lifespan,
+    # Hide API docs in production — exposes all routes/schemas to attackers
+    docs_url="/docs"          if DEV_MODE else None,
+    redoc_url="/redoc"        if DEV_MODE else None,
+    openapi_url="/openapi.json" if DEV_MODE else None,
+)
 
 # Attach limiter and its error handler
 app.state.limiter = limiter
@@ -33,7 +45,10 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 # On Vercel the frontend and API share one origin — no real CORS needed.
 # FRONTEND_URL covers custom domain or *.vercel.app preview URLs.
 _extra_origin = os.environ.get("FRONTEND_URL", "")
-_origins = ["http://localhost:5173", "http://localhost:3000", "https://stormfantasy.gg"]
+_origins = ["https://stormfantasy.gg"]
+if DEV_MODE:
+    # Include local dev servers only in development — never in production
+    _origins += ["http://localhost:5173", "http://localhost:3000"]
 if _extra_origin:
     _origins.append(_extra_origin)
 
@@ -89,7 +104,8 @@ async def health(request: Request):
         await pool.fetchval("SELECT 1")
         checks["db"] = "ok"
     except Exception as exc:
-        checks["db"] = f"error: {exc}"
+        # Hide internal details (connection strings, stack traces) from clients
+        checks["db"] = f"error: {exc}" if DEV_MODE else "error: unhealthy"
         degraded = True
 
     # ── Redis ─────────────────────────────────────────────────────────
@@ -98,7 +114,7 @@ async def health(request: Request):
         await r.ping()
         checks["redis"] = "ok"
     except Exception as exc:
-        checks["redis"] = f"error: {exc}"
+        checks["redis"] = f"error: {exc}" if DEV_MODE else "error: unhealthy"
         degraded = True
 
     payload = {

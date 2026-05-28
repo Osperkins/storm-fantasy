@@ -1,4 +1,5 @@
 // Frontend/src/services/fantasy/rosterApi.ts
+import { translateError } from '../errorMessages'
 //
 // HTTP-клиент для отправки и получения ростера пользователя.
 // user_id больше нигде не передаётся — он берётся из серверной
@@ -9,7 +10,6 @@ export interface RosterSubmitPayload {
   day: 1 | 2
   player_ids: number[]   // ровно 5 элементов
   captain_id: number     // должен быть из player_ids
-  total_pts?: number     // фронтовой расчёт для сохранения в БД
 }
 
 export interface RosterSubmitResponse {
@@ -37,7 +37,7 @@ async function apiCall<T>(path: string, options: RequestInit = {}): Promise<T> {
     let message = `Request failed: ${res.status}`
     try {
       const body = await res.json()
-      if (body && typeof body.detail === 'string') message = body.detail
+      if (body && typeof body.detail === 'string') message = translateError(body.detail)
     } catch { /* ignore */ }
     throw new Error(message)
   }

@@ -9,6 +9,8 @@
 //   3. Никаких хедеров с токенами в JS — токен живёт только в куке,
 //      и эта кука недоступна нашему JavaScript'у (это и есть защита).
 
+import { translateError } from '../errorMessages'
+
 // Базовый URL пустой: в проде nginx проксирует /api/, в Vite-dev
 // настройка прокси в vite.config.ts делает то же самое.
 const API_BASE = ''
@@ -46,7 +48,7 @@ async function apiCall<T>(path: string, options: RequestInit = {}): Promise<T> {
     let message = `Request failed: ${res.status}`
     try {
       const body = await res.json()
-      if (body && typeof body.detail === 'string') message = body.detail
+      if (body && typeof body.detail === 'string') message = translateError(body.detail)
     } catch {
       // тело не JSON — оставляем дефолтное сообщение
     }

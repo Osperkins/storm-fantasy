@@ -45,7 +45,7 @@ async def vote_mvp(request: Request, body: MvpVoteBody, session: dict = Depends(
 
     exists = await pool.fetchval("SELECT 1 FROM players WHERE id = $1", body.player_id)
     if not exists:
-        raise HTTPException(status_code=404, detail="Игрок не найден")
+        raise HTTPException(status_code=404, detail="player_not_found")
 
     await pool.execute(
         """
@@ -69,7 +69,7 @@ async def vote_showmatch(request: Request, body: ShowmatchVoteBody, session: dic
 
     invalid = set(body.picks.keys()) - VALID_SLOTS
     if invalid:
-        raise HTTPException(status_code=400, detail=f"Неверные слоты: {sorted(invalid)}")
+        raise HTTPException(status_code=400, detail=f"invalid_slots: {sorted(invalid)}")
 
     # Validate all player IDs exist
     player_ids = list(set(body.picks.values()))
@@ -78,7 +78,7 @@ async def vote_showmatch(request: Request, body: ShowmatchVoteBody, session: dic
         found = {r["id"] for r in rows}
         missing = set(player_ids) - found
         if missing:
-            raise HTTPException(status_code=404, detail="Некоторые игроки не найдены в БД")
+            raise HTTPException(status_code=404, detail="players_not_found")
 
     for slot, player_id in body.picks.items():
         await pool.execute(
@@ -96,7 +96,7 @@ async def vote_showmatch(request: Request, body: ShowmatchVoteBody, session: dic
 
 @router.get("/results")
 @limiter.limit("30/minute")
-async def get_vote_results(request: Request, _: dict = Depends(require_session)):
+async def get_vote_results(request: Request, _: dict = Depends(require_admin)):
     """Aggregated vote results — admin only."""
     pool = await get_pool()
 
