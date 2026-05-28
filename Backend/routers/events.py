@@ -300,3 +300,78 @@ async def get_my_rolls(
         result[key] = {"locked": True, "rolls": json.loads(row["rolls"])}
 
     return result
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# C) Admin roll management
+# ════════════════════════════════════════════════════════════════════════════
+
+@router.get("/rolls")
+@limiter.limit("20/minute")
+async def list_all_rolls(
+    request: Request,
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: return all event rolls in the database.
+    Shape: [{ user_id, day, rolls, rolled_at }]
+    """
+    pool = await get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT user_id, day, rolls, rolled_at::text AS rolled_at
+        FROM event_rolls
+        ORDER BY rolled_at DESC
+        """,
+    )
+    return [
+        {
+            "user_id":   r["user_id"],
+            "day":       r["day"],
+            "rolls":     json.loads(r["rolls"]),
+            "rolled_at": r["rolled_at"],
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/rolls")
+@limiter.limit("5/minute")
+async def clear_all_rolls(
+    request: Request,
+    _: dict = Depends(require_admin),
+):
+    """Admin-only: delete ALL event rolls (full reset)."""
+    pool = await get_pool()
+    result = await pool.execute("DELETE FROM event_rolls")
+    deleted = int(result.split()[-1]) if result else 0
+    return {"ok": True, "deleted_rows": deleted}
+
+
+@router.delete("/rolls/{user_id}")
+@limiter.limit("10/minute")
+async def clear_user_rolls(
+    request: Request,
+    user_id: str,
+    day: Optional[int] = Query(default=None, description="1 or 2; omit to clear both days"),
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: delete event rolls for a specific user.
+    Pass ?day=1 or ?day=2 to clear only one day; omit to clear both.
+    """
+    pool = await get_pool()
+    if day is not None:
+        if day not in (1, 2):
+            raise HTTPException(400, "day must be 1 or 2")
+        result = await pool.execute(
+            "DELETE FROM event_rolls WHERE user_id = $1 AND day = $2",
+            user_id, day,
+        )
+    else:
+        result = await pool.execute(
+            "DELETE FROM event_rolls WHERE user_id = $1",
+            user_id,
+        )
+    deleted = int(result.split()[-1]) if result else 0
+    return {"ok": True, "user_id": user_id, "deleted_rows": deleted}

@@ -769,6 +769,201 @@ function ChartsPanel() {
   )
 }
 
+// ── Event rolls manager ────────────────────────────────────
+
+type RollEntry = {
+  user_id: string
+  day: 1 | 2
+  rolls: Record<string, { event_id: number; icon: string; name: string; type: string; pct: number }>
+  rolled_at: string
+}
+
+function EventRollsManager() {
+  const [rolls,    setRolls]    = useState<RollEntry[] | null>(null)
+  const [loading,  setLoading]  = useState(false)
+  const [clearing, setClearing] = useState<string>('')   // 'all' | '<user_id>:<day>'
+  const [search,   setSearch]   = useState('')
+
+  const fetch_ = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await fetch('/api/events/rolls', { credentials: 'include' })
+      if (res.ok) setRolls(await res.json())
+      else toast.error('Не удалось загрузить броски')
+    } catch { toast.error('Ошибка сети') }
+    finally  { setLoading(false) }
+  }, [])
+
+  useEffect(() => { fetch_() }, [fetch_])
+
+  const handleClearAll = async () => {
+    if (!window.confirm('Удалить ВСЕ броски событий?\n\nВсе пользователи смогут бросить заново. Это действие необратимо.')) return
+    setClearing('all')
+    try {
+      const res = await fetch('/api/events/rolls', { method: 'DELETE', credentials: 'include' })
+      const d   = await res.json()
+      if (res.ok) { toast.success(`Удалено ${d.deleted_rows} броска(ов)`); setRolls([]) }
+      else toast.error('Ошибка')
+    } catch { toast.error('Ошибка сети') }
+    finally  { setClearing('') }
+  }
+
+  const handleClearUser = async (userId: string, day?: 1 | 2) => {
+    const key = day ? `${userId}:${day}` : userId
+    setClearing(key)
+    try {
+      const url = day
+        ? `/api/events/rolls/${encodeURIComponent(userId)}?day=${day}`
+        : `/api/events/rolls/${encodeURIComponent(userId)}`
+      const res = await fetch(url, { method: 'DELETE', credentials: 'include' })
+      const d   = await res.json()
+      if (res.ok) {
+        toast.success(`Бросок «${userId}»${day ? ` Д${day}` : ''} удалён`)
+        setRolls((prev) => prev?.filter((r) =>
+          day ? !(r.user_id === userId && r.day === day) : r.user_id !== userId
+        ) ?? null)
+      } else toast.error(d.detail ?? 'Ошибка')
+    } catch { toast.error('Ошибка сети') }
+    finally  { setClearing('') }
+  }
+
+  const filtered = search
+    ? rolls?.filter((r) => r.user_id.toLowerCase().includes(search.toLowerCase()))
+    : rolls
+
+  // Group by user
+  const byUser = (filtered ?? []).reduce<Record<string, RollEntry[]>>((acc, r) => {
+    ;(acc[r.user_id] ??= []).push(r)
+    return acc
+  }, {})
+
+  const typeColors = { buff: 'text-green-400', debuff: 'text-red-400', neutral: 'text-white/40' }
+
+  return (
+    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-xl font-black flex items-center gap-2 flex-1">
+          <RotateCcw size={20} className="text-purple-400" />
+          Броски событий
+          {rolls !== null && (
+            <span className="text-sm font-normal text-white/40">{rolls.length} запис(ей)</span>
+          )}
+        </h2>
+        <button
+          onClick={handleClearAll}
+          disabled={clearing === 'all' || !rolls?.length}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400 text-sm font-bold hover:bg-red-500/20 transition-all disabled:opacity-40"
+        >
+          {clearing === 'all' ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+          Сбросить все
+        </button>
+        <button
+          onClick={fetch_}
+          disabled={loading}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white/50 text-sm hover:bg-white/10 transition-all disabled:opacity-40"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <p className="text-xs text-white/40">
+        Каждый пользователь может бросить события один раз на каждый день. Здесь можно сбросить бросок конкретного пользователя, чтобы он смог сделать его заново.
+      </p>
+
+      {/* Search */}
+      {(rolls?.length ?? 0) > 3 && (
+        <div className="relative">
+          <input
+            type="text"
+            placeholder="Поиск по нику…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-3 pr-8 py-2 rounded-xl border border-white/10 bg-white/5 text-sm placeholder-white/20 text-white focus:outline-none focus:border-purple-400/30"
+          />
+          {search && (
+            <button onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/25 hover:text-white/60">
+              <X size={12} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Loading */}
+      {loading && (
+        <div className="flex items-center gap-2 text-white/30 text-sm py-4 justify-center">
+          <Loader2 size={16} className="animate-spin" /> Загрузка…
+        </div>
+      )}
+
+      {/* Empty */}
+      {!loading && rolls?.length === 0 && (
+        <p className="text-center text-white/25 text-xs py-4">Никто ещё не бросал события</p>
+      )}
+
+      {/* Rolls grouped by user */}
+      {!loading && Object.keys(byUser).length > 0 && (
+        <div className="space-y-2">
+          {Object.entries(byUser).map(([userId, userRolls]) => {
+            const clearingUser = clearing === userId
+            const sortedRolls  = [...userRolls].sort((a, b) => a.day - b.day)
+            return (
+              <div key={userId} className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
+                {/* User header */}
+                <div className="flex items-center gap-3 px-4 py-2.5 border-b border-white/5">
+                  <span className="font-bold text-sm flex-1">{userId}</span>
+                  <div className="flex gap-1">
+                    {sortedRolls.map((r) => (
+                      <button
+                        key={r.day}
+                        disabled={clearing === `${userId}:${r.day}`}
+                        onClick={() => handleClearUser(userId, r.day)}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400/80 text-xs font-bold hover:bg-red-500/20 transition-all disabled:opacity-40"
+                      >
+                        {clearing === `${userId}:${r.day}` ? <Loader2 size={11} className="animate-spin" /> : <X size={11} />}
+                        Д{r.day}
+                      </button>
+                    ))}
+                    <button
+                      disabled={clearingUser}
+                      onClick={() => handleClearUser(userId)}
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/25 text-red-400 text-xs font-bold hover:bg-red-500/25 transition-all disabled:opacity-40"
+                    >
+                      {clearingUser ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+                      Все
+                    </button>
+                  </div>
+                </div>
+
+                {/* Roll rows */}
+                {sortedRolls.map((r) => (
+                  <div key={r.day} className="px-4 py-2 border-b border-white/[0.03] last:border-0">
+                    <div className="text-[10px] text-white/30 mb-1.5 font-bold uppercase tracking-wider">День {r.day}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(r.rolls).map(([role, ev]) => (
+                        <div key={role} className="flex items-center gap-1.5 rounded-xl border border-white/5 bg-white/[0.03] px-2.5 py-1">
+                          <span className="text-sm">{ev.icon}</span>
+                          <span className="text-xs text-white/50">{role}</span>
+                          <span className={`text-xs font-bold ${typeColors[ev.type as keyof typeof typeColors] ?? 'text-white/40'}`}>
+                            {ev.type === 'debuff' ? '−' : '+'}{ev.pct}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-[10px] text-white/20 mt-1">
+                      {new Date(r.rolled_at).toLocaleString('ru')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Main ──────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -1520,6 +1715,9 @@ export default function AdminPage() {
             })}
           </div>
         </div>
+
+        {/* ── Event rolls management ───────────────────────────── */}
+        <EventRollsManager />
 
         {/* ── Events management ─────────────────────────────────── */}
         <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-5">
