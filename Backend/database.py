@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS player_events (
 """
 
 MIGRATIONS = """
--- Event rolls: one row per (user, day), locked after first roll.
+-- Event rolls: one row per (user, day).
 CREATE TABLE IF NOT EXISTS event_rolls (
     id        SERIAL PRIMARY KEY,
     user_id   TEXT     NOT NULL,
@@ -121,6 +121,20 @@ CREATE TABLE IF NOT EXISTS event_rolls (
     rolls     JSONB    NOT NULL,
     rolled_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(user_id, day)
+);
+
+-- Event condition results: admin marks whether each rolled event's condition was met.
+-- source: 'pending' | 'auto' | 'manual'
+-- met: NULL = not yet decided, TRUE/FALSE = resolved
+CREATE TABLE IF NOT EXISTS event_results (
+    user_id   TEXT     NOT NULL,
+    day       SMALLINT NOT NULL,
+    role      TEXT     NOT NULL,
+    met       BOOLEAN  DEFAULT NULL,
+    source    TEXT     NOT NULL DEFAULT 'pending',
+    marked_by TEXT,
+    marked_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (user_id, day, role)
 );
 
 -- Fix #14: older databases were created before the UNIQUE constraint was

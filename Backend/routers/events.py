@@ -12,6 +12,11 @@ B) Pre-defined 100-event roll system (used on /fantasy page):
    GET    /api/events/pool           — public: return 100 predefined events (grouped by role)
    POST   /api/events/roll           — session: roll events for a day (locked once done)
    GET    /api/events/my-rolls       — session: return current user's rolled events
+
+C) Event condition checking (admin):
+   GET    /api/events/condition-status?day=N  — admin: condition status per user/role
+   POST   /api/events/condition-result        — admin: set met/not-met for a role
+   POST   /api/events/auto-check?day=N        — admin: run automatic condition checkers
 """
 
 import json
@@ -24,6 +29,7 @@ from database import get_pool
 from rate_limit import limiter
 from services.redis_cache import get_redis
 from data.events_pool import EVENTS_POOL, get_role_pool, get_event_by_id, ROLES
+from data.event_conditions import check_condition
 from config import is_day_time_locked
 
 _POOL_CUSTOM_KEY = "events:pool:custom"   # Redis: {str(event_id): {name?, desc?}}
@@ -453,3 +459,335 @@ async def clear_user_rolls(
         )
     deleted = int(result.split()[-1]) if result else 0
     return {"ok": True, "user_id": user_id, "deleted_rows": deleted}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# C) Event condition checking (admin)
+# ════════════════════════════════════════════════════════════════════════════
+
+class ConditionResultBody(BaseModel):
+    user_id: str
+    day:     int
+    role:    str
+    met:     Optional[bool]   # None = reset to auto
+
+
+@router.get("/condition-status")
+@limiter.limit("30/minute")
+async def get_condition_status(
+    request: Request,
+    day: int = Query(..., description="1 or 2"),
+    _:   dict = Depends(require_admin),
+):
+    """
+    Admin-only: return condition-check status for every user who rolled events
+    on the given day.
+
+    For each user → each role:
+      • player_id / player_nickname / player_stats  from roster + match stats
+      • event      from event_rolls.rolls[role].chosen
+      • auto_result  computed by event_conditions.py (None if manual-only)
+      • manual_result  from event_results table (None if not overridden)
+      • final_result  = manual_result ?? auto_result ?? null
+    """
+    if day not in (1, 2):
+        raise HTTPException(400, "day must be 1 or 2")
+    pool = await get_pool()
+
+    # ── 1. Load all event rolls for the day ──────────────────────────────────
+    roll_rows = await pool.fetch(
+        "SELECT user_id, rolls FROM event_rolls WHERE day = $1", day,
+    )
+    if not roll_rows:
+        return []
+
+    # ── 2. Load all rosters for the day ─────────────────────────────────────
+    roster_rows = await pool.fetch(
+        "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", day,
+    )
+    roster_map: dict[str, list[int]] = {r["user_id"]: list(r["player_ids"] or []) for r in roster_rows}
+
+    # ── 3. Collect all player_ids, then load roles + nicknames ───────────────
+    all_player_ids: set[int] = set()
+    for ids in roster_map.values():
+        all_player_ids.update(ids)
+
+    player_info: dict[int, dict] = {}
+    if all_player_ids:
+        p_rows = await pool.fetch(
+            "SELECT id, nickname, role FROM players WHERE id = ANY($1)",
+            list(all_player_ids),
+        )
+        player_info = {r["id"]: {"nickname": r["nickname"], "role": r["role"]} for r in p_rows}
+
+    # ── 4. Load aggregated match stats for the day ───────────────────────────
+    stats_rows = await pool.fetch(
+        """
+        SELECT
+            player_id,
+            SUM(kills)::int        AS kills,
+            SUM(deaths)::int       AS deaths,
+            SUM(assists)::int      AS assists,
+            SUM(last_hits)::int    AS last_hits,
+            ROUND(AVG(gpm))::int   AS gpm,
+            ROUND(AVG(xpm))::int   AS xpm,
+            SUM(hero_damage)::bigint  AS hero_damage,
+            SUM(tower_damage)::bigint AS tower_damage,
+            SUM(healing)::bigint   AS healing
+        FROM player_match_stats
+        WHERE day = $1
+        GROUP BY player_id
+        """,
+        day,
+    )
+    stats_map: dict[int, dict] = {
+        r["player_id"]: {
+            "kills":        r["kills"]        or 0,
+            "deaths":       r["deaths"]       or 0,
+            "assists":      r["assists"]      or 0,
+            "last_hits":    r["last_hits"]    or 0,
+            "gpm":          r["gpm"]          or 0,
+            "xpm":          r["xpm"]          or 0,
+            "hero_damage":  r["hero_damage"]  or 0,
+            "tower_damage": r["tower_damage"] or 0,
+            "healing":      r["healing"]      or 0,
+        }
+        for r in stats_rows
+    }
+
+    # ── 5. Load manual overrides ─────────────────────────────────────────────
+    result_rows = await pool.fetch(
+        "SELECT user_id, role, met, source FROM event_results WHERE day = $1", day,
+    )
+    result_map: dict[tuple[str, str], dict] = {
+        (r["user_id"], r["role"]): {"met": r["met"], "source": r["source"]}
+        for r in result_rows
+    }
+
+    # ── 6. Assemble response ─────────────────────────────────────────────────
+    response = []
+    for rr in roll_rows:
+        user_id = rr["user_id"]
+        rolls: dict = json.loads(rr["rolls"])
+
+        # Build role → player_id lookup from the user's roster
+        roster_pids = roster_map.get(user_id, [])
+        role_to_player: dict[str, int] = {}
+        for pid in roster_pids:
+            pinfo = player_info.get(pid)
+            if pinfo:
+                role_to_player[pinfo["role"]] = pid
+
+        roles_out: dict[str, dict] = {}
+        for role, roll_data in rolls.items():
+            if not isinstance(roll_data, dict):
+                continue
+            chosen = roll_data.get("chosen")
+            if not chosen:
+                # Not picked yet — still show the pending state
+                roles_out[role] = {
+                    "player_id":       None,
+                    "player_nickname": None,
+                    "player_stats":    None,
+                    "event":           None,
+                    "auto_result":     None,
+                    "manual_result":   None,
+                    "final_result":    None,
+                    "source":          "pending",
+                }
+                continue
+
+            pid  = role_to_player.get(role)
+            pstats = stats_map.get(pid) if pid else None
+            pnick  = player_info[pid]["nickname"] if pid and pid in player_info else None
+
+            # Auto-check
+            auto_result: Optional[bool] = None
+            if pstats is not None:
+                auto_result = check_condition(chosen["event_id"], pstats)
+
+            # Manual override
+            override = result_map.get((user_id, role))
+            manual_result: Optional[bool] = override["met"] if override else None
+            source: str = override["source"] if override else ("auto" if auto_result is not None else "pending")
+            final_result: Optional[bool] = manual_result if manual_result is not None else auto_result
+
+            roles_out[role] = {
+                "player_id":       pid,
+                "player_nickname": pnick,
+                "player_stats":    pstats,
+                "event": {
+                    "event_id": chosen["event_id"],
+                    "icon":     chosen["icon"],
+                    "name":     chosen["name"],
+                    "desc":     chosen.get("desc", ""),
+                    "type":     chosen["type"],
+                    "pct":      chosen["pct"],
+                },
+                "auto_result":   auto_result,
+                "manual_result": manual_result,
+                "final_result":  final_result,
+                "source":        source,
+            }
+
+        if roles_out:
+            response.append({"user_id": user_id, "roles": roles_out})
+
+    return response
+
+
+@router.post("/condition-result")
+@limiter.limit("60/minute")
+async def set_condition_result(
+    request: Request,
+    body: ConditionResultBody,
+    admin: dict = Depends(require_admin),
+):
+    """
+    Admin-only: set or reset whether an event condition was met for a user/day/role.
+    Set met=null (omit or pass null) to remove the manual override and fall back to auto.
+    """
+    if body.day not in (1, 2):
+        raise HTTPException(400, "day must be 1 or 2")
+    if body.role not in ROLES:
+        raise HTTPException(400, f"role must be one of {list(ROLES)}")
+
+    pool = await get_pool()
+    admin_nick = admin.get("nickname", "admin")
+
+    if body.met is None:
+        # Reset: delete the row so auto-check result prevails
+        await pool.execute(
+            "DELETE FROM event_results WHERE user_id = $1 AND day = $2 AND role = $3",
+            body.user_id, body.day, body.role,
+        )
+        return {"ok": True, "action": "reset", "user_id": body.user_id, "day": body.day, "role": body.role}
+
+    await pool.execute(
+        """
+        INSERT INTO event_results (user_id, day, role, met, source, marked_by, marked_at)
+        VALUES ($1, $2, $3, $4, 'manual', $5, NOW())
+        ON CONFLICT (user_id, day, role) DO UPDATE
+          SET met       = EXCLUDED.met,
+              source    = 'manual',
+              marked_by = EXCLUDED.marked_by,
+              marked_at = NOW()
+        """,
+        body.user_id, body.day, body.role, body.met, admin_nick,
+    )
+    return {"ok": True, "action": "set", "met": body.met, "user_id": body.user_id, "day": body.day, "role": body.role}
+
+
+@router.post("/auto-check")
+@limiter.limit("10/minute")
+async def auto_check_conditions(
+    request: Request,
+    day: int = Query(..., description="1 or 2"),
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: run automatic condition checkers for all users on the given day.
+    Writes results to event_results with source='auto'.
+    Skips roles that already have a manual override.
+    """
+    if day not in (1, 2):
+        raise HTTPException(400, "day must be 1 or 2")
+    pool = await get_pool()
+
+    roll_rows = await pool.fetch(
+        "SELECT user_id, rolls FROM event_rolls WHERE day = $1", day,
+    )
+    if not roll_rows:
+        return {"ok": True, "checked": 0, "skipped_no_checker": 0, "skipped_manual_override": 0}
+
+    # Load rosters → player roles
+    roster_rows = await pool.fetch(
+        "SELECT user_id, player_ids FROM rosters WHERE day = $1", day,
+    )
+    roster_map: dict[str, list[int]] = {r["user_id"]: list(r["player_ids"] or []) for r in roster_rows}
+
+    all_pids: set[int] = set()
+    for ids in roster_map.values():
+        all_pids.update(ids)
+
+    player_info: dict[int, str] = {}   # id → role
+    if all_pids:
+        p_rows = await pool.fetch("SELECT id, role FROM players WHERE id = ANY($1)", list(all_pids))
+        player_info = {r["id"]: r["role"] for r in p_rows}
+
+    # Aggregate stats
+    stats_rows = await pool.fetch(
+        """
+        SELECT player_id,
+               SUM(kills)::int AS kills, SUM(deaths)::int AS deaths,
+               SUM(assists)::int AS assists, SUM(last_hits)::int AS last_hits,
+               ROUND(AVG(gpm))::int AS gpm, ROUND(AVG(xpm))::int AS xpm,
+               SUM(hero_damage)::bigint AS hero_damage,
+               SUM(tower_damage)::bigint AS tower_damage,
+               SUM(healing)::bigint AS healing
+        FROM player_match_stats WHERE day = $1 GROUP BY player_id
+        """,
+        day,
+    )
+    stats_map: dict[int, dict] = {
+        r["player_id"]: {k: (r[k] or 0) for k in
+            ("kills","deaths","assists","last_hits","gpm","xpm","hero_damage","tower_damage","healing")}
+        for r in stats_rows
+    }
+
+    # Load existing manual overrides (skip them)
+    manual_rows = await pool.fetch(
+        "SELECT user_id, role FROM event_results WHERE day = $1 AND source = 'manual'", day,
+    )
+    manual_set: set[tuple[str, str]] = {(r["user_id"], r["role"]) for r in manual_rows}
+
+    checked = 0
+    skipped_no_checker = 0
+    skipped_manual = 0
+
+    for rr in roll_rows:
+        user_id = rr["user_id"]
+        rolls: dict = json.loads(rr["rolls"])
+
+        roster_pids = roster_map.get(user_id, [])
+        role_to_pid: dict[str, int] = {}
+        for pid in roster_pids:
+            role = player_info.get(pid)
+            if role:
+                role_to_pid[role] = pid
+
+        for role, roll_data in rolls.items():
+            if not isinstance(roll_data, dict):
+                continue
+            chosen = roll_data.get("chosen")
+            if not chosen:
+                continue
+
+            if (user_id, role) in manual_set:
+                skipped_manual += 1
+                continue
+
+            pid = role_to_pid.get(role)
+            stats = stats_map.get(pid) if pid else None
+            if stats is None:
+                skipped_no_checker += 1
+                continue
+
+            result = check_condition(chosen["event_id"], stats)
+            if result is None:
+                skipped_no_checker += 1
+                continue
+
+            await pool.execute(
+                """
+                INSERT INTO event_results (user_id, day, role, met, source, marked_by, marked_at)
+                VALUES ($1, $2, $3, $4, 'auto', 'system', NOW())
+                ON CONFLICT (user_id, day, role) DO UPDATE
+                  SET met = EXCLUDED.met, source = 'auto',
+                      marked_by = 'system', marked_at = NOW()
+                """,
+                user_id, day, role, result,
+            )
+            checked += 1
+
+    return {"ok": True, "checked": checked, "skipped_no_checker": skipped_no_checker, "skipped_manual_override": skipped_manual}

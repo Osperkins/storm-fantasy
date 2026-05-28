@@ -31,6 +31,7 @@ import { RegisteredUsersList }  from './components/RegisteredUsersList'
 import { BestRostersCalculator } from './components/BestRostersCalculator'
 import { RateLimitDashboard }   from './components/RateLimitDashboard'
 import { ManualScoreEditor }    from './components/ManualScoreEditor'
+import { EventConditionsPanel } from './components/EventConditionsPanel'
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
@@ -473,6 +474,9 @@ export default function AdminPage() {
 
           {/* Event rolls management */}
           <EventRollsManager />
+
+          {/* Event condition checking + buff/debuff application */}
+          <EventConditionsPanel />
 
           {/* Events management */}
           <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-5">

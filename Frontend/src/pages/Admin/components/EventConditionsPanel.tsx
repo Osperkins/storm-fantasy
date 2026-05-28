@@ -1,0 +1,423 @@
+import { useState, useEffect, useCallback } from 'react'
+import { RefreshCw, Loader2, CheckCircle, XCircle, RotateCcw, Zap, ChevronDown, ChevronUp } from 'lucide-react'
+import toast from 'react-hot-toast'
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+interface PlayerStats {
+  kills:        number
+  deaths:       number
+  assists:      number
+  last_hits:    number
+  gpm:          number
+  xpm:          number
+  hero_damage:  number
+  tower_damage: number
+  healing:      number
+}
+
+interface EventInfo {
+  event_id: number
+  icon:     string
+  name:     string
+  desc:     string
+  type:     'buff' | 'debuff' | 'neutral'
+  pct:      number
+}
+
+interface RoleCondition {
+  player_id:       number | null
+  player_nickname: string | null
+  player_stats:    PlayerStats | null
+  event:           EventInfo | null
+  auto_result:     boolean | null
+  manual_result:   boolean | null
+  final_result:    boolean | null
+  source:          'auto' | 'manual' | 'pending'
+}
+
+interface UserConditions {
+  user_id: string
+  roles:   Record<string, RoleCondition>
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+const ROLES = ['Carry', 'Mid', 'Offlane', 'Support']
+
+function fmtStats(s: PlayerStats): string {
+  const parts = [
+    `K:${s.kills} D:${s.deaths} A:${s.assists}`,
+    `GPM:${s.gpm}`,
+  ]
+  if (s.hero_damage > 0) parts.push(`DMG:${(s.hero_damage / 1000).toFixed(1)}k`)
+  if (s.healing > 0)     parts.push(`Heal:${(s.healing / 1000).toFixed(1)}k`)
+  if (s.tower_damage > 0) parts.push(`Tower:${(s.tower_damage / 1000).toFixed(1)}k`)
+  if (s.last_hits > 0)   parts.push(`LH:${s.last_hits}`)
+  return parts.join(' · ')
+}
+
+/** Visual indicator for the condition result */
+function StatusBadge({ cond }: { cond: RoleCondition }) {
+  const isManual = cond.source === 'manual'
+
+  if (cond.final_result === true) {
+    return (
+      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border
+        ${isManual
+          ? 'bg-blue-500/15 border-blue-400/25 text-blue-300'
+          : 'bg-green-500/15 border-green-400/25 text-green-300'}`}>
+        <CheckCircle size={11} />
+        {isManual ? 'МАН ✓' : 'АВТО ✓'}
+      </span>
+    )
+  }
+  if (cond.final_result === false) {
+    return (
+      <span className={`flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border
+        ${isManual
+          ? 'bg-blue-500/15 border-blue-400/25 text-blue-300'
+          : 'bg-red-500/15 border-red-400/25 text-red-300'}`}>
+        <XCircle size={11} />
+        {isManual ? 'МАН ✗' : 'АВТО ✗'}
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg border bg-yellow-400/10 border-yellow-400/20 text-yellow-300">
+      ? Вручную
+    </span>
+  )
+}
+
+// ── ConditionRow ───────────────────────────────────────────────────────────────
+
+function ConditionRow({
+  role, cond, userId, day,
+  onResultChange,
+}: {
+  role:           string
+  cond:           RoleCondition
+  userId:         string
+  day:            1 | 2
+  onResultChange: (userId: string, day: 1 | 2, role: string, met: boolean | null) => void
+}) {
+  const [saving, setSaving] = useState(false)
+
+  const setResult = async (met: boolean | null) => {
+    setSaving(true)
+    try {
+      const res = await fetch('/api/events/condition-result', {
+        method:      'POST',
+        credentials: 'include',
+        headers:     { 'Content-Type': 'application/json' },
+        body:        JSON.stringify({ user_id: userId, day, role, met }),
+      })
+      if (res.ok) {
+        onResultChange(userId, day, role, met)
+      } else {
+        toast.error('Ошибка сохранения')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const ev = cond.event
+  if (!ev) {
+    // No event chosen yet
+    return (
+      <div className="flex items-center gap-3 py-1.5 px-3 rounded-xl border border-white/[0.03] bg-white/[0.01]">
+        <span className="w-20 text-xs font-bold text-white/30">{role}</span>
+        <span className="text-xs text-white/20">— не выбрано событие</span>
+      </div>
+    )
+  }
+
+  const typeColor = ev.type === 'buff' ? 'text-green-400' : ev.type === 'debuff' ? 'text-red-400' : 'text-white/40'
+  const sign      = ev.type === 'debuff' ? '−' : '+'
+
+  return (
+    <div className="py-2 px-3 rounded-xl border border-white/[0.04] bg-white/[0.02] space-y-1.5">
+      {/* Top row: role, player, event */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-20 text-xs font-black text-white/50 flex-shrink-0">{role}</span>
+
+        {cond.player_nickname ? (
+          <span className="text-xs font-semibold text-white/80">{cond.player_nickname}</span>
+        ) : (
+          <span className="text-xs text-white/25">нет игрока этой роли в ростере</span>
+        )}
+
+        <div className="flex items-center gap-1.5 ml-auto">
+          <span className="text-base leading-none">{ev.icon}</span>
+          <span className="text-xs font-semibold text-white/70 max-w-[120px] truncate">{ev.name}</span>
+          <span className={`text-xs font-black ${typeColor}`}>{sign}{ev.pct}%</span>
+        </div>
+      </div>
+
+      {/* Condition desc */}
+      <div className="text-[11px] text-white/35 italic pl-[88px]">{ev.desc}</div>
+
+      {/* Stats + controls */}
+      <div className="flex flex-wrap items-center gap-2 pl-[88px]">
+        {cond.player_stats ? (
+          <span className="text-[11px] text-white/40 font-mono">{fmtStats(cond.player_stats)}</span>
+        ) : (
+          <span className="text-[11px] text-white/20">нет данных матча</span>
+        )}
+
+        <div className="flex items-center gap-1.5 ml-auto">
+          <StatusBadge cond={cond} />
+
+          {/* Toggle buttons */}
+          <button
+            disabled={saving || cond.manual_result === true}
+            onClick={() => setResult(true)}
+            title="Пометить как выполнено"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
+              bg-green-500/10 border-green-500/20 text-green-400 hover:bg-green-500/20
+              disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            {saving ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle size={10} />}
+            Да
+          </button>
+          <button
+            disabled={saving || cond.manual_result === false}
+            onClick={() => setResult(false)}
+            title="Пометить как не выполнено"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
+              bg-red-500/10 border-red-500/20 text-red-400 hover:bg-red-500/20
+              disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            <XCircle size={10} />
+            Нет
+          </button>
+          {cond.manual_result !== null && (
+            <button
+              disabled={saving}
+              onClick={() => setResult(null)}
+              title="Сбросить ручной override"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-all
+                bg-white/5 border-white/10 text-white/40 hover:bg-white/10
+                disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <RotateCcw size={10} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Main component ─────────────────────────────────────────────────────────────
+
+export function EventConditionsPanel() {
+  const [day,        setDay]        = useState<1 | 2>(1)
+  const [data,       setData]       = useState<UserConditions[] | null>(null)
+  const [loading,    setLoading]    = useState(false)
+  const [autoRunning, setAutoRunning] = useState(false)
+  const [recalcing,  setRecalcing]  = useState(false)
+  const [expanded,   setExpanded]   = useState<Record<string, boolean>>({})
+
+  const fetchData = useCallback(async (d = day) => {
+    setLoading(true)
+    try {
+      const res = await fetch(`/api/events/condition-status?day=${d}`, { credentials: 'include' })
+      if (res.ok) setData(await res.json())
+      else toast.error('Не удалось загрузить статусы условий')
+    } catch { toast.error('Ошибка сети') }
+    finally  { setLoading(false) }
+  }, [day])
+
+  useEffect(() => { fetchData(day) }, [day]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleAutoCheck = async () => {
+    setAutoRunning(true)
+    try {
+      const res  = await fetch(`/api/events/auto-check?day=${day}`, { method: 'POST', credentials: 'include' })
+      const d    = await res.json()
+      if (res.ok) {
+        toast.success(`Авто-проверка: ${d.checked} проверено, ${d.skipped_no_checker} пропущено (ручная), ${d.skipped_manual_override} — уже вручную`)
+        fetchData(day)
+      } else {
+        toast.error(d.detail ?? 'Ошибка авто-проверки')
+      }
+    } catch { toast.error('Ошибка сети') }
+    finally  { setAutoRunning(false) }
+  }
+
+  const handleRecalculate = async () => {
+    setRecalcing(true)
+    try {
+      const res  = await fetch('/api/leaderboard/admin/recalculate', { method: 'POST', credentials: 'include' })
+      const d    = await res.json()
+      if (res.ok) {
+        const msg = d.skipped_days?.length
+          ? `⚠️ Пропущено: дни ${d.skipped_days.join(', ')} — нет данных матча`
+          : `✅ Пересчитано: дни ${d.updated_days?.join(', ')}`
+        toast(msg, { duration: 5000 })
+      } else {
+        toast.error(d.detail ?? 'Ошибка пересчёта')
+      }
+    } catch { toast.error('Ошибка сети') }
+    finally  { setRecalcing(false) }
+  }
+
+  const handleResultChange = (userId: string, d: 1 | 2, role: string, met: boolean | null) => {
+    setData((prev) => prev?.map((u) => {
+      if (u.user_id !== userId) return u
+      const roleCond = u.roles[role]
+      if (!roleCond) return u
+      const updated: RoleCondition = {
+        ...roleCond,
+        manual_result: met,
+        source:        met !== null ? 'manual' : (roleCond.auto_result !== null ? 'auto' : 'pending'),
+        final_result:  met !== null ? met : roleCond.auto_result,
+      }
+      return { ...u, roles: { ...u.roles, [role]: updated } }
+    }) ?? null)
+  }
+
+  // Summary counters
+  const counts = data?.reduce(
+    (acc, u) => {
+      Object.values(u.roles).forEach((c) => {
+        if (!c.event) return
+        acc.total++
+        if (c.final_result === true)  acc.met++
+        if (c.final_result === false) acc.notMet++
+        if (c.final_result === null)  acc.pending++
+      })
+      return acc
+    },
+    { total: 0, met: 0, notMet: 0, pending: 0 },
+  )
+
+  return (
+    <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-xl font-black flex items-center gap-2 flex-1">
+          <Zap size={20} className="text-yellow-400" />
+          Условия баффов/дебаффов
+          {counts && counts.total > 0 && (
+            <span className="text-sm font-normal text-white/40">
+              {counts.met}✓ {counts.notMet}✗ {counts.pending}?
+            </span>
+          )}
+        </h2>
+
+        <button
+          onClick={handleAutoCheck}
+          disabled={autoRunning || loading}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-500/10 border border-purple-400/25 text-purple-300 text-sm font-bold hover:bg-purple-500/20 transition-all disabled:opacity-40"
+        >
+          {autoRunning ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+          Авто-проверка
+        </button>
+
+        <button
+          onClick={handleRecalculate}
+          disabled={recalcing}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan/10 border border-cyan/25 text-cyan text-sm font-bold hover:bg-cyan/20 transition-all disabled:opacity-40"
+        >
+          {recalcing ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+          Пересчитать
+        </button>
+
+        <button
+          onClick={() => fetchData(day)}
+          disabled={loading}
+          className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white/50 text-sm hover:bg-white/10 transition-all disabled:opacity-40"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+
+      <p className="text-xs text-white/40">
+        Авто-проверка считывает статы игроков из базы и определяет, выполнено ли условие события.
+        Условия с «лучший в лобби» требуют ручной отметки. Нажми «Пересчитать» чтобы применить баффы к очкам.
+      </p>
+
+      {/* Day tabs */}
+      <div className="flex gap-1 p-1 rounded-xl border border-white/5 bg-white/[0.02] w-fit">
+        {([1, 2] as const).map((d) => (
+          <button
+            key={d}
+            onClick={() => setDay(d)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-bold transition-all ${
+              day === d
+                ? 'bg-yellow-400/15 text-yellow-300 border border-yellow-400/20'
+                : 'text-white/40 hover:text-white/70 hover:bg-white/5'
+            }`}
+          >
+            День {d}
+          </button>
+        ))}
+      </div>
+
+      {loading && (
+        <div className="flex items-center gap-2 text-white/30 text-sm py-4 justify-center">
+          <Loader2 size={16} className="animate-spin" /> Загрузка…
+        </div>
+      )}
+
+      {!loading && data?.length === 0 && (
+        <p className="text-center text-white/25 text-xs py-4">
+          Никто не роллил события для дня {day}
+        </p>
+      )}
+
+      {/* Per-user sections */}
+      {!loading && (data?.length ?? 0) > 0 && (
+        <div className="space-y-2">
+          {data!.map((u) => {
+            const isOpen = expanded[u.user_id] !== false  // default open
+            const allRoles = ROLES.filter((r) => r in u.roles)
+            const metCount = allRoles.filter((r) => u.roles[r].final_result === true).length
+            const totalEv  = allRoles.filter((r) => !!u.roles[r].event).length
+
+            return (
+              <div key={u.user_id} className="rounded-2xl border border-white/5 bg-white/[0.02] overflow-hidden">
+                {/* User header */}
+                <button
+                  onClick={() => setExpanded((e) => ({ ...e, [u.user_id]: !isOpen }))}
+                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-white/[0.03] transition-all text-left"
+                >
+                  <span className="font-bold text-sm flex-1">{u.user_id}</span>
+                  <span className="text-xs text-white/40">
+                    {metCount}/{totalEv} выполнено
+                  </span>
+                  {isOpen ? <ChevronUp size={14} className="text-white/30" /> : <ChevronDown size={14} className="text-white/30" />}
+                </button>
+
+                {isOpen && (
+                  <div className="px-3 pb-3 space-y-1.5 border-t border-white/[0.03] pt-2">
+                    {ROLES.map((role) => {
+                      const cond = u.roles[role]
+                      if (!cond) return null
+                      return (
+                        <ConditionRow
+                          key={role}
+                          role={role}
+                          cond={cond}
+                          userId={u.user_id}
+                          day={day}
+                          onResultChange={handleResultChange}
+                        />
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

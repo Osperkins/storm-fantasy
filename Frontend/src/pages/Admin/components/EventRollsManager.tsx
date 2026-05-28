@@ -13,6 +13,9 @@ interface RollOption {
   pct:      number
 }
 
+/** Condition result for a (user_id, day, role) from event_results */
+type CondMet = boolean | null   // null = pending
+
 /** Per-role state: either old format (flat event) or new format (options + chosen) */
 type RoleRoll =
   | RollOption                                                          // legacy flat format
@@ -46,11 +49,38 @@ function getOptionsCount(rr: RoleRoll): number {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
+/** Sparse map of condition results: user_id → day → role → met */
+type CondMap = Record<string, Record<number, Record<string, CondMet>>>
+
 export function EventRollsManager() {
   const [rolls,    setRolls]    = useState<RollEntry[] | null>(null)
   const [loading,  setLoading]  = useState(false)
   const [clearing, setClearing] = useState<string>('')
   const [search,   setSearch]   = useState('')
+  const [condMap,  setCondMap]  = useState<CondMap>({})
+
+  const fetchConds = useCallback(async () => {
+    // Load condition statuses for both days (best-effort — ignore errors)
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch('/api/events/condition-status?day=1', { credentials: 'include' }),
+        fetch('/api/events/condition-status?day=2', { credentials: 'include' }),
+      ])
+      const built: CondMap = {}
+      for (const [dayNum, res] of [[1, r1], [2, r2]] as [number, Response][]) {
+        if (!res.ok) continue
+        const entries: { user_id: string; roles: Record<string, { final_result: boolean | null }> }[] = await res.json()
+        for (const e of entries) {
+          if (!built[e.user_id]) built[e.user_id] = {}
+          if (!built[e.user_id][dayNum]) built[e.user_id][dayNum] = {}
+          for (const [role, cond] of Object.entries(e.roles)) {
+            built[e.user_id][dayNum][role] = cond.final_result
+          }
+        }
+      }
+      setCondMap(built)
+    } catch { /* ignore */ }
+  }, [])
 
   const fetch_ = useCallback(async () => {
     setLoading(true)
@@ -60,7 +90,8 @@ export function EventRollsManager() {
       else toast.error('Не удалось загрузить броски')
     } catch { toast.error('Ошибка сети') }
     finally  { setLoading(false) }
-  }, [])
+    fetchConds()
+  }, [fetchConds])
 
   useEffect(() => { fetch_() }, [fetch_])
 
@@ -205,6 +236,16 @@ export function EventRollsManager() {
                         const ev = getChosen(rr)
                         const cnt = getOptionsCount(rr)
                         const isPending = 'options' in rr && !rr.chosen
+                        const met: CondMet = ev
+                          ? (condMap[userId]?.[r.day]?.[role] ?? null)
+                          : null
+                        const metBadge = met === true
+                          ? <span className="text-[9px] font-black text-green-400 leading-none">✓</span>
+                          : met === false
+                            ? <span className="text-[9px] font-black text-red-400 leading-none">✗</span>
+                            : ev
+                              ? <span className="text-[9px] font-black text-yellow-400/60 leading-none">?</span>
+                              : null
                         return (
                           <div key={role} className="flex items-center gap-1.5 rounded-xl border border-white/5 bg-white/[0.03] px-2.5 py-1">
                             {ev ? (
@@ -214,6 +255,7 @@ export function EventRollsManager() {
                                 <span className={`text-xs font-bold ${typeColors[ev.type] ?? 'text-white/40'}`}>
                                   {ev.type === 'debuff' ? '−' : '+'}{ev.pct}%
                                 </span>
+                                {metBadge}
                               </>
                             ) : (
                               <>

@@ -6,6 +6,7 @@ POST /api/leaderboard/roster       — save roster (requires active session)
 POST /api/leaderboard/admin/scores — update fantasy points (admin only)
 """
 
+import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import get_pool
 from services.redis_cache import cache_get, cache_set
@@ -96,23 +97,83 @@ async def get_leaderboard():
     return result
 
 
-async def _calc_roster_pts(pool, player_ids: list, captain_id: int | None, day: int) -> float:
+def _apply_event_multiplier(pts: float, evt_type: str, pct: int, met: bool) -> float:
     """
-    Calculate total fantasy points for a roster from the players table.
-    Captain's points are doubled. Safe to call with empty player_ids.
+    Apply a buff or debuff percentage to a player's fantasy points.
+    Only applied when the event condition was met.
+    Captain bonus is applied separately on top of the event-adjusted value.
+    """
+    if not met:
+        return pts
+    if evt_type == "buff":
+        return pts * (1 + pct / 100)
+    if evt_type == "debuff":
+        return pts * max(0.0, 1 - pct / 100)
+    return pts
+
+
+async def _calc_roster_pts(
+    pool,
+    player_ids: list,
+    captain_id: int | None,
+    day: int,
+    user_id: str | None = None,
+) -> float:
+    """
+    Calculate total fantasy points for a roster.
+    - Captain's points are doubled (applied after event multiplier).
+    - If user_id is supplied, event buff/debuff multipliers from event_results
+      are applied per player role (requires match data + admin condition review).
     """
     if not player_ids:
         return 0.0
-    col  = _day_col(day)   # validated against allowlist
+    col = _day_col(day)   # validated against allowlist
+
+    # Fetch player pts AND role in one query
     rows = await pool.fetch(
-        f"SELECT id, {col} AS pts FROM players WHERE id = ANY($1)",
+        f"SELECT id, {col} AS pts, role FROM players WHERE id = ANY($1)",
         player_ids,
     )
+
+    # Build role → multiplier map from event_rolls + event_results
+    role_mult: dict[str, float] = {}
+    if user_id:
+        roll_row = await pool.fetchrow(
+            "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
+            user_id, day,
+        )
+        if roll_row:
+            rolls: dict = json.loads(roll_row["rolls"])
+            result_rows = await pool.fetch(
+                "SELECT role, met FROM event_results "
+                "WHERE user_id = $1 AND day = $2 AND met IS NOT NULL",
+                user_id, day,
+            )
+            result_map = {r["role"]: bool(r["met"]) for r in result_rows}
+
+            for role, roll_data in rolls.items():
+                if not isinstance(roll_data, dict):
+                    continue
+                chosen = roll_data.get("chosen")
+                if not chosen:
+                    continue
+                met = result_map.get(role)
+                if met is None:
+                    continue
+                pct      = int(chosen.get("pct", 0))
+                evt_type = chosen.get("type", "neutral")
+                mult     = _apply_event_multiplier(1.0, evt_type, pct, met)
+                role_mult[role] = mult
+
     total = 0.0
     for row in rows:
         pts = float(row["pts"] or 0)
+        # Apply event multiplier by the player's role
+        mult = role_mult.get(row["role"], 1.0)
+        pts  = pts * mult
+        # Captain bonus applied on top of event-adjusted pts
         if captain_id and row["id"] == captain_id:
-            pts *= 2   # captain bonus
+            pts *= 2
         total += pts
     return total
 
@@ -159,7 +220,8 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
     # Calculate points server-side (captain × 2, others × 1).
     # Always uses server data; pre-tournament rosters are saved with 0 pts
     # and recalculated via /admin/recalculate once STRATZ sync runs.
-    total_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day)
+    # user_id passed so event multipliers are applied if condition results exist.
+    total_pts = await _calc_roster_pts(pool, body.player_ids, body.captain_id, body.day, user_id)
 
     await pool.execute(
         """
@@ -210,28 +272,26 @@ async def recalculate_all_rosters(request: Request, _: dict = Depends(require_ad
             skipped.append(day)
             continue
 
-        await pool.execute(
-            f"""
-            UPDATE rosters r
-            SET total_pts = sub.total
-            FROM (
-                SELECT
-                    r2.id AS roster_id,
-                    COALESCE(SUM(
-                        CASE WHEN r2.captain_id = p.id
-                             THEN p.{col} * 2
-                             ELSE p.{col}
-                        END
-                    ), 0) AS total
-                FROM rosters r2
-                JOIN players p ON p.id = ANY(r2.player_ids)
-                WHERE r2.day = $1
-                GROUP BY r2.id
-            ) sub
-            WHERE r.id = sub.roster_id AND r.day = $1
-            """,
+        # Loop per roster so event multipliers (from event_results) are applied.
+        # For tournaments with ≤200 users this is fast enough; avoids pure-SQL
+        # per-user event application which would be far more complex.
+        roster_rows = await pool.fetch(
+            "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1",
             day,
         )
+        async with pool.acquire() as conn:
+            for roster in roster_rows:
+                total = await _calc_roster_pts(
+                    pool,
+                    list(roster["player_ids"] or []),
+                    roster["captain_id"],
+                    day,
+                    roster["user_id"],
+                )
+                await conn.execute(
+                    "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                    total, roster["user_id"], day,
+                )
         updated.append(day)
 
     from services.redis_cache import cache_del
