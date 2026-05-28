@@ -267,7 +267,7 @@ export function EventConditionsPanel() {
     finally  { setRecalcing(false) }
   }
 
-  const handleResultChange = (userId: string, d: 1 | 2, role: string, met: boolean | null) => {
+  const handleResultChange = (userId: string, _d: 1 | 2, role: string, met: boolean | null) => {
     setData((prev) => prev?.map((u) => {
       if (u.user_id !== userId) return u
       const roleCond = u.roles[role]
