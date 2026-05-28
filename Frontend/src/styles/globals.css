@@ -149,11 +149,22 @@ html.light {
   .text-green-300       { color: #16A34A !important; }   /* green-600 */
   .text-red-400,
   .text-red-300         { color: #DC2626 !important; }   /* red-600 */
-  .text-yellow-300,
-  .text-yellow-400      { color: #B45309 !important; }   /* amber-700 */
   .text-purple-400,
   .text-purple-300      { color: #7C3AED !important; }   /* violet-600 */
   .text-orange-300      { color: #EA580C !important; }
+
+  /* ── Yellow/Amber — all opacity variants (bright yellow invisible on white) ──
+     Base: yellow-300 → amber-600 #D97706 · yellow-400 → amber-700 #B45309     */
+  .text-yellow-300      { color: #D97706 !important; }
+  .text-yellow-300\/40  { color: rgba(217,119,6, 0.55) !important; }
+  .text-yellow-300\/50  { color: rgba(217,119,6, 0.65) !important; }
+  .text-yellow-300\/70  { color: rgba(217,119,6, 0.80) !important; }
+  .text-yellow-300\/80  { color: rgba(217,119,6, 0.90) !important; }
+  .text-yellow-400      { color: #B45309 !important; }
+  .text-yellow-400\/50  { color: rgba(180, 83,9, 0.65) !important; }
+  .text-yellow-400\/60  { color: rgba(180, 83,9, 0.75) !important; }
+  .text-yellow-400\/70  { color: rgba(180, 83,9, 0.85) !important; }
+  .text-yellow-400\/80  { color: rgba(180, 83,9, 0.92) !important; }
 
   /* Kill neon glow */
   [class*="drop-shadow"] { filter: none !important; }
