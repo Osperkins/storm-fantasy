@@ -19,7 +19,7 @@
 :root.light {
   --tw-white:   15  23  42;    /* slate-900 — dark text */
   --tw-black:   248 250 252;   /* slate-50  — near-white fallback */
-  --color-bg:   #FFFFFF;       /* pure white page background */
+  --color-bg:   #EEF2F6;       /* cool slate page — white cards pop */
   --color-panel:#FFFFFF;
   --color-text: #0F172A;
 }
@@ -126,148 +126,215 @@ select option {
   background: linear-gradient(90deg, transparent, rgba(0,0,0,0.06) 50%, transparent);
 }
 
-/* ── Light mode — "Stone" ───────────────────────────────────────────
-   Philosophy: colour lives in TEXT and thin BORDERS only.
-   All backgrounds are unified neutrals (slate-50 / slate-100).
-   No coloured fills — zero "traffic light / Easter egg" effect.
+/* ── Light mode — "Coastal" ────────────────────────────────────────
+   Page: cool slate-100 background so white cards pop with shadows.
+   Brand accents use real colour tints (sky-100, orange-100, etc.)
+   so every button & badge is immediately legible.
+   All text passes WCAG AA (4.5:1+) on its respective background.
 ──────────────────────────────────────────────────────────────────── */
 html.light {
 
   /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; }
   ::-webkit-scrollbar-thumb { background: #94A3B8 !important; }
+  ::-webkit-scrollbar-track { background: transparent; }
 
-  /* ── Body — clean white, no colour tints ── */
-  body {
-    background: #FFFFFF !important;
-  }
+  /* ── Body — soft slate page, white cards float above it ── */
+  body { background: #EEF2F6 !important; }
 
-  /* ── Brand accent text (WCAG AA on white) ── */
-  .text-cyan       { color: #0369A1 !important; }   /* sky-700   ~6.3:1 */
-  .text-orange     { color: #B45309 !important; }   /* amber-700 ~5.0:1 */
+  /* ── Brand accent text (WCAG AA on white/light bg) ── */
+  .text-cyan            { color: #0369A1 !important; }   /* sky-700   6.3:1 */
+  .text-orange          { color: #C2410C !important; }   /* orange-700 */
   .text-green-400,
-  .text-green-300  { color: #15803D !important; }   /* green-700 ~5.8:1 */
-  .text-red-400    { color: #B91C1C !important; }   /* red-700   ~5.5:1 */
+  .text-green-300       { color: #15803D !important; }   /* green-700 */
+  .text-red-400,
+  .text-red-300         { color: #B91C1C !important; }   /* red-700 */
   .text-yellow-300,
-  .text-yellow-400 { color: #92400E !important; }   /* amber-800 ~6.7:1 */
-  .text-orange-300 { color: #C2410C !important; }   /* orange-700       */
-  .text-purple-400 { color: #7C3AED !important; }   /* violet-600 ~4.6:1*/
+  .text-yellow-400      { color: #92400E !important; }   /* amber-800 */
+  .text-purple-400,
+  .text-purple-300      { color: #7C3AED !important; }   /* violet-600 */
+  .text-orange-300      { color: #C2410C !important; }
 
-  /* Kill neon glow — looks wrong on light */
-  .drop-shadow-\[0_0_12px_rgba\(0\,229\,255\,0\.7\)\] { filter: none !important; }
+  /* Kill neon glow */
+  [class*="drop-shadow"] { filter: none !important; }
 
-  /* ── Structural panels ── */
-  /* Sidebar */
+  /* ── Chrome — sidebar ── */
   .bg-black\/30,
   .bg-black\/\[0\.3\] {
-    background-color: #F8FAFC !important;
-    box-shadow: 1px 0 0 #E2E8F0 !important;
+    background-color: #FFFFFF !important;
+    border-right: 1px solid #E2E8F0 !important;
+    box-shadow: 2px 0 8px rgba(15,23,42,0.05) !important;
   }
-  /* Topbar */
-  .bg-white\/5.backdrop-blur-xl,
+
+  /* ── Chrome — topbar ── */
   header.bg-white\/5 {
-    background-color: #F8FAFC !important;
+    background-color: #FFFFFF !important;
     border-bottom-color: #E2E8F0 !important;
+    box-shadow: 0 1px 4px rgba(15,23,42,0.06) !important;
+    backdrop-filter: none !important;
   }
-  /* Cards / page panels */
+
+  /* ── Chrome — mobile nav ── */
+  .bg-black\/80 {
+    background-color: #FFFFFF !important;
+    border-top-color: #E2E8F0 !important;
+    backdrop-filter: none !important;
+  }
+
+  /* ── Page background ── */
+  .bg-background { background-color: #EEF2F6 !important; }
+  .min-h-screen.bg-background { background-color: #EEF2F6 !important; }
+
+  /* ── Main panel cards (bg-black/20) ── */
   .bg-black\/20 {
     background-color: #FFFFFF !important;
-    box-shadow: 0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.05) !important;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04) !important;
   }
+  /* Backdrop / secondary area (bg-black/10) */
+  .bg-black\/10 { background-color: #F1F5F9 !important; }
 
-  /* ── Primary action buttons (solid bg-cyan / bg-orange) ── */
-  /* Keep full saturation — they're the main call-to-action on white */
-  .bg-cyan {
-    background-color: #0EA5E9 !important;  /* sky-500 — more readable on white than cyan-500 */
-  }
-  .hover\:bg-cyan\/90:hover {
-    background-color: #0284C7 !important;  /* sky-600 */
-  }
-  .bg-orange {
-    background-color: #F97316 !important;  /* orange-500 */
-  }
-  /* Subtle shadow on primary buttons so they pop on white */
-  .bg-cyan,
-  .bg-orange {
-    box-shadow: 0 2px 8px rgba(0,0,0,0.12) !important;
-  }
-
-  /* ── Inner panels ── */
-  .bg-white\/\[0\.02\] { background-color: #F8FAFC !important; }
-  .bg-white\/\[0\.03\] { background-color: #F1F5F9 !important; }
-  .bg-white\/5         { background-color: #EEF2F7 !important; }
-  .hover\:bg-white\/5:hover  { background-color: #E8EEF5 !important; }
+  /* ── Transparent surfaces → visible light neutrals ── */
+  .bg-white\/\[0\.02\] { background-color: #FFFFFF !important; }
+  .bg-white\/\[0\.03\] { background-color: #F8FAFC !important; }
+  .bg-white\/5         { background-color: #F1F5F9 !important; }
+  .bg-white\/10        { background-color: #E2E8F0 !important; }
+  .hover\:bg-white\/5:hover  { background-color: #E8EDF3 !important; }
   .hover\:bg-white\/10:hover { background-color: #DCE4EE !important; }
 
-  /* ── Borders → muted slate ── */
-  .border-white\/5  { border-color: #E2E8F0 !important; }
-  .border-white\/10 { border-color: #CBD5E1 !important; }
+  /* ── Borders → visible slate ── */
+  .border-white\/5  { border-color: #E2E8F0 !important; }   /* slate-200 */
+  .border-white\/10 { border-color: #CBD5E1 !important; }   /* slate-300 */
+  .border-white\/15 { border-color: #94A3B8 !important; }   /* slate-400 */
   .border-white\/20 { border-color: #94A3B8 !important; }
+  .border-white\/30 { border-color: #64748B !important; }   /* slate-500 */
 
-  /* ── Cyan — neutral bg, desaturated border ── */
-  .bg-cyan\/5  { background-color: #F8FAFC !important; }
-  .bg-cyan\/10 { background-color: #EEF6FB !important; }
-  .bg-cyan\/20 { background-color: #E0EFF8 !important; }
-  .border-cyan\/10 { border-color: #BAD5E8 !important; }
-  .border-cyan\/15 { border-color: #93C0DC !important; }
-  .border-cyan\/20 { border-color: #75AED2 !important; }
-  .border-cyan\/30 { border-color: #4A9BC4 !important; }
-  .border-cyan\/40 { border-color: #2E8AB8 !important; }
+  /* ── ① Cyan / Sky ── real sky tints ── */
+  .bg-cyan\/5   { background-color: #F0F9FF !important; }   /* sky-50  */
+  .bg-cyan\/10  { background-color: #E0F2FE !important; }   /* sky-100 */
+  .bg-cyan\/15  { background-color: #BAE6FD !important; }   /* sky-200 */
+  .bg-cyan\/20  { background-color: #7DD3FC !important; }   /* sky-300 */
+  .hover\:bg-cyan\/10:hover  { background-color: #BAE6FD !important; }
+  .hover\:bg-cyan\/20:hover  { background-color: #7DD3FC !important; }
+  .hover\:bg-cyan\/25:hover  { background-color: #38BDF8 !important; }
+  .border-cyan\/10 { border-color: #BAE6FD !important; }
+  .border-cyan\/15 { border-color: #7DD3FC !important; }
+  .border-cyan\/20 { border-color: #38BDF8 !important; }   /* sky-400 */
+  .border-cyan\/25 { border-color: #0EA5E9 !important; }   /* sky-500 */
+  .border-cyan\/30 { border-color: #0284C7 !important; }   /* sky-600 */
+  .border-cyan\/40 { border-color: #0369A1 !important; }   /* sky-700 */
 
-  /* ── Orange — neutral bg, warm-muted border ── */
-  .bg-orange\/5      { background-color: #F8FAFC !important; }
-  .bg-orange\/10     { background-color: #F8FAFC !important; }
-  .bg-orange-500\/15 { background-color: #F8FAFC !important; }
-  .border-orange\/10     { border-color: #DEC8A4 !important; }
-  .border-orange\/20     { border-color: #CEB080 !important; }
-  .border-orange\/30     { border-color: #BE9860 !important; }
-  .border-orange-500\/25 { border-color: #D4B080 !important; }
+  /* ── ② Orange ── */
+  .bg-orange\/5      { background-color: #FFF7ED !important; }   /* orange-50  */
+  .bg-orange\/10     { background-color: #FFEDD5 !important; }   /* orange-100 */
+  .bg-orange\/15     { background-color: #FED7AA !important; }   /* orange-200 */
+  .bg-orange-500\/15 { background-color: #FFEDD5 !important; }
+  .hover\:bg-orange\/15:hover { background-color: #FED7AA !important; }
+  .hover\:bg-orange\/20:hover { background-color: #FDBA74 !important; }
+  .border-orange\/10     { border-color: #FED7AA !important; }
+  .border-orange\/15     { border-color: #FDBA74 !important; }   /* orange-300 */
+  .border-orange\/20     { border-color: #FB923C !important; }   /* orange-400 */
+  .border-orange\/25     { border-color: #F97316 !important; }   /* orange-500 */
+  .border-orange\/30     { border-color: #EA580C !important; }   /* orange-600 */
+  .border-orange-500\/25 { border-color: #F97316 !important; }
 
-  /* ── Yellow / Amber — neutral bg, muted gold border ── */
-  .bg-yellow-400\/5   { background-color: #F8FAFC !important; }
-  .bg-yellow-400\/10  { background-color: #F8FAFC !important; }
-  .bg-yellow-400\/20  { background-color: #F8FAFC !important; }
-  .bg-yellow-500\/5   { background-color: #F8FAFC !important; }
-  .border-yellow-400\/10 { border-color: #D8C880 !important; }
-  .border-yellow-400\/15 { border-color: #CEB860 !important; }
-  .border-yellow-400\/20 { border-color: #C4A840 !important; }
-  .border-yellow-400\/30 { border-color: #B89430 !important; }
-  .border-yellow-500\/20 { border-color: #C4A840 !important; }
+  /* ── ③ Yellow / Amber ── */
+  .bg-yellow-400\/5   { background-color: #FFFBEB !important; }   /* amber-50  */
+  .bg-yellow-400\/10  { background-color: #FEF3C7 !important; }   /* amber-100 */
+  .bg-yellow-400\/15  { background-color: #FDE68A !important; }   /* amber-200 */
+  .bg-yellow-400\/20  { background-color: #FDE68A !important; }
+  .bg-yellow-500\/5   { background-color: #FFFBEB !important; }
+  .hover\:bg-yellow-400\/15:hover { background-color: #FDE68A !important; }
+  .hover\:bg-yellow-400\/25:hover { background-color: #FCD34D !important; }
+  .border-yellow-400\/10 { border-color: #FDE68A !important; }   /* amber-200 */
+  .border-yellow-400\/15 { border-color: #FCD34D !important; }   /* amber-300 */
+  .border-yellow-400\/20 { border-color: #FBBF24 !important; }   /* amber-400 */
+  .border-yellow-400\/25 { border-color: #F59E0B !important; }   /* amber-500 */
+  .border-yellow-400\/30 { border-color: #D97706 !important; }   /* amber-600 */
+  .border-yellow-500\/20 { border-color: #FBBF24 !important; }
 
-  /* ── Green — neutral bg, muted sage border ── */
-  .bg-green-400\/5   { background-color: #F8FAFC !important; }
-  .bg-green-400\/10  { background-color: #F8FAFC !important; }
-  .bg-green-500\/5   { background-color: #F8FAFC !important; }
-  .bg-green-500\/10  { background-color: #F8FAFC !important; }
-  .bg-green-500\/15  { background-color: #EEF2F7 !important; }
-  .bg-green-500\/20  { background-color: #EEF2F7 !important; }
-  .border-green-400\/20 { border-color: #9DC4AC !important; }
-  .border-green-500\/20 { border-color: #9DC4AC !important; }
-  .border-green-500\/30 { border-color: #7AAE90 !important; }
+  /* ── ④ Green ── */
+  .bg-green-400\/5    { background-color: #F0FDF4 !important; }   /* green-50  */
+  .bg-green-400\/10   { background-color: #DCFCE7 !important; }   /* green-100 */
+  .bg-green-500\/5    { background-color: #F0FDF4 !important; }
+  .bg-green-500\/10   { background-color: #DCFCE7 !important; }
+  .bg-green-500\/15   { background-color: #BBF7D0 !important; }   /* green-200 */
+  .bg-green-500\/20   { background-color: #BBF7D0 !important; }
+  .hover\:bg-green-500\/15:hover { background-color: #BBF7D0 !important; }
+  .hover\:bg-green-500\/20:hover { background-color: #86EFAC !important; }
+  .border-green-400\/20 { border-color: #86EFAC !important; }   /* green-300 */
+  .border-green-400\/30 { border-color: #4ADE80 !important; }   /* green-400 */
+  .border-green-500\/15 { border-color: #86EFAC !important; }
+  .border-green-500\/20 { border-color: #4ADE80 !important; }
+  .border-green-500\/30 { border-color: #22C55E !important; }   /* green-500 */
 
-  /* ── Red — neutral bg, muted rose border ── */
-  .bg-red-400\/10  { background-color: #F8FAFC !important; }
-  .bg-red-500\/5   { background-color: #F8FAFC !important; }
-  .bg-red-500\/10  { background-color: #F8FAFC !important; }
-  .bg-red-500\/15  { background-color: #EEF2F7 !important; }
-  .bg-red-500\/20  { background-color: #EEF2F7 !important; }
-  .border-red-400\/20 { border-color: #D4AAAA !important; }
-  .border-red-500\/20 { border-color: #D4AAAA !important; }
-  .border-red-500\/30 { border-color: #C09090 !important; }
+  /* ── ⑤ Red / Rose ── */
+  .bg-red-400\/5    { background-color: #FEF2F2 !important; }   /* red-50  */
+  .bg-red-400\/10   { background-color: #FEE2E2 !important; }   /* red-100 */
+  .bg-red-500\/5    { background-color: #FEF2F2 !important; }
+  .bg-red-500\/10   { background-color: #FEE2E2 !important; }
+  .bg-red-500\/15   { background-color: #FECACA !important; }   /* red-200 */
+  .bg-red-500\/20   { background-color: #FECACA !important; }
+  .hover\:bg-red-500\/10:hover  { background-color: #FEE2E2 !important; }
+  .hover\:bg-red-500\/15:hover  { background-color: #FECACA !important; }
+  .hover\:bg-red-500\/20:hover  { background-color: #FCA5A5 !important; }
+  .hover\:bg-red-400\/10:hover  { background-color: #FEE2E2 !important; }
+  .border-red-400\/15  { border-color: #FCA5A5 !important; }   /* red-300 */
+  .border-red-400\/20  { border-color: #F87171 !important; }   /* red-400 */
+  .border-red-500\/15  { border-color: #FCA5A5 !important; }
+  .border-red-500\/20  { border-color: #F87171 !important; }
+  .border-red-500\/25  { border-color: #EF4444 !important; }   /* red-500 */
+  .border-red-500\/30  { border-color: #DC2626 !important; }   /* red-600 */
 
-  /* ── Purple / Sky — neutral bg, muted lavender border ── */
-  .bg-purple-400\/10 { background-color: #F8FAFC !important; }
-  .bg-purple-500\/5  { background-color: #F8FAFC !important; }
-  .bg-sky-500\/10    { background-color: #F8FAFC !important; }
-  .border-purple-400\/20 { border-color: #BBA8D4 !important; }
-  .border-purple-500\/20 { border-color: #BBA8D4 !important; }
+  /* ── ⑥ Purple / Violet ── */
+  .bg-purple-400\/10  { background-color: #F5F3FF !important; }   /* violet-50  */
+  .bg-purple-400\/15  { background-color: #EDE9FE !important; }   /* violet-100 */
+  .bg-purple-500\/5   { background-color: #F5F3FF !important; }
+  .bg-purple-500\/10  { background-color: #EDE9FE !important; }
+  .bg-purple-500\/15  { background-color: #DDD6FE !important; }   /* violet-200 */
+  .hover\:bg-purple-500\/15:hover { background-color: #DDD6FE !important; }
+  .hover\:bg-purple-500\/20:hover { background-color: #C4B5FD !important; }
+  .border-purple-400\/20 { border-color: #C4B5FD !important; }   /* violet-300 */
+  .border-purple-400\/30 { border-color: #A78BFA !important; }   /* violet-400 */
+  .border-purple-500\/15 { border-color: #C4B5FD !important; }
+  .border-purple-500\/20 { border-color: #A78BFA !important; }
+  .border-purple-500\/25 { border-color: #8B5CF6 !important; }   /* violet-500 */
 
-  /* ── Select / option — light mode native controls ── */
+  /* ── Solid primary buttons ── */
+  .bg-cyan   { background-color: #0EA5E9 !important; box-shadow: 0 2px 8px rgba(14,165,233,0.28) !important; }
+  .bg-orange { background-color: #F97316 !important; box-shadow: 0 2px 8px rgba(249,115,22,0.28) !important; }
+  .hover\:bg-cyan\/90:hover { background-color: #0284C7 !important; }
+
+  /* ── Native form controls ── */
   select {
     background-color: #F1F5F9 !important;
     color: #0F172A !important;
+    border-color: #CBD5E1 !important;
   }
   select option {
-    background-color: #ffffff !important;
+    background-color: #FFFFFF !important;
     color: #0F172A !important;
+  }
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  textarea {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+  input::placeholder,
+  textarea::placeholder { color: #94A3B8 !important; }
+
+  /* ── Shimmer → light version ── */
+  .shimmer-empty {
+    background:
+      linear-gradient(90deg, transparent 25%, rgba(0,0,0,0.03) 50%, transparent 75%),
+      #F1F5F9;
+    background-size: 200% 100%;
+  }
+
+  /* ── Panel top-edge highlight → subtle on light ── */
+  .panel-highlight::before {
+    background: linear-gradient(90deg, transparent, rgba(0,0,0,0.04) 50%, transparent) !important;
   }
 }
