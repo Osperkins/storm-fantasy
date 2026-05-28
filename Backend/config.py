@@ -25,13 +25,9 @@ def is_day_time_locked(day: int) -> bool:
 
 # ── Auto-sync configuration ───────────────────────────────────────────────────
 
-# STRATZ league ID for auto-discovering tournament matches.
-# Set LEAGUE_ID env var in Vercel (or your external cron env).
-_league_id_raw = os.environ.get("LEAGUE_ID", "")
-LEAGUE_ID: int | None = int(_league_id_raw) if _league_id_raw.strip().isdigit() else None
-
-# Secret token for cron-triggered /api/match/auto-sync requests.
-# Vercel GitHub Actions cron sends: Authorization: Bearer <CRON_SECRET>
+# Optional secret for cron-triggered /api/match/auto-sync requests.
+# If set: GitHub Actions sends Authorization: Bearer <CRON_SECRET>.
+# If not set: endpoint is open (rate-limited to 10/min, idempotent).
 CRON_SECRET: str = os.environ.get("CRON_SECRET", "")
 
 

@@ -30,10 +30,10 @@ FANTASY_WEIGHTS = {
     "heroDamage": 0.00005, "towerDamage": 0.0001, "heroHealing": 0.0001,
 }
 
-LEAGUE_MATCHES_QUERY = """
-query LeagueMatches($leagueId: Int!) {
-  league(id: $leagueId) {
-    matches(request: { take: 50, isParsed: true }) {
+PLAYER_MATCHES_QUERY = """
+query PlayerMatches($steamAccountId: Long!) {
+  player(steamAccountId: $steamAccountId) {
+    matches(request: { take: 15, isParsed: true }) {
       id
       endDateTime
     }
@@ -59,22 +59,22 @@ query GetMatch($matchId: Long!) {
 def calculate_fantasy_points(player: dict) -> float:
     return round(sum((player.get(s) or 0) * w for s, w in FANTASY_WEIGHTS.items()), 2)
 
-async def fetch_recent_league_match_ids(league_id: int) -> list[dict]:
+async def fetch_player_recent_match_ids(steam_account_id: int, take: int = 15) -> list[dict]:
     """
-    Return recent parsed matches for a STRATZ league, newest first.
+    Return recent parsed match IDs for one player from STRATZ, newest first.
     Each entry: {"id": <match_id>, "end": <unix_timestamp>}
 
-    NOTE: verify field names in STRATZ explorer if the league query schema changes.
+    steam_account_id — the player's Steam32 account ID (same as players.id in the DB).
     """
     try:
         api_key = get_api_key()
     except EnvironmentError as exc:
-        logger.error("fetch_recent_league_match_ids(%s) aborted: %s", league_id, exc)
+        logger.error("fetch_player_recent_match_ids(%s) aborted: %s", steam_account_id, exc)
         raise
 
     payload = {
-        "query":     LEAGUE_MATCHES_QUERY,
-        "variables": {"leagueId": league_id},
+        "query":     PLAYER_MATCHES_QUERY,
+        "variables": {"steamAccountId": steam_account_id},
     }
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -93,8 +93,8 @@ async def fetch_recent_league_match_ids(league_id: int) -> list[dict]:
     if "errors" in data:
         raise ValueError("; ".join(e["message"] for e in data["errors"]))
 
-    league = ((data.get("data") or {}).get("league")) or {}
-    raw_matches = league.get("matches") or []
+    player = ((data.get("data") or {}).get("player")) or {}
+    raw_matches = player.get("matches") or []
 
     result = []
     for m in raw_matches:
@@ -103,7 +103,6 @@ async def fetch_recent_league_match_ids(league_id: int) -> list[dict]:
         if mid:
             result.append({"id": int(mid), "end": int(end or 0)})
 
-    # Sort newest-first (highest end timestamp first)
     result.sort(key=lambda x: x["end"], reverse=True)
     return result
 

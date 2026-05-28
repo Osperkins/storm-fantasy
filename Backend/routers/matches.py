@@ -23,12 +23,14 @@ import os
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from database import get_pool
-from services.stratz import fetch_and_score_match, fetch_recent_league_match_ids
+import asyncio
+
+from services.stratz import fetch_and_score_match, fetch_player_recent_match_ids
 from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
 from rate_limit import limiter
-from config import CRON_SECRET, LEAGUE_ID, _day_for_timestamp
+from config import CRON_SECRET, _day_for_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -196,54 +198,61 @@ async def sync_match(
     )
 
 
-@router.post("/auto-sync")
-@limiter.limit("10/minute")
-async def auto_sync_cron(request: Request, bg: BackgroundTasks):
+async def _discover_recent_matches(pool) -> list[dict]:
     """
-    Cron-triggered endpoint: fetch recent league matches from STRATZ,
-    sync any that aren't already in the DB, queue AI eval + recalc.
+    Collect recent match IDs by querying STRATZ for each tournament player's
+    match history (up to 15 matches each). Results are deduped and sorted newest-first.
 
-    Authentication: Authorization: Bearer <CRON_SECRET> header.
-    Called by GitHub Actions / cron-job.org on a schedule.
+    This approach works for custom-lobby tournaments that have no STRATZ league ID.
+    players.id is assumed to be the Steam32 account ID (standard for Dota 2 systems).
     """
-    # Auth: if CRON_SECRET is configured — require matching Bearer token.
-    # If CRON_SECRET is not set — endpoint is open (rate-limited, idempotent).
-    if CRON_SECRET:
-        auth_header = request.headers.get("Authorization", "")
-        if auth_header != f"Bearer {CRON_SECRET}":
-            raise HTTPException(status_code=401, detail="Invalid CRON_SECRET")
+    player_rows = await pool.fetch("SELECT id FROM players")
+    steam_ids   = [int(r["id"]) for r in player_rows]
 
-    if not LEAGUE_ID:
-        return {"ok": False, "detail": "LEAGUE_ID not configured — set it in Vercel env vars"}
+    if not steam_ids:
+        return []
 
-    pool = await get_pool()
+    # Limit concurrency so we don't hammer STRATZ (5 parallel requests max)
+    sem = asyncio.Semaphore(5)
+    match_end: dict[int, int] = {}   # match_id → end timestamp (deduped)
 
-    # 1. Fetch recent league matches from STRATZ
-    try:
-        recent = await fetch_recent_league_match_ids(LEAGUE_ID)
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"STRATZ error: {exc}")
+    async def fetch_one(sid: int) -> None:
+        async with sem:
+            try:
+                matches = await fetch_player_recent_match_ids(sid)
+                for m in matches:
+                    if m["id"] not in match_end:
+                        match_end[m["id"]] = m.get("end", 0)
+            except Exception as exc:
+                logger.debug("STRATZ player history failed for %s: %s", sid, exc)
+
+    await asyncio.gather(*[fetch_one(sid) for sid in steam_ids])
+
+    result = [{"id": mid, "end": end} for mid, end in match_end.items()]
+    result.sort(key=lambda x: x["end"], reverse=True)
+    return result[:60]   # cap: safety valve against syncing hundreds of old matches
+
+
+async def _run_auto_sync(pool, bg: BackgroundTasks, source: str) -> dict:
+    """Shared auto-sync logic used by both the cron and admin-trigger endpoints."""
+    recent = await _discover_recent_matches(pool)
 
     if not recent:
         return {"ok": True, "checked": 0, "synced": [], "skipped_existing": 0, "errors": []}
 
-    # 2. Filter already-synced matches
-    all_ids = [m["id"] for m in recent]
-    existing_rows = await pool.fetch("SELECT id FROM matches WHERE id = ANY($1)", all_ids)
-    existing_ids  = {r["id"] for r in existing_rows}
-
-    to_sync = [m for m in recent if m["id"] not in existing_ids]
+    all_ids      = [m["id"] for m in recent]
+    existing_ids = {r["id"] for r in await pool.fetch("SELECT id FROM matches WHERE id = ANY($1)", all_ids)}
+    to_sync      = [m for m in recent if m["id"] not in existing_ids]
 
     synced: list[int] = []
     errors: list[dict] = []
 
-    # 3. Sync each new match and queue background tasks
     for match_info in to_sync:
         match_id = match_info["id"]
         day      = _day_for_timestamp(match_info["end"]) if match_info.get("end") else 1
         try:
             scored, name_to_id, matched_ids, _ = await _fetch_and_store_match(
-                pool, match_id, day, source="cron"
+                pool, match_id, day, source=source
             )
             bg.add_task(
                 _bg_eval_and_recalc,
@@ -264,6 +273,29 @@ async def auto_sync_cron(request: Request, bg: BackgroundTasks):
     }
 
 
+@router.post("/auto-sync")
+@limiter.limit("10/minute")
+async def auto_sync_cron(request: Request, bg: BackgroundTasks):
+    """
+    Cron-triggered endpoint: discover and sync new tournament matches from STRATZ
+    by querying each tournament player's recent match history.
+
+    No STRATZ league ID needed — works for custom-lobby tournaments.
+    Auth: Bearer CRON_SECRET if configured, otherwise open (rate-limited, idempotent).
+    Trigger via GitHub Actions schedule every 10 minutes.
+    """
+    if CRON_SECRET:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header != f"Bearer {CRON_SECRET}":
+            raise HTTPException(status_code=401, detail="Invalid CRON_SECRET")
+
+    pool = await get_pool()
+    try:
+        return await _run_auto_sync(pool, bg, source="cron")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Auto-sync error: {exc}")
+
+
 @router.post("/admin/trigger-auto-sync")
 @limiter.limit("5/minute")
 async def admin_trigger_auto_sync(
@@ -272,52 +304,14 @@ async def admin_trigger_auto_sync(
     _: dict = Depends(require_admin),
 ):
     """
-    Admin-only: manually trigger auto-sync (same logic as the cron endpoint).
-    Useful for testing or forcing a sync from the admin panel.
+    Admin-only: manually trigger auto-sync from the admin panel.
+    Same discovery logic as the cron endpoint.
     """
-    if not LEAGUE_ID:
-        return {"ok": False, "detail": "LEAGUE_ID not configured"}
-
     pool = await get_pool()
-
     try:
-        recent = await fetch_recent_league_match_ids(LEAGUE_ID)
+        return await _run_auto_sync(pool, bg, source="admin_trigger")
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"STRATZ error: {exc}")
-
-    if not recent:
-        return {"ok": True, "checked": 0, "synced": [], "skipped_existing": 0, "errors": []}
-
-    all_ids      = [m["id"] for m in recent]
-    existing_ids = {r["id"] for r in await pool.fetch("SELECT id FROM matches WHERE id = ANY($1)", all_ids)}
-    to_sync      = [m for m in recent if m["id"] not in existing_ids]
-
-    synced: list[int] = []
-    errors: list[dict] = []
-
-    for match_info in to_sync:
-        match_id = match_info["id"]
-        day      = _day_for_timestamp(match_info["end"]) if match_info.get("end") else 1
-        try:
-            scored, name_to_id, matched_ids, _ = await _fetch_and_store_match(
-                pool, match_id, day, source="admin_trigger"
-            )
-            bg.add_task(
-                _bg_eval_and_recalc,
-                pool, scored["match_id"], day,
-                scored["players"], name_to_id, matched_ids,
-            )
-            synced.append(match_id)
-        except Exception as exc:
-            errors.append({"match_id": match_id, "error": str(exc)})
-
-    return {
-        "ok":               True,
-        "checked":          len(recent),
-        "synced":           synced,
-        "skipped_existing": len(existing_ids),
-        "errors":           errors,
-    }
+        raise HTTPException(status_code=502, detail=f"Auto-sync error: {exc}")
 
 
 @router.get("/sync-log")

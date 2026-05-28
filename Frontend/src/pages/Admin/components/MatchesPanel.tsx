@@ -234,8 +234,8 @@ export function MatchesPanel() {
         <Zap size={13} className="text-blue-400 mt-0.5 flex-shrink-0" />
         <p className="text-[11px] text-blue-300/70 leading-relaxed">
           После загрузки матча Claude AI читает статы всех 10 игроков и сопоставляет каждого с описанием
-          его события (напр. «Kills &gt; 5 при Deaths &lt; 2»). Авто-синк требует настроенного{' '}
-          <code className="text-blue-200/60 text-[10px]">LEAGUE_ID</code> в Vercel env vars.
+          его события (напр. «Kills &gt; 5 при Deaths &lt; 2»). Авто-синк опрашивает STRATZ по истории
+          матчей каждого турнирного игрока — лига в STRATZ не нужна.
         </p>
       </div>
 
