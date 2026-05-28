@@ -13,6 +13,7 @@ Usage:
     # returns {key: bool, ...}
 """
 
+import asyncio
 import os
 import json
 import logging
@@ -78,10 +79,16 @@ async def evaluate_conditions_for_match(
         "Ответ (только JSON-массив, например [true, false, true]):"
     )
 
-    msg = await client.messages.create(
-        model="claude-3-5-haiku-20241022",
-        max_tokens=max(32, len(evaluations) * 8),
-        messages=[{"role": "user", "content": prompt}],
+    # max_tokens: each boolean + separator ≈ 8 chars ≈ 2-3 tokens; ×20 gives
+    # comfortable headroom for surrounding brackets and any leading whitespace.
+    # 20-second timeout leaves 10 s of Vercel's 30 s budget for roster recalc.
+    msg = await asyncio.wait_for(
+        client.messages.create(
+            model="claude-3-5-haiku-20241022",
+            max_tokens=max(64, len(evaluations) * 20),
+            messages=[{"role": "user", "content": prompt}],
+        ),
+        timeout=20.0,
     )
 
     text = msg.content[0].text.strip()
@@ -97,4 +104,11 @@ async def evaluate_conditions_for_match(
             f"AI returned {len(results)} results for {len(evaluations)} evaluations"
         )
 
-    return {e["key"]: bool(results[i]) for i, e in enumerate(evaluations)}
+    # Guard against Claude returning strings ("true"/"false") instead of JSON booleans.
+    # bool("false") == True in Python — every condition would be marked as met.
+    if not all(isinstance(r, bool) for r in results):
+        raise ValueError(
+            f"AI returned non-boolean items in array: {results!r}"
+        )
+
+    return {e["key"]: results[i] for i, e in enumerate(evaluations)}

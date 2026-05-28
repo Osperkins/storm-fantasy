@@ -645,10 +645,16 @@ async def get_condition_status(
                 met_count   = sum(1 for mr in match_results if (indiv_manual if indiv_manual is not None else mr["auto_result"]) is True)
                 total_count = len(match_results)
                 indiv_source = "manual" if override else ("ai" if any(mr["ai_result"] is not None for mr in match_results) else ("auto" if has_auto_checker else "pending"))
-                indiv_final: Optional[bool] = (
-                    indiv_manual if indiv_manual is not None
-                    else (True if any(mr["auto_result"] for mr in match_results) else (False if match_results else None))
-                )
+                # Three-way: True if any match met, False if any match explicitly failed,
+                # None (pending) if no auto_result exists yet (AI hasn't run / no lambda).
+                if indiv_manual is not None:
+                    indiv_final: Optional[bool] = indiv_manual
+                elif any(mr["auto_result"] is True  for mr in match_results):
+                    indiv_final = True
+                elif any(mr["auto_result"] is False for mr in match_results):
+                    indiv_final = False
+                else:
+                    indiv_final = None   # all auto_results are None → still pending
 
                 player_entries.append({
                     "player_id":       pid,
