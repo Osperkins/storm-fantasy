@@ -570,13 +570,13 @@ async def get_condition_status(
         user_id = rr["user_id"]
         rolls: dict = json.loads(rr["rolls"])
 
-        # Build role → player_id lookup from the user's roster
+        # Build role → list of player_ids (handles multiple players per role, e.g. two Supports)
         roster_pids = roster_map.get(user_id, [])
-        role_to_player: dict[str, int] = {}
+        role_to_players: dict[str, list[int]] = {}
         for pid in roster_pids:
             pinfo = player_info.get(pid)
             if pinfo:
-                role_to_player[pinfo["role"]] = pid
+                role_to_players.setdefault(pinfo["role"], []).append(pid)
 
         roles_out: dict[str, dict] = {}
         for role, roll_data in rolls.items():
@@ -589,6 +589,7 @@ async def get_condition_status(
                     "player_id":       None,
                     "player_nickname": None,
                     "player_stats":    None,
+                    "players":         [],
                     "event":           None,
                     "auto_result":     None,
                     "manual_result":   None,
@@ -597,14 +598,37 @@ async def get_condition_status(
                 }
                 continue
 
-            pid  = role_to_player.get(role)
-            pstats = stats_map.get(pid) if pid else None
-            pnick  = player_info[pid]["nickname"] if pid and pid in player_info else None
+            # Build per-player entries (supports multiple players sharing the same role)
+            pids = role_to_players.get(role, [])
+            player_entries = []
+            for pid in pids:
+                pstats = stats_map.get(pid)
+                pnick  = player_info[pid]["nickname"] if pid in player_info else None
+                indiv_auto: Optional[bool] = None
+                if pstats is not None:
+                    indiv_auto = check_condition(chosen["event_id"], pstats)
+                player_entries.append({
+                    "player_id":              pid,
+                    "player_nickname":        pnick,
+                    "player_stats":           pstats,
+                    "individual_auto_result": indiv_auto,
+                })
 
-            # Auto-check
-            auto_result: Optional[bool] = None
-            if pstats is not None:
-                auto_result = check_condition(chosen["event_id"], pstats)
+            # OR logic: condition met if ANY player meets it
+            true_results  = [e for e in player_entries if e["individual_auto_result"] is True]
+            false_results = [e for e in player_entries if e["individual_auto_result"] is False]
+            if true_results:
+                auto_result: Optional[bool] = True
+            elif false_results:
+                auto_result = False
+            else:
+                auto_result = None  # all checkers returned None (manual required) or no players
+
+            # Backwards-compat single-player fields (first player)
+            first  = player_entries[0] if player_entries else None
+            pid    = first["player_id"]       if first else None
+            pstats = first["player_stats"]    if first else None
+            pnick  = first["player_nickname"] if first else None
 
             # Manual override
             override = result_map.get((user_id, role))
@@ -616,6 +640,7 @@ async def get_condition_status(
                 "player_id":       pid,
                 "player_nickname": pnick,
                 "player_stats":    pstats,
+                "players":         player_entries,
                 "event": {
                     "event_id": chosen["event_id"],
                     "icon":     chosen["icon"],
@@ -749,12 +774,13 @@ async def auto_check_conditions(
         user_id = rr["user_id"]
         rolls: dict = json.loads(rr["rolls"])
 
+        # Build role → list of pids (handles two Supports sharing the same role string)
         roster_pids = roster_map.get(user_id, [])
-        role_to_pid: dict[str, int] = {}
+        role_to_pids: dict[str, list[int]] = {}
         for pid in roster_pids:
-            role = player_info.get(pid)
-            if role:
-                role_to_pid[role] = pid
+            role_str = player_info.get(pid)
+            if role_str:
+                role_to_pids.setdefault(role_str, []).append(pid)
 
         for role, roll_data in rolls.items():
             if not isinstance(roll_data, dict):
@@ -767,14 +793,22 @@ async def auto_check_conditions(
                 skipped_manual += 1
                 continue
 
-            pid = role_to_pid.get(role)
-            stats = stats_map.get(pid) if pid else None
-            if stats is None:
-                skipped_no_checker += 1
-                continue
+            # Check condition against ALL players of this role; condition met if ANY passes (OR)
+            pids = role_to_pids.get(role, [])
+            individual: list[Optional[bool]] = []
+            for pid in pids:
+                stats = stats_map.get(pid)
+                if stats is not None:
+                    individual.append(check_condition(chosen["event_id"], stats))
 
-            result = check_condition(chosen["event_id"], stats)
-            if result is None:
+            true_res  = [r for r in individual if r is True]
+            false_res = [r for r in individual if r is False]
+            if true_res:
+                overall_result: Optional[bool] = True
+            elif false_res:
+                overall_result = False
+            else:
+                # No checker available for any player (all returned None) or no players found
                 skipped_no_checker += 1
                 continue
 
@@ -786,7 +820,7 @@ async def auto_check_conditions(
                   SET met = EXCLUDED.met, source = 'auto',
                       marked_by = 'system', marked_at = NOW()
                 """,
-                user_id, day, role, result,
+                user_id, day, role, overall_result,
             )
             checked += 1
 

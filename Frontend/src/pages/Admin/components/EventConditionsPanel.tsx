@@ -25,10 +25,18 @@ interface EventInfo {
   pct:      number
 }
 
+interface PlayerEntry {
+  player_id:              number | null
+  player_nickname:        string | null
+  player_stats:           PlayerStats | null
+  individual_auto_result: boolean | null
+}
+
 interface RoleCondition {
   player_id:       number | null
   player_nickname: string | null
   player_stats:    PlayerStats | null
+  players?:        PlayerEntry[]   // one per player sharing this role (e.g. two Supports); absent in legacy responses
   event:           EventInfo | null
   auto_result:     boolean | null
   manual_result:   boolean | null
@@ -139,14 +147,25 @@ function ConditionRow({
   const typeColor = ev.type === 'buff' ? 'text-green-400' : ev.type === 'debuff' ? 'text-red-400' : 'text-white/40'
   const sign      = ev.type === 'debuff' ? '−' : '+'
 
+  // Resolve player list — use `players` array when available (new API), fall back to legacy fields
+  const players: PlayerEntry[] = cond.players?.length
+    ? cond.players
+    : cond.player_nickname
+      ? [{ player_id: cond.player_id, player_nickname: cond.player_nickname, player_stats: cond.player_stats, individual_auto_result: cond.auto_result }]
+      : []
+
+  const nicknameLine = players.length > 0
+    ? players.map(p => p.player_nickname ?? '').filter(Boolean).join(' + ') || null
+    : null
+
   return (
     <div className="py-2 px-3 rounded-xl border border-white/[0.04] bg-white/[0.02] space-y-1.5">
-      {/* Top row: role, player, event */}
+      {/* Top row: role, player(s), event */}
       <div className="flex flex-wrap items-center gap-2">
         <span className="w-20 text-xs font-black text-white/50 flex-shrink-0">{role}</span>
 
-        {cond.player_nickname ? (
-          <span className="text-xs font-semibold text-white/80">{cond.player_nickname}</span>
+        {nicknameLine ? (
+          <span className="text-xs font-semibold text-white/80">{nicknameLine}</span>
         ) : (
           <span className="text-xs text-white/25">нет игрока этой роли в ростере</span>
         )}
@@ -163,10 +182,30 @@ function ConditionRow({
 
       {/* Stats + controls */}
       <div className="flex flex-wrap items-center gap-2 pl-[88px]">
-        {cond.player_stats ? (
-          <span className="text-[11px] text-white/40 font-mono">{fmtStats(cond.player_stats)}</span>
+        {players.length > 0 ? (
+          <div className="flex-1 space-y-0.5">
+            {players.map((p, i) => (
+              <div key={p.player_id ?? i} className="flex items-center gap-2">
+                {/* Show nickname prefix only when multiple players share this role */}
+                {players.length > 1 && (
+                  <span className="text-[10px] text-white/30 w-[72px] truncate flex-shrink-0">{p.player_nickname}</span>
+                )}
+                {p.player_stats ? (
+                  <span className="text-[11px] text-white/40 font-mono">{fmtStats(p.player_stats)}</span>
+                ) : (
+                  <span className="text-[11px] text-white/20">нет данных матча</span>
+                )}
+                {/* Per-player auto-check badge (only shown when there are multiple) */}
+                {players.length > 1 && p.individual_auto_result !== null && (
+                  <span className={`text-[10px] font-black ${p.individual_auto_result ? 'text-green-400/70' : 'text-red-400/60'}`}>
+                    {p.individual_auto_result ? '✓' : '✗'}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         ) : (
-          <span className="text-[11px] text-white/20">нет данных матча</span>
+          <span className="text-[11px] text-white/20 flex-1">нет данных матча</span>
         )}
 
         <div className="flex items-center gap-1.5 ml-auto">

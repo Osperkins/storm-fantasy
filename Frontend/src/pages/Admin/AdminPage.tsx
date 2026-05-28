@@ -1,6 +1,13 @@
 /**
  * AdminPage — orchestrator only.
  * All heavy sub-sections live in ./components/*.
+ *
+ * Tabs:
+ *   ops       — Lock/unlock, sync, recalculate, backup, health
+ *   users     — Stats, registered users, rosters, scores, actual results
+ *   buffs     — Event rolls + condition checker (the buff/debuff system)
+ *   analytics — Prediction stats, charts, rate limits
+ *   settings  — Soda player, tab visibility, legacy events CRUD
  */
 import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
@@ -13,28 +20,37 @@ import {
 } from 'lucide-react'
 import { useConfigStore, type TabVisibility, DEFAULT_TAB_VISIBILITY } from '../../store/configStore'
 import { teams } from '../../data/teams'
-import { useUserStore } from '../../store/userStore'
+import { useUserStore }        from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import { usePredictionsStore } from '../../store/predictionsStore'
-import { useTournamentStore } from '../../store/tournamentStore'
-import { Navigate } from 'react-router-dom'
+import { useTournamentStore }  from '../../store/tournamentStore'
+import { Navigate }            from 'react-router-dom'
 import toast from 'react-hot-toast'
 
-// ── Sub-components ──────────────────────────────────────────────────────────
-import { ParticipantRow }       from './components/ParticipantRow'
-import { ActualResultsEditor }  from './components/ActualResultsEditor'
-import { PredictionStats }      from './components/PredictionStats'
-import type { ByUser }          from './components/PredictionStats'
-import { ChartsPanel }          from './components/ChartsPanel'
-import { EventRollsManager }    from './components/EventRollsManager'
-import { RegisteredUsersList }  from './components/RegisteredUsersList'
+// ── Sub-components ────────────────────────────────────────────────────────────
+import { ParticipantRow }        from './components/ParticipantRow'
+import { ActualResultsEditor }   from './components/ActualResultsEditor'
+import { PredictionStats }       from './components/PredictionStats'
+import type { ByUser }           from './components/PredictionStats'
+import { ChartsPanel }           from './components/ChartsPanel'
+import { EventRollsManager }     from './components/EventRollsManager'
+import { RegisteredUsersList }   from './components/RegisteredUsersList'
 import { BestRostersCalculator } from './components/BestRostersCalculator'
-import { RateLimitDashboard }   from './components/RateLimitDashboard'
-import { ManualScoreEditor }    from './components/ManualScoreEditor'
-import { EventConditionsPanel } from './components/EventConditionsPanel'
+import { RateLimitDashboard }    from './components/RateLimitDashboard'
+import { ManualScoreEditor }     from './components/ManualScoreEditor'
+import { EventConditionsPanel }  from './components/EventConditionsPanel'
 
-// ── Main ──────────────────────────────────────────────────────────────────────
+// ── Types ─────────────────────────────────────────────────────────────────────
+type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings'
 
+type PlayerEvent = {
+  id: number; player_id: number; icon: string; title: string
+  description: string; effect_type: string; is_active: boolean
+  nickname: string; team: string; avatar: string; role: string
+}
+type EventForm = { player_id: string; icon: string; title: string; description: string; effect_type: string }
+
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function AdminPage() {
   const isAdmin             = useUserStore((s) => s.isAdmin())
   const entries             = useLeaderboardStore((s) => s.entries)
@@ -46,8 +62,9 @@ export default function AdminPage() {
 
   if (!isAdmin) return <Navigate to="/" replace />
 
-  // ── Backend predictions (all users) ─────────────────────────────────────────
+  // ── Shared data ──────────────────────────────────────────────────────────────
   const [backendByUser, setBackendByUser] = useState<ByUser | null>(null)
+  const [registeredUsers, setRegisteredUsers] = useState<Array<{ nickname: string }>>([])
 
   const fetchBackendPredictions = useCallback(async () => {
     try {
@@ -56,44 +73,25 @@ export default function AdminPage() {
     } catch { /* ignore */ }
   }, [])
 
-  // Registered users — received from RegisteredUsersList to avoid double-fetch
-  const [registeredUsers, setRegisteredUsers] = useState<Array<{ nickname: string }>>([])
-
   useEffect(() => {
     fetchLeaderboard()
     fetchBackendPredictions()
   }, [fetchLeaderboard, fetchBackendPredictions])
 
-  // ── Tabs ──────────────────────────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<'main' | 'charts' | 'settings'>('main')
+  // ── Tab state ────────────────────────────────────────────────────────────────
+  const [activeTab, setActiveTab] = useState<AdminTab>('ops')
 
-  // ── Lock toggle ───────────────────────────────────────────────────────────
-  const handleToggleLock = async () => {
-    const ok = await setBackendLock(!locked)
-    if (ok) {
-      toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
-    } else {
-      toast.error('Не удалось изменить блокировку — проверь соединение')
-    }
-  }
-
-  // ── Config ────────────────────────────────────────────────────────────────
+  // ── Config / store ───────────────────────────────────────────────────────────
   const sodaPlayerStore    = useConfigStore((s) => s.sodaPlayer)
   const setSodaPlayerStore = useConfigStore((s) => s.setSodaPlayer)
   const tabVisStore        = useConfigStore((s) => s.tabVisibility)
   const setTabVisStore     = useConfigStore((s) => s.setTabVisibility)
 
-  // ── Soda state ────────────────────────────────────────────────────────────
+  // ── Soda ─────────────────────────────────────────────────────────────────────
   const [sodaInput,  setSodaInput]  = useState('')
   const [sodaSaving, setSodaSaving] = useState(false)
 
-  // ── Events state (settings tab) ───────────────────────────────────────────
-  type PlayerEvent = {
-    id: number; player_id: number; icon: string; title: string
-    description: string; effect_type: string; is_active: boolean
-    nickname: string; team: string; avatar: string; role: string
-  }
-  type EventForm = { player_id: string; icon: string; title: string; description: string; effect_type: string }
+  // ── Events (settings tab) ────────────────────────────────────────────────────
   const [eventsData,      setEventsData]      = useState<PlayerEvent[] | null>(null)
   const [eventsLoading,   setEventsLoading]   = useState(false)
   const [eventForm,       setEventForm]       = useState<EventForm>({ player_id: '', icon: '⚡', title: '', description: '', effect_type: 'neutral' })
@@ -161,18 +159,23 @@ export default function AdminPage() {
     } catch { toast.error('Ошибка удаления') }
   }
 
-  // ── Misc data ops ─────────────────────────────────────────────────────────
-  const [syncDay,              setSyncDay]              = useState<'' | '1' | '2'>('')
-  const [showAllParticipants,  setShowAllParticipants]  = useState(false)
-  const [backupLoading,        setBackupLoading]        = useState(false)
-  const [health,               setHealth]               = useState<{ api: boolean | null; db: boolean | null }>({ api: null, db: null })
-  const [healthLoading,        setHealthLoading]        = useState(false)
+  // ── Ops ──────────────────────────────────────────────────────────────────────
+  const [syncDay,       setSyncDay]       = useState<'' | '1' | '2'>('')
+  const [backupLoading, setBackupLoading] = useState(false)
+  const [health,        setHealth]        = useState<{ api: boolean | null; db: boolean | null }>({ api: null, db: null })
+  const [healthLoading, setHealthLoading] = useState(false)
+
+  const handleToggleLock = async () => {
+    const ok = await setBackendLock(!locked)
+    if (ok) toast.success(locked ? 'Фэнтези разблокировано' : 'Фэнтези заблокировано')
+    else    toast.error('Не удалось изменить блокировку — проверь соединение')
+  }
 
   const handleHealthCheck = async () => {
     setHealthLoading(true)
     setHealth({ api: null, db: null })
     const [apiOk, dbOk] = await Promise.all([
-      fetch('/api/health', { credentials: 'include' }).then((r) => r.ok).catch(() => false),
+      fetch('/api/health',      { credentials: 'include' }).then((r) => r.ok).catch(() => false),
       fetch('/api/players?day=1', { credentials: 'include' }).then((r) => r.ok).catch(() => false),
     ])
     setHealth({ api: apiOk, db: dbOk })
@@ -181,18 +184,12 @@ export default function AdminPage() {
 
   const handleSyncPlayers = async () => {
     try {
-      const url = syncDay ? `/api/players/sync-from-sheet?day=${syncDay}` : '/api/players/sync-from-sheet'
+      const url  = syncDay ? `/api/players/sync-from-sheet?day=${syncDay}` : '/api/players/sync-from-sheet'
       const res  = await fetch(url, { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok) {
-        const pts = syncDay ? ` (pts день ${syncDay})` : ' (без очков)'
-        toast.success(`Синхронизировано игроков: ${data.synced}${pts}`)
-      } else {
-        toast.error(data.detail ?? 'Ошибка синхронизации')
-      }
-    } catch {
-      toast.error('Ошибка сети')
-    }
+      if (res.ok) toast.success(`Синхронизировано: ${data.synced} игроков${syncDay ? ` (Д${syncDay})` : ' (без очков)'}`)
+      else        toast.error(data.detail ?? 'Ошибка синхронизации')
+    } catch { toast.error('Ошибка сети') }
   }
 
   const handleClearAllRosters = async () => {
@@ -200,32 +197,19 @@ export default function AdminPage() {
     try {
       const res  = await fetch('/api/leaderboard/admin/clear-all-rosters', { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok) {
-        toast.success(`🗑 Удалено ${data.deleted_rows} ростер(ов). Лидерборд очищен.`)
-        fetchLeaderboard()
-      } else {
-        toast.error(data.detail ?? 'Ошибка')
-      }
-    } catch {
-      toast.error('Ошибка сети')
-    }
+      if (res.ok) { toast.success(`🗑 Удалено ${data.deleted_rows} ростер(ов).`); fetchLeaderboard() }
+      else        toast.error(data.detail ?? 'Ошибка')
+    } catch { toast.error('Ошибка сети') }
   }
 
   const handleClearAllPredictions = async () => {
-    if (!window.confirm('⚠️ СБРОСИТЬ ВСЕ ПРЕДСКАЗАНИЯ?\n\nЭто удалит сетки прогнозов всех участников из базы данных. Используй только для очистки тестовых данных.\n\nПродолжить?')) return
+    if (!window.confirm('⚠️ СБРОСИТЬ ВСЕ ПРЕДСКАЗАНИЯ?\n\nЭто удалит сетки прогнозов всех участников из базы данных.\n\nПродолжить?')) return
     try {
       const res  = await fetch('/api/predictions/admin/clear-all', { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok) {
-        toast.success(`🗑 Предсказания удалены (${data.deleted_rows} записей)`)
-        setBackendByUser(null)
-        fetchBackendPredictions()
-      } else {
-        toast.error(data.detail ?? 'Ошибка')
-      }
-    } catch {
-      toast.error('Ошибка сети')
-    }
+      if (res.ok) { toast.success(`🗑 Предсказания удалены (${data.deleted_rows} записей)`); setBackendByUser(null); fetchBackendPredictions() }
+      else        toast.error(data.detail ?? 'Ошибка')
+    } catch { toast.error('Ошибка сети') }
   }
 
   const handleRecalculate = async () => {
@@ -233,32 +217,23 @@ export default function AdminPage() {
       const res  = await fetch('/api/leaderboard/admin/recalculate', { method: 'POST', credentials: 'include' })
       const data = await res.json()
       if (res.ok) {
-        if (data.skipped_days?.length > 0) {
-          toast(`⚠️ Пропущено: дни ${data.skipped_days.join(', ')} — нет очков в таблице игроков.\nСначала синхронизируй с нужным днём.`, { duration: 6000 })
-        } else {
+        if (data.skipped_days?.length > 0)
+          toast(`⚠️ Пропущено: дни ${data.skipped_days.join(', ')} — нет очков в таблице игроков.`, { duration: 6000 })
+        else
           toast.success(data.message ?? 'Пересчитано')
-        }
         fetchLeaderboard()
       } else {
         toast.error(data.detail ?? 'Ошибка пересчёта')
       }
-    } catch {
-      toast.error('Ошибка сети')
-    }
+    } catch { toast.error('Ошибка сети') }
   }
 
   const handleBustLeaderboardCache = async () => {
     try {
       const res = await fetch('/api/leaderboard/admin/refresh-cache', { method: 'POST', credentials: 'include' })
-      if (res.ok) {
-        toast.success('Кэш лидерборда сброшен — обновляем…')
-        fetchLeaderboard(true)
-      } else {
-        toast.error('Ошибка сброса кэша')
-      }
-    } catch {
-      toast.error('Ошибка сети')
-    }
+      if (res.ok) { toast.success('Кэш лидерборда сброшен'); fetchLeaderboard(true) }
+      else        toast.error('Ошибка сброса кэша')
+    } catch { toast.error('Ошибка сети') }
   }
 
   const handleExportCSV = () => {
@@ -316,36 +291,58 @@ export default function AdminPage() {
     }
   }
 
+  // ── Misc ─────────────────────────────────────────────────────────────────────
+  const [showAllParticipants, setShowAllParticipants] = useState(false)
   const sheetUrl = 'https://docs.google.com/spreadsheets/d/1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4/edit'
   const sorted   = [...entries].sort((a, b) => b.totalPoints - a.totalPoints)
 
-  // ── Render ────────────────────────────────────────────────────────────────
+  // ── Stats helper ─────────────────────────────────────────────────────────────
+  const effectiveByUser = backendByUser ?? byUser
+  const predCount = Object.values(effectiveByUser).filter(
+    (u) => Object.keys(u.bracketPicks).length > 0 || Object.keys(u.groupPlacements).length > 0
+  ).length
+
+  // ── Tab definitions ───────────────────────────────────────────────────────────
+  const TABS = [
+    { id: 'ops'       as AdminTab, label: 'Управление', icon: Shield    },
+    { id: 'users'     as AdminTab, label: 'Участники',  icon: Users     },
+    { id: 'buffs'     as AdminTab, label: 'Баффы',      icon: Zap       },
+    { id: 'analytics' as AdminTab, label: 'Аналитика',  icon: BarChart2 },
+    { id: 'settings'  as AdminTab, label: 'Настройки',  icon: Settings  },
+  ]
+
+  // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className="p-4 md:p-6 max-w-5xl mx-auto space-y-6"
     >
-      {/* Header */}
+      {/* ── Header ── */}
       <div className="flex items-center gap-3">
         <Shield size={24} className="text-cyan" />
         <div>
           <h1 className="text-3xl font-black">Админ-панель</h1>
-          <p className="text-sm text-white/40">Управление турниром</p>
+          <p className="text-sm text-white/40">Управление турниром Storm Fantasy</p>
+        </div>
+        {/* Status pill */}
+        <div className={`ml-auto flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ${
+          locked
+            ? 'border-red-500/30 bg-red-500/10 text-red-400'
+            : 'border-green-500/30 bg-green-500/10 text-green-400'
+        }`}>
+          {locked ? <Lock size={12} /> : <Unlock size={12} />}
+          {locked ? 'Заблокировано' : 'Открыто'}
         </div>
       </div>
 
-      {/* Tab bar */}
-      <div className="flex gap-1 rounded-2xl border border-white/5 bg-white/[0.02] p-1">
-        {([
-          { id: 'main',     label: 'Управление', icon: Shield    },
-          { id: 'charts',   label: 'Графики',     icon: BarChart2 },
-          { id: 'settings', label: 'Настройки',   icon: Settings  },
-        ] as const).map(({ id, label, icon: Icon }) => (
+      {/* ── Tab bar ── */}
+      <div className="flex gap-1 rounded-2xl border border-white/5 bg-white/[0.02] p-1 overflow-x-auto">
+        {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setActiveTab(id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all flex-1 justify-center ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all flex-1 justify-center whitespace-nowrap ${
               activeTab === id
                 ? 'bg-cyan/15 text-cyan border border-cyan/20'
                 : 'text-white/40 hover:text-white/70 hover:bg-white/5'
@@ -357,12 +354,348 @@ export default function AdminPage() {
         ))}
       </div>
 
-      {/* ═══ CHARTS TAB ═════════════════════════════════════════════════════ */}
-      {activeTab === 'charts' && <ChartsPanel />}
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: УПРАВЛЕНИЕ
+          Lock/unlock · Sync · Recalculate · Backup · Clear · Cache · Health
+          ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'ops' && (
+        <div className="space-y-4">
 
-      {/* ═══ SETTINGS TAB ═══════════════════════════════════════════════════ */}
+          {/* Lock + CSV + Sheet */}
+          <div className="grid sm:grid-cols-3 gap-3">
+            <button
+              onClick={handleToggleLock}
+              className={`flex flex-col items-center gap-3 p-5 rounded-3xl border font-bold transition-all ${
+                locked
+                  ? 'border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20'
+                  : 'border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20'
+              }`}
+            >
+              {locked ? <Unlock size={24} /> : <Lock size={24} />}
+              {locked ? 'Разблокировать фэнтези' : 'Заблокировать фэнтези'}
+            </button>
+            <button
+              onClick={handleExportCSV}
+              className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all"
+            >
+              <RefreshCw size={24} />
+              Экспорт CSV
+            </button>
+            <a
+              href={sheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-white/10 bg-white/5 text-white/60 hover:text-white hover:bg-white/10 font-bold transition-all"
+            >
+              <ExternalLink size={24} />
+              Google Sheets
+            </a>
+          </div>
+
+          {/* Data operations */}
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-3">
+            <h2 className="text-lg font-black text-white/70 flex items-center gap-2">
+              <Database size={17} className="text-purple-400" />
+              Операции с данными
+            </h2>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+
+              {/* Backup */}
+              <button
+                onClick={handleDownloadBackup}
+                disabled={backupLoading}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-green-500/20 bg-green-500/5 text-green-300 hover:bg-green-500/15 font-bold transition-all text-sm disabled:opacity-50"
+              >
+                <Download size={20} className={`flex-shrink-0 ${backupLoading ? 'animate-bounce' : ''}`} />
+                <div className="text-left">
+                  <div>{backupLoading ? 'Скачивание…' : 'Скачать бекап БД'}</div>
+                  <div className="text-xs text-green-400/60 font-normal">JSON: юзеры, ростеры, игроки</div>
+                </div>
+              </button>
+
+              {/* Sync */}
+              <div className="flex flex-col gap-2 p-4 rounded-2xl border border-purple-500/20 bg-purple-500/5">
+                <button
+                  onClick={handleSyncPlayers}
+                  className="flex items-center gap-3 text-purple-300 hover:text-purple-100 font-bold transition-all text-sm"
+                >
+                  <Database size={20} className="flex-shrink-0" />
+                  <div className="text-left">
+                    <div>Синхронизировать игроков</div>
+                    <div className="text-xs text-purple-400/60 font-normal">Google Sheets → DB</div>
+                  </div>
+                </button>
+                <select
+                  value={syncDay}
+                  onChange={(e) => setSyncDay(e.target.value as '' | '1' | '2')}
+                  className="bg-white/5 border border-purple-500/20 rounded-xl px-2 py-1 text-xs text-white focus:outline-none w-full"
+                >
+                  <option value="">Только игроки (без очков)</option>
+                  <option value="1">+ очки День 1 из таблицы</option>
+                  <option value="2">+ очки День 2 из таблицы</option>
+                </select>
+              </div>
+
+              {/* Recalculate */}
+              <button
+                onClick={handleRecalculate}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-yellow-500/20 bg-yellow-500/5 text-yellow-300 hover:bg-yellow-500/15 font-bold transition-all text-sm"
+              >
+                <Calculator size={20} className="flex-shrink-0" />
+                <div className="text-left">
+                  <div>Пересчитать все очки</div>
+                  <div className="text-xs text-yellow-400/60 font-normal">Перезаписать total_pts всех ростеров</div>
+                </div>
+              </button>
+
+              {/* Clear rosters */}
+              <button
+                onClick={handleClearAllRosters}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm"
+              >
+                <Eraser size={20} className="flex-shrink-0" />
+                <div className="text-left">
+                  <div>Очистить все ростеры</div>
+                  <div className="text-xs text-red-400/50 font-normal">Только для тестовых данных!</div>
+                </div>
+              </button>
+
+              {/* Clear predictions */}
+              <button
+                onClick={handleClearAllPredictions}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm"
+              >
+                <RotateCcw size={20} className="flex-shrink-0" />
+                <div className="text-left">
+                  <div>Сбросить предсказания</div>
+                  <div className="text-xs text-red-400/50 font-normal">Удалить сетки прогнозов из БД</div>
+                </div>
+              </button>
+
+              {/* Bust cache */}
+              <button
+                onClick={handleBustLeaderboardCache}
+                className="flex items-center gap-3 p-4 rounded-2xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all text-sm"
+              >
+                <RefreshCw size={20} className="flex-shrink-0" />
+                <div className="text-left">
+                  <div>Сбросить кэш лидерборда</div>
+                  <div className="text-xs text-cyan/50 font-normal">Принудительно обновить из БД</div>
+                </div>
+              </button>
+
+            </div>
+          </div>
+
+          {/* Health check */}
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-black flex items-center gap-2">
+                <Activity size={18} className="text-green-400" />
+                Состояние сервисов
+              </h2>
+              <button
+                onClick={handleHealthCheck}
+                disabled={healthLoading}
+                className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/70 transition-colors disabled:opacity-40"
+              >
+                <RefreshCw size={12} className={healthLoading ? 'animate-spin' : ''} />
+                Проверить
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {([
+                { key: 'api', label: 'API / FastAPI' },
+                { key: 'db',  label: 'База данных' },
+              ] as const).map(({ key, label }) => {
+                const status = health[key]
+                return (
+                  <div key={key} className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold ${
+                    status === null  ? 'border-white/10 bg-white/5 text-white/30'
+                    : status        ? 'border-green-500/30 bg-green-500/10 text-green-300'
+                                    : 'border-red-500/30 bg-red-500/10 text-red-400'
+                  }`}>
+                    {status === null
+                      ? <span className="w-3 h-3 rounded-full bg-white/20 flex-shrink-0" />
+                      : status
+                        ? <CheckCircle size={14} className="flex-shrink-0" />
+                        : <XCircle    size={14} className="flex-shrink-0" />
+                    }
+                    {label}
+                  </div>
+                )
+              })}
+              {health.api === null && health.db === null && (
+                <p className="text-xs text-white/25 self-center">
+                  Нажми «Проверить» чтобы пингануть сервер
+                </p>
+              )}
+            </div>
+          </div>
+
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: УЧАСТНИКИ
+          Stats · RegisteredUsersList · All rosters · ManualScoreEditor ·
+          ActualResultsEditor · BestRostersCalculator
+          ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'users' && (
+        <div className="space-y-4">
+
+          {/* Stats counters */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
+              <div className="text-xs text-white/40">Зарегистрировано</div>
+              <div className="text-3xl font-black text-cyan">{registeredUsers.length || '…'}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Состав Д1</div>
+              <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Состав Д2</div>
+              <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
+            </div>
+            <div className="rounded-2xl border border-purple-500/15 bg-purple-500/5 p-4 text-center">
+              <div className="text-xs text-white/40">Предсказания</div>
+              <div className="text-3xl font-black text-purple-400">{predCount}</div>
+            </div>
+            <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
+              <div className="text-xs text-white/40">Статус фэнтези</div>
+              <div className={`text-lg font-black ${locked ? 'text-red-400' : 'text-green-400'}`}>
+                {locked ? 'Закрыт' : 'Открыт'}
+              </div>
+            </div>
+          </div>
+
+          {/* Registered users */}
+          <RegisteredUsersList
+            onUsersLoaded={setRegisteredUsers}
+            fetchLeaderboard={fetchLeaderboard}
+          />
+
+          {/* All participants / rosters */}
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+            <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+              <Users size={20} />
+              Все участники — составы
+            </h2>
+            {sorted.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-white/30 text-sm">
+                Никто ещё не сохранил ростер
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {(showAllParticipants ? sorted : sorted.slice(0, 5)).map((entry, i) => (
+                  <ParticipantRow key={entry.id} entry={entry} rank={i + 1} />
+                ))}
+                {sorted.length > 5 && (
+                  <button
+                    onClick={() => setShowAllParticipants((v) => !v)}
+                    className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
+                  >
+                    {showAllParticipants
+                      ? <><ChevronUp size={13} /> Свернуть</>
+                      : <><ChevronDown size={13} /> Показать ещё {sorted.length - 5}</>
+                    }
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Manual score editor */}
+          <ManualScoreEditor
+            entries={entries}
+            fetchLeaderboard={fetchLeaderboard}
+            setPredictionPoints={setPredictionPoints}
+          />
+
+          {/* Actual results */}
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+            <h2 className="text-xl font-black mb-4 flex items-center gap-2">
+              <Target size={20} className="text-cyan" />
+              Фактические результаты предсказаний
+            </h2>
+            <ActualResultsEditor />
+          </div>
+
+          {/* Best rosters */}
+          <BestRostersCalculator />
+
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: БАФФЫ
+          EventRollsManager · EventConditionsPanel
+          ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'buffs' && (
+        <div className="space-y-4">
+
+          <div className="rounded-2xl border border-white/5 bg-white/[0.015] px-4 py-3">
+            <p className="text-sm text-white/50">
+              Система эвент-баффов: игроки катают события по 3 варианта на каждую роль и выбирают одно.
+              После матчей — авто-проверка условий и пересчёт очков с учётом баффов / дебаффов.
+            </p>
+          </div>
+
+          {/* Roll management */}
+          <EventRollsManager />
+
+          {/* Condition checker + recalculate */}
+          <EventConditionsPanel />
+
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: АНАЛИТИКА
+          PredictionStats · ChartsPanel · RateLimitDashboard
+          ════════════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'analytics' && (
+        <div className="space-y-4">
+
+          {/* Prediction stats */}
+          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-black flex items-center gap-2">
+                <BarChart2 size={20} className="text-purple-400" />
+                Статистика предсказаний
+              </h2>
+              <button
+                onClick={fetchBackendPredictions}
+                className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
+              >
+                <RefreshCw size={12} />
+                Обновить
+              </button>
+            </div>
+            {backendByUser === null ? (
+              <p className="text-sm text-white/30 py-4 text-center">Загрузка данных…</p>
+            ) : (
+              <PredictionStats byUser={backendByUser} registeredUsers={registeredUsers} />
+            )}
+          </div>
+
+          {/* Charts */}
+          <ChartsPanel />
+
+          {/* Rate limits */}
+          <RateLimitDashboard />
+
+        </div>
+      )}
+
+      {/* ════════════════════════════════════════════════════════════════════════
+          TAB: НАСТРОЙКИ
+          Soda player · Tab visibility · Legacy events CRUD
+          ════════════════════════════════════════════════════════════════════════ */}
       {activeTab === 'settings' && (
-        <>
+        <div className="space-y-4">
+
           {/* Soda player */}
           <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
             <h2 className="text-xl font-black flex items-center gap-2">
@@ -472,18 +805,12 @@ export default function AdminPage() {
             </div>
           </div>
 
-          {/* Event rolls management */}
-          <EventRollsManager />
-
-          {/* Event condition checking + buff/debuff application */}
-          <EventConditionsPanel />
-
-          {/* Events management */}
+          {/* Legacy events CRUD */}
           <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-black flex items-center gap-2">
                 <Zap size={20} className="text-cyan" />
-                Управление событиями
+                Управление событиями (страница /events)
               </h2>
               <button
                 onClick={fetchSettingsEvents}
@@ -495,9 +822,9 @@ export default function AdminPage() {
               </button>
             </div>
 
-            {/* Create event form */}
+            {/* Create form */}
             <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 space-y-3">
-              <div className="text-sm font-bold text-cyan/80 mb-1">Новое событие</div>
+              <div className="text-sm font-bold text-cyan/80">Новое событие</div>
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-xs text-white/40">Игрок</label>
@@ -564,7 +891,7 @@ export default function AdminPage() {
             {/* Events list */}
             {eventsLoading && (
               <div className="flex items-center gap-2 text-white/30 text-sm py-4 justify-center">
-                <Loader2 size={16} className="animate-spin" />Загружаем события…
+                <Loader2 size={16} className="animate-spin" /> Загружаем события…
               </div>
             )}
             {!eventsLoading && eventsData?.length === 0 && (
@@ -600,278 +927,8 @@ export default function AdminPage() {
               </div>
             )}
           </div>
-        </>
-      )}
 
-      {/* ═══ MAIN TAB ═══════════════════════════════════════════════════════ */}
-      {activeTab === 'main' && (
-        <>
-          {/* Quick actions */}
-          <div className="grid sm:grid-cols-3 gap-3">
-            <button
-              onClick={handleToggleLock}
-              className={`flex flex-col items-center gap-3 p-5 rounded-3xl border font-bold transition-all ${
-                locked
-                  ? 'border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20'
-                  : 'border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20'
-              }`}>
-              {locked ? <Unlock size={24} /> : <Lock size={24} />}
-              {locked ? 'Разблокировать фэнтези' : 'Заблокировать фэнтези'}
-            </button>
-            <button
-              onClick={handleExportCSV}
-              className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all">
-              <RefreshCw size={24} />
-              Экспорт CSV
-            </button>
-            <a
-              href={sheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex flex-col items-center gap-3 p-5 rounded-3xl border border-white/10 bg-white/5 text-white/60 hover:text-white hover:bg-white/10 font-bold transition-all">
-              <ExternalLink size={24} />
-              Google Sheets
-            </a>
-          </div>
-
-          {/* Data management */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
-            <button
-              onClick={handleDownloadBackup}
-              disabled={backupLoading}
-              className="flex items-center gap-3 p-4 rounded-3xl border border-green-500/20 bg-green-500/5 text-green-300 hover:bg-green-500/15 font-bold transition-all text-sm disabled:opacity-50"
-            >
-              <Download size={20} className={`flex-shrink-0 ${backupLoading ? 'animate-bounce' : ''}`} />
-              <div className="text-left">
-                <div>{backupLoading ? 'Скачивание…' : 'Скачать бекап БД'}</div>
-                <div className="text-xs text-green-400/60 font-normal">JSON: юзеры, ростеры, игроки, предсказания</div>
-              </div>
-            </button>
-            <div className="flex flex-col gap-2 p-4 rounded-3xl border border-purple-500/20 bg-purple-500/5">
-              <button
-                onClick={handleSyncPlayers}
-                className="flex items-center gap-3 text-purple-300 hover:text-purple-100 font-bold transition-all text-sm"
-              >
-                <Database size={20} className="flex-shrink-0" />
-                <div className="text-left">
-                  <div>Синхронизировать игроков</div>
-                  <div className="text-xs text-purple-400/60 font-normal">Google Sheets → DB</div>
-                </div>
-              </button>
-              <select
-                value={syncDay}
-                onChange={(e) => setSyncDay(e.target.value as '' | '1' | '2')}
-                className="bg-white/5 border border-purple-500/20 rounded-xl px-2 py-1 text-xs text-white focus:outline-none w-full"
-              >
-                <option value="">Только игроки (без очков)</option>
-                <option value="1">+ очки День 1 из таблицы</option>
-                <option value="2">+ очки День 2 из таблицы</option>
-              </select>
-            </div>
-            <button
-              onClick={handleRecalculate}
-              className="flex items-center gap-3 p-4 rounded-3xl border border-yellow-500/20 bg-yellow-500/5 text-yellow-300 hover:bg-yellow-500/15 font-bold transition-all text-sm"
-            >
-              <Calculator size={20} className="flex-shrink-0" />
-              <div className="text-left">
-                <div>Пересчитать все очки</div>
-                <div className="text-xs text-yellow-400/60 font-normal">Перезаписать total_pts всех ростеров из players</div>
-              </div>
-            </button>
-            <button
-              onClick={handleClearAllRosters}
-              className="flex items-center gap-3 p-4 rounded-3xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm"
-            >
-              <Eraser size={20} className="flex-shrink-0" />
-              <div className="text-left">
-                <div>Очистить все ростеры</div>
-                <div className="text-xs text-red-400/50 font-normal">Удалить все тестовые данные перед турниром</div>
-              </div>
-            </button>
-            <button
-              onClick={handleClearAllPredictions}
-              className="flex items-center gap-3 p-4 rounded-3xl border border-red-500/30 bg-red-500/5 text-red-400 hover:bg-red-500/15 font-bold transition-all text-sm"
-            >
-              <RotateCcw size={20} className="flex-shrink-0" />
-              <div className="text-left">
-                <div>Сбросить все предсказания</div>
-                <div className="text-xs text-red-400/50 font-normal">Удалить сетки прогнозов из базы данных</div>
-              </div>
-            </button>
-            <button
-              onClick={handleBustLeaderboardCache}
-              className="flex items-center gap-3 p-4 rounded-3xl border border-cyan/20 bg-cyan/5 text-cyan hover:bg-cyan/10 font-bold transition-all text-sm"
-            >
-              <RefreshCw size={20} className="flex-shrink-0" />
-              <div className="text-left">
-                <div>Сбросить кэш лидерборда</div>
-                <div className="text-xs text-cyan/50 font-normal">Принудительно обновить данные из БД</div>
-              </div>
-            </button>
-          </div>
-
-          {/* Stats row */}
-          {(() => {
-            const effectiveByUser = backendByUser ?? byUser
-            const predCount = Object.values(effectiveByUser).filter(
-              (u) => Object.keys(u.bracketPicks).length > 0 || Object.keys(u.groupPlacements).length > 0
-            ).length
-            return (
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="rounded-2xl border border-cyan/15 bg-cyan/5 p-4 text-center">
-                  <div className="text-xs text-white/40">Зарегистрировано</div>
-                  <div className="text-3xl font-black text-cyan">{registeredUsers.length || '…'}</div>
-                </div>
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-                  <div className="text-xs text-white/40">Состав Д1</div>
-                  <div className="text-3xl font-black">{entries.filter((e) => e.hasDay1).length}</div>
-                </div>
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-                  <div className="text-xs text-white/40">Состав Д2</div>
-                  <div className="text-3xl font-black">{entries.filter((e) => e.hasDay2).length}</div>
-                </div>
-                <div className="rounded-2xl border border-purple-500/15 bg-purple-500/5 p-4 text-center">
-                  <div className="text-xs text-white/40">Предсказания</div>
-                  <div className="text-3xl font-black text-purple-400">{predCount}</div>
-                </div>
-                <div className="rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-center">
-                  <div className="text-xs text-white/40">Статус</div>
-                  <div className={`text-lg font-black ${locked ? 'text-red-400' : 'text-green-400'}`}>
-                    {locked ? 'Закрыт' : 'Открыт'}
-                  </div>
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Prediction stats */}
-          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-black flex items-center gap-2">
-                <BarChart2 size={20} className="text-purple-400" />
-                Статистика предсказаний
-              </h2>
-              <button
-                onClick={fetchBackendPredictions}
-                className="flex items-center gap-1.5 text-xs text-white/30 hover:text-white/60 transition-colors"
-              >
-                <RefreshCw size={12} />
-                Обновить
-              </button>
-            </div>
-            {backendByUser === null ? (
-              <p className="text-sm text-white/30 py-4 text-center">Загрузка данных…</p>
-            ) : (
-              <PredictionStats byUser={backendByUser} registeredUsers={registeredUsers} />
-            )}
-          </div>
-
-          {/* Registered users */}
-          <RegisteredUsersList
-            onUsersLoaded={setRegisteredUsers}
-            fetchLeaderboard={fetchLeaderboard}
-          />
-
-          {/* Actual results */}
-          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
-            <h2 className="text-xl font-black mb-4 flex items-center gap-2">
-              <Target size={20} className="text-cyan" />
-              Фактические результаты предсказаний
-            </h2>
-            <ActualResultsEditor />
-          </div>
-
-          {/* Score editors */}
-          <ManualScoreEditor
-            entries={entries}
-            fetchLeaderboard={fetchLeaderboard}
-            setPredictionPoints={setPredictionPoints}
-          />
-
-          {/* Health check */}
-          <div className="rounded-3xl border border-white/5 bg-black/20 p-5">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-black flex items-center gap-2">
-                <Activity size={20} className="text-green-400" />
-                Состояние сервисов
-              </h2>
-              <button
-                onClick={handleHealthCheck}
-                disabled={healthLoading}
-                className="flex items-center gap-1.5 text-xs text-white/40 hover:text-white/70 transition-colors disabled:opacity-40"
-              >
-                <RefreshCw size={12} className={healthLoading ? 'animate-spin' : ''} />
-                Проверить
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {([
-                { key: 'api', label: 'API / FastAPI' },
-                { key: 'db',  label: 'База данных' },
-              ] as const).map(({ key, label }) => {
-                const status = health[key]
-                return (
-                  <div key={key} className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold ${
-                    status === null
-                      ? 'border-white/10 bg-white/5 text-white/30'
-                      : status
-                        ? 'border-green-500/30 bg-green-500/10 text-green-300'
-                        : 'border-red-500/30 bg-red-500/10 text-red-400'
-                  }`}>
-                    {status === null
-                      ? <span className="w-3 h-3 rounded-full bg-white/20 flex-shrink-0" />
-                      : status
-                        ? <CheckCircle size={14} className="flex-shrink-0" />
-                        : <XCircle size={14} className="flex-shrink-0" />
-                    }
-                    {label}
-                  </div>
-                )
-              })}
-              {health.api === null && health.db === null && (
-                <p className="text-xs text-white/25 self-center">
-                  Нажми «Проверить» чтобы пингануть сервер
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* All participants */}
-          <div>
-            <h2 className="text-xl font-black mb-3 flex items-center gap-2">
-              <Users size={20} />
-              Все участники — составы
-            </h2>
-            {sorted.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-white/30 text-sm">
-                Никто ещё не сохранил ростер
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {(showAllParticipants ? sorted : sorted.slice(0, 5)).map((entry, i) => (
-                  <ParticipantRow key={entry.id} entry={entry} rank={i + 1} />
-                ))}
-                {sorted.length > 5 && (
-                  <button
-                    onClick={() => setShowAllParticipants((v) => !v)}
-                    className="w-full flex items-center justify-center gap-2 py-2 text-xs text-white/40 hover:text-white/70 transition-colors"
-                  >
-                    {showAllParticipants
-                      ? <><ChevronUp size={13} /> Свернуть</>
-                      : <><ChevronDown size={13} /> Показать ещё {sorted.length - 5} {(sorted.length - 5) === 1 ? 'участника' : (sorted.length - 5) < 5 ? 'участника' : 'участников'}</>
-                    }
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Best rosters */}
-          <BestRostersCalculator />
-
-          {/* Rate limits */}
-          <RateLimitDashboard />
-        </>
+        </div>
       )}
     </motion.div>
   )
