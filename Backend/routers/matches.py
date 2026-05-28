@@ -206,10 +206,12 @@ async def auto_sync_cron(request: Request, bg: BackgroundTasks):
     Authentication: Authorization: Bearer <CRON_SECRET> header.
     Called by GitHub Actions / cron-job.org on a schedule.
     """
-    # Auth: cron secret only (no user session for external callers)
-    auth_header = request.headers.get("Authorization", "")
-    if not CRON_SECRET or auth_header != f"Bearer {CRON_SECRET}":
-        raise HTTPException(status_code=401, detail="Invalid or missing CRON_SECRET")
+    # Auth: if CRON_SECRET is configured — require matching Bearer token.
+    # If CRON_SECRET is not set — endpoint is open (rate-limited, idempotent).
+    if CRON_SECRET:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header != f"Bearer {CRON_SECRET}":
+            raise HTTPException(status_code=401, detail="Invalid CRON_SECRET")
 
     if not LEAGUE_ID:
         return {"ok": False, "detail": "LEAGUE_ID not configured — set it in Vercel env vars"}
