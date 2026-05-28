@@ -139,51 +139,19 @@ async def sync_match(
 
     updated = len(stats_rows)
 
-    # ── AI condition evaluation (outside transaction — needs the committed data) ──
-    # Run only when ANTHROPIC_API_KEY is configured; gracefully skipped otherwise.
-    ai_evaluated = 0
-    if os.environ.get("ANTHROPIC_API_KEY") and matched_ids:
-        try:
-            ai_evaluated = await _evaluate_and_store_conditions(
-                pool=pool,
-                match_id=scored["match_id"],
-                day=body.day,
-                match_players_raw=scored["players"],
-                name_to_id=name_to_id,
-            )
-            logger.info(
-                "AI conditions evaluated for match %s: %d result(s)",
-                scored["match_id"], ai_evaluated,
-            )
-        except Exception as exc:
-            logger.warning(
-                "AI condition evaluation skipped for match %s: %s",
-                scored["match_id"], exc,
-            )
-
-    # ── Recalculate roster total_pts using per-match scoring + event multipliers ──
-    # Replaces the old raw-SQL roster update (which ignored event bonuses).
-    from routers.leaderboard import _calc_roster_pts  # local import avoids circular dep at module load
-
-    roster_rows = await pool.fetch(
-        "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", body.day,
+    # ── AI eval + roster recalculation run in the background ────────────────
+    # This keeps the sync endpoint fast (~3-4 s) regardless of roster count.
+    # BackgroundTasks run after the response is sent but within Vercel's
+    # maxDuration window (30 s), so they complete unless the function is killed.
+    bg.add_task(
+        _bg_eval_and_recalc,
+        pool,
+        scored["match_id"],
+        body.day,
+        scored["players"],
+        name_to_id,
+        matched_ids,
     )
-    async with pool.acquire() as conn:
-        for roster in roster_rows:
-            total = await _calc_roster_pts(
-                pool,
-                list(roster["player_ids"] or []),
-                roster["captain_id"],
-                body.day,
-                roster["user_id"],
-            )
-            await conn.execute(
-                "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
-                total, roster["user_id"], body.day,
-            )
-
-    bg.add_task(cache_del, f"players:day{body.day}")
-    bg.add_task(cache_del, "leaderboard")
 
     return MatchSyncResponse(
         match_id=scored["match_id"],
@@ -201,6 +169,67 @@ async def get_match(request: Request, match_id: int):
     if not row:
         raise HTTPException(status_code=404, detail="Match not found")
     return dict(row)
+
+
+# ── Background task: AI eval + roster recalculation ──────────────────────────
+
+async def _bg_eval_and_recalc(
+    pool,
+    match_id:          int,
+    day:               int,
+    match_players_raw: list[dict],
+    name_to_id:        dict[str, int],
+    matched_ids:       list[int],
+) -> None:
+    """
+    Runs after the sync response is sent.
+    1. AI condition evaluation (Claude API) — stores to event_match_results
+    2. Recalculate total_pts for every roster of this day
+    3. Bust leaderboard + players cache
+    """
+    # 1. AI eval
+    if os.environ.get("ANTHROPIC_API_KEY") and matched_ids:
+        try:
+            n = await _evaluate_and_store_conditions(
+                pool=pool,
+                match_id=match_id,
+                day=day,
+                match_players_raw=match_players_raw,
+                name_to_id=name_to_id,
+            )
+            logger.info("AI conditions evaluated for match %s: %d result(s)", match_id, n)
+        except Exception as exc:
+            logger.warning("AI condition evaluation skipped for match %s: %s", match_id, exc)
+
+    # 2. Roster recalculation (O(n_rosters) DB queries — runs in background to avoid timeout)
+    try:
+        from routers.leaderboard import _calc_roster_pts  # local import — avoids circular dep at module load
+
+        roster_rows = await pool.fetch(
+            "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", day,
+        )
+        async with pool.acquire() as conn:
+            for roster in roster_rows:
+                total = await _calc_roster_pts(
+                    pool,
+                    list(roster["player_ids"] or []),
+                    roster["captain_id"],
+                    day,
+                    roster["user_id"],
+                )
+                await conn.execute(
+                    "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                    total, roster["user_id"], day,
+                )
+        logger.info(
+            "Roster recalculation complete for day %s: %d roster(s)", day, len(roster_rows)
+        )
+    except Exception as exc:
+        logger.error("Roster recalculation failed for day %s: %s", day, exc)
+
+    # 3. Cache bust
+    await cache_del(f"players:day{day}")
+    await cache_del("leaderboard")
 
 
 # ── AI evaluation helper ──────────────────────────────────────────────────────

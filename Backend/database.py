@@ -189,9 +189,10 @@ $$;
 async def init_db():
     global _pool
     try:
-        # min_size=5 / max_size=20: supports 50 concurrent users.
-        # Neon free tier allows 100 connections total — this leaves headroom.
-        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=5, max_size=20)
+        # min_size=2 / max_size=15: keeps ~5-30 connections across Vercel instances.
+        # Neon free tier allows 100 connections. With up to ~5 concurrent Vercel
+        # instances, peak = 75 connections — leaves headroom for admin queries.
+        _pool = await asyncpg.create_pool(DATABASE_URL, min_size=2, max_size=15)
     except Exception as e:
         raise RuntimeError(
             f"Cannot connect to PostgreSQL at {DATABASE_URL!r}.\n"
