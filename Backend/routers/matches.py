@@ -23,42 +23,48 @@ import os
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from database import get_pool
-from services.stratz import fetch_and_score_match
+from services.stratz import fetch_and_score_match, fetch_recent_league_match_ids
 from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
 from rate_limit import limiter
+from config import CRON_SECRET, LEAGUE_ID, _day_for_timestamp
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-@router.post("/sync", response_model=MatchSyncResponse)
-@limiter.limit("5/minute")
-async def sync_match(
-    request: Request,
-    body: MatchSyncRequest,
-    bg: BackgroundTasks,
-    _session: dict = Depends(require_admin),   # FIX #11
-):
+async def _fetch_and_store_match(
+    pool,
+    match_id: int,
+    day: int,
+    source: str = "manual",
+) -> tuple[dict, dict[str, int], list[int], int]:
     """
-    Fetch a match from STRATZ, compute fantasy points,
-    persist to DB, invalidate player cache.
+    Fetch one match from STRATZ and persist stats to the DB in a transaction.
+
+    Returns (scored, name_to_id, matched_ids, players_updated).
+    Raises ValueError on STRATZ errors; writes a sync_log row on success/error.
     """
+    col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+
     try:
-        scored = await fetch_and_score_match(body.match_id)
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        scored = await fetch_and_score_match(match_id)
+    except ValueError as exc:
+        # Log failure — best-effort (don't let logging error mask the original)
+        try:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "INSERT INTO sync_log (source, match_id, day, status, detail) VALUES ($1,$2,$3,'error',$4)",
+                    source, match_id, day, str(exc),
+                )
+        except Exception:
+            pass
+        raise
 
-    pool = await get_pool()
-    col  = "fantasy_pts_day1" if body.day == 1 else "fantasy_pts_day2"
-
-    # ── All DB work inside one transaction ────────────────────────
     async with pool.acquire() as conn:
         async with conn.transaction():
-
-            # 1. Upsert the match record
             await conn.execute(
                 """
                 INSERT INTO matches (id, duration, radiant_win, raw_data)
@@ -73,7 +79,6 @@ async def sync_match(
                 scored["radiant_win"], json.dumps(scored["players"]),
             )
 
-            # 2. Bulk-fetch player IDs by nickname (one query instead of N)
             player_names = [p["name"] for p in scored["players"]]
             id_rows = await conn.fetch(
                 "SELECT id, nickname FROM players WHERE nickname = ANY($1)",
@@ -81,11 +86,10 @@ async def sync_match(
             )
             name_to_id = {r["nickname"]: r["id"] for r in id_rows}
 
-            # 3. Batch-insert stats for found players
             stats_rows = [
                 (
                     name_to_id[p["name"]],
-                    scored["match_id"], body.day,
+                    scored["match_id"], day,
                     p["kills"], p["deaths"], p["assists"],
                     p["last_hits"], p["denies"], p["gpm"], p["xpm"],
                     p["hero_damage"], p["tower_damage"], p["healing"],
@@ -118,7 +122,6 @@ async def sync_match(
                 stats_rows,
             )
 
-            # 4. Single UPDATE for all matched players' fantasy totals
             matched_ids = list(name_to_id.values())
             if matched_ids:
                 await conn.execute(
@@ -134,10 +137,42 @@ async def sync_match(
                     ) sub
                     WHERE players.id = sub.player_id
                     """,
-                    matched_ids, body.day,
+                    matched_ids, day,
                 )
 
-    updated = len(stats_rows)
+    # Write success to sync_log
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "INSERT INTO sync_log (source, match_id, day, status, detail) VALUES ($1,$2,$3,'ok',$4)",
+                source, match_id, day,
+                f"{len(stats_rows)} players updated",
+            )
+    except Exception:
+        pass
+
+    return scored, name_to_id, matched_ids, len(stats_rows)
+
+
+@router.post("/sync", response_model=MatchSyncResponse)
+@limiter.limit("5/minute")
+async def sync_match(
+    request: Request,
+    body: MatchSyncRequest,
+    bg: BackgroundTasks,
+    _session: dict = Depends(require_admin),   # FIX #11
+):
+    """
+    Fetch a match from STRATZ, compute fantasy points,
+    persist to DB, invalidate player cache.
+    """
+    pool = await get_pool()
+    try:
+        scored, name_to_id, matched_ids, players_updated = await _fetch_and_store_match(
+            pool, body.match_id, body.day, source="manual"
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
     # ── AI eval + roster recalculation run in the background ────────────────
     # This keeps the sync endpoint fast (~3-4 s) regardless of roster count.
@@ -155,10 +190,159 @@ async def sync_match(
 
     return MatchSyncResponse(
         match_id=scored["match_id"],
-        players_updated=updated,
+        players_updated=players_updated,
         duration=scored["duration"],
         radiant_win=scored["radiant_win"],
     )
+
+
+@router.post("/auto-sync")
+@limiter.limit("10/minute")
+async def auto_sync_cron(request: Request, bg: BackgroundTasks):
+    """
+    Cron-triggered endpoint: fetch recent league matches from STRATZ,
+    sync any that aren't already in the DB, queue AI eval + recalc.
+
+    Authentication: Authorization: Bearer <CRON_SECRET> header.
+    Called by GitHub Actions / cron-job.org on a schedule.
+    """
+    # Auth: cron secret only (no user session for external callers)
+    auth_header = request.headers.get("Authorization", "")
+    if not CRON_SECRET or auth_header != f"Bearer {CRON_SECRET}":
+        raise HTTPException(status_code=401, detail="Invalid or missing CRON_SECRET")
+
+    if not LEAGUE_ID:
+        return {"ok": False, "detail": "LEAGUE_ID not configured — set it in Vercel env vars"}
+
+    pool = await get_pool()
+
+    # 1. Fetch recent league matches from STRATZ
+    try:
+        recent = await fetch_recent_league_match_ids(LEAGUE_ID)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"STRATZ error: {exc}")
+
+    if not recent:
+        return {"ok": True, "checked": 0, "synced": [], "skipped_existing": 0, "errors": []}
+
+    # 2. Filter already-synced matches
+    all_ids = [m["id"] for m in recent]
+    existing_rows = await pool.fetch("SELECT id FROM matches WHERE id = ANY($1)", all_ids)
+    existing_ids  = {r["id"] for r in existing_rows}
+
+    to_sync = [m for m in recent if m["id"] not in existing_ids]
+
+    synced: list[int] = []
+    errors: list[dict] = []
+
+    # 3. Sync each new match and queue background tasks
+    for match_info in to_sync:
+        match_id = match_info["id"]
+        day      = _day_for_timestamp(match_info["end"]) if match_info.get("end") else 1
+        try:
+            scored, name_to_id, matched_ids, _ = await _fetch_and_store_match(
+                pool, match_id, day, source="cron"
+            )
+            bg.add_task(
+                _bg_eval_and_recalc,
+                pool, scored["match_id"], day,
+                scored["players"], name_to_id, matched_ids,
+            )
+            synced.append(match_id)
+        except Exception as exc:
+            logger.error("auto-sync failed for match %s: %s", match_id, exc)
+            errors.append({"match_id": match_id, "error": str(exc)})
+
+    return {
+        "ok":               True,
+        "checked":          len(recent),
+        "synced":           synced,
+        "skipped_existing": len(existing_ids),
+        "errors":           errors,
+    }
+
+
+@router.post("/admin/trigger-auto-sync")
+@limiter.limit("5/minute")
+async def admin_trigger_auto_sync(
+    request: Request,
+    bg: BackgroundTasks,
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: manually trigger auto-sync (same logic as the cron endpoint).
+    Useful for testing or forcing a sync from the admin panel.
+    """
+    if not LEAGUE_ID:
+        return {"ok": False, "detail": "LEAGUE_ID not configured"}
+
+    pool = await get_pool()
+
+    try:
+        recent = await fetch_recent_league_match_ids(LEAGUE_ID)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"STRATZ error: {exc}")
+
+    if not recent:
+        return {"ok": True, "checked": 0, "synced": [], "skipped_existing": 0, "errors": []}
+
+    all_ids      = [m["id"] for m in recent]
+    existing_ids = {r["id"] for r in await pool.fetch("SELECT id FROM matches WHERE id = ANY($1)", all_ids)}
+    to_sync      = [m for m in recent if m["id"] not in existing_ids]
+
+    synced: list[int] = []
+    errors: list[dict] = []
+
+    for match_info in to_sync:
+        match_id = match_info["id"]
+        day      = _day_for_timestamp(match_info["end"]) if match_info.get("end") else 1
+        try:
+            scored, name_to_id, matched_ids, _ = await _fetch_and_store_match(
+                pool, match_id, day, source="admin_trigger"
+            )
+            bg.add_task(
+                _bg_eval_and_recalc,
+                pool, scored["match_id"], day,
+                scored["players"], name_to_id, matched_ids,
+            )
+            synced.append(match_id)
+        except Exception as exc:
+            errors.append({"match_id": match_id, "error": str(exc)})
+
+    return {
+        "ok":               True,
+        "checked":          len(recent),
+        "synced":           synced,
+        "skipped_existing": len(existing_ids),
+        "errors":           errors,
+    }
+
+
+@router.get("/sync-log")
+@limiter.limit("30/minute")
+async def get_sync_log(request: Request, _: dict = Depends(require_admin)):
+    """Admin-only: last 50 sync_log entries for the MatchesPanel history view."""
+    pool = await get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT id, source, match_id, day, status, detail, created_at
+        FROM sync_log
+        ORDER BY created_at DESC
+        LIMIT 50
+        """
+    )
+    return [
+        {
+            "id":         r["id"],
+            "source":     r["source"],
+            "match_id":   r["match_id"],
+            "day":        r["day"],
+            "status":     r["status"],
+            "detail":     r["detail"],
+            "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+        }
+        for r in rows
+    ]
 
 
 @router.get("/{match_id}")

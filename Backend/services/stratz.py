@@ -30,6 +30,17 @@ FANTASY_WEIGHTS = {
     "heroDamage": 0.00005, "towerDamage": 0.0001, "heroHealing": 0.0001,
 }
 
+LEAGUE_MATCHES_QUERY = """
+query LeagueMatches($leagueId: Int!) {
+  league(id: $leagueId) {
+    matches(request: { take: 50, isParsed: true }) {
+      id
+      endDateTime
+    }
+  }
+}
+"""
+
 MATCH_QUERY = """
 query GetMatch($matchId: Long!) {
   match(id: $matchId) {
@@ -47,6 +58,55 @@ query GetMatch($matchId: Long!) {
 
 def calculate_fantasy_points(player: dict) -> float:
     return round(sum((player.get(s) or 0) * w for s, w in FANTASY_WEIGHTS.items()), 2)
+
+async def fetch_recent_league_match_ids(league_id: int) -> list[dict]:
+    """
+    Return recent parsed matches for a STRATZ league, newest first.
+    Each entry: {"id": <match_id>, "end": <unix_timestamp>}
+
+    NOTE: verify field names in STRATZ explorer if the league query schema changes.
+    """
+    try:
+        api_key = get_api_key()
+    except EnvironmentError as exc:
+        logger.error("fetch_recent_league_match_ids(%s) aborted: %s", league_id, exc)
+        raise
+
+    payload = {
+        "query":     LEAGUE_MATCHES_QUERY,
+        "variables": {"leagueId": league_id},
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type":  "application/json",
+        "User-Agent":    "StormFantasy/1.0",
+    }
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            STRATZ_API, json=payload, headers=headers,
+            timeout=aiohttp.ClientTimeout(total=15),
+        ) as resp:
+            if resp.status != 200:
+                raise ValueError(f"STRATZ HTTP {resp.status}: {await resp.text()}")
+            data = await resp.json()
+
+    if "errors" in data:
+        raise ValueError("; ".join(e["message"] for e in data["errors"]))
+
+    league = ((data.get("data") or {}).get("league")) or {}
+    raw_matches = league.get("matches") or []
+
+    result = []
+    for m in raw_matches:
+        mid = m.get("id")
+        end = m.get("endDateTime")   # Unix timestamp (Long) from STRATZ
+        if mid:
+            result.append({"id": int(mid), "end": int(end or 0)})
+
+    # Sort newest-first (highest end timestamp first)
+    result.sort(key=lambda x: x["end"], reverse=True)
+    return result
+
 
 async def fetch_and_score_match(match_id: int) -> dict:
     # Fix #7: log clearly when STRATZ_API_KEY is missing (e.g. Vercel cold start

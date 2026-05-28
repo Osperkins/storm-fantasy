@@ -167,6 +167,18 @@ CREATE TABLE IF NOT EXISTS event_match_results (
 );
 CREATE INDEX IF NOT EXISTS idx_emr_player_match ON event_match_results(player_id, match_id);
 
+-- Match sync audit log (manual and cron-triggered syncs).
+CREATE TABLE IF NOT EXISTS sync_log (
+    id         SERIAL PRIMARY KEY,
+    source     TEXT     NOT NULL,   -- 'manual' | 'cron' | 'admin_trigger'
+    match_id   BIGINT,
+    day        SMALLINT,
+    status     TEXT     NOT NULL,   -- 'ok' | 'error' | 'skipped'
+    detail     TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sync_log_created ON sync_log(created_at DESC);
+
 -- Fix #14: older databases were created before the UNIQUE constraint was
 -- added to player_match_stats.  DO block makes this idempotent — it only
 -- adds the constraint when it doesn't already exist, so re-running init_db()

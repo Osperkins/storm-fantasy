@@ -1,10 +1,15 @@
 import { useState, useMemo, useCallback } from 'react'
-import { Crown, Medal, ChevronDown, Shield, Trophy } from 'lucide-react'
+import { Crown, Medal, ChevronDown, ChevronRight, Shield, Trophy } from 'lucide-react'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
 import type { LeaderboardEntry } from '../../store/leaderboardStore'
 import { useUserStore } from '../../store/userStore'
 import { usePredictionsStore, selectBracketPicks } from '../../store/predictionsStore'
-import { getUserRoster, type UserRosterDay } from '../../services/leaderboard/leaderboardApi'
+import {
+  getRosterBreakdown,
+  type RosterBreakdown,
+  type PlayerBreakdown,
+  type MatchBreakdown,
+} from '../../services/leaderboard/leaderboardApi'
 import { teams } from '../../data/teams'
 import { useT } from '../../i18n'
 
@@ -38,9 +43,119 @@ function RankIcon({ rank }: { rank: number }) {
   return <span className="text-white/30 text-sm font-mono w-7 text-center">#{rank}</span>
 }
 
-// ── Roster day panel ──────────────────────────────────────────────
+// ── Match-level row ───────────────────────────────────────────────
 
-function RosterDayCard({ day }: { day: UserRosterDay }) {
+function MatchRow({ m }: { m: MatchBreakdown }) {
+  const changed = Math.abs(m.adjusted_pts - m.base_pts) > 0.01
+  const gained  = m.adjusted_pts > m.base_pts
+
+  return (
+    <div className="flex items-center gap-2 text-[11px] text-white/35 py-0.5">
+      <span className="font-mono text-white/20">#{m.match_id}</span>
+      <span className="tabular-nums">{m.base_pts.toFixed(1)}</span>
+
+      {changed && (
+        <>
+          <ChevronRight size={10} className="text-white/20" />
+          <span className={`font-semibold tabular-nums ${gained ? 'text-green-400' : 'text-red-400'}`}>
+            {m.adjusted_pts.toFixed(1)}
+          </span>
+        </>
+      )}
+
+      {m.event_met !== null && (
+        <span className={m.event_met ? 'text-green-400/80' : 'text-red-400/50'}>
+          {m.event_met ? '✓' : '✗'}
+        </span>
+      )}
+
+      {m.event_source && (
+        <span className="text-white/20 ml-0.5">
+          {m.event_source === 'manual' ? 'руч.' : m.event_source === 'ai' ? 'AI' : 'авт.'}
+        </span>
+      )}
+    </div>
+  )
+}
+
+// ── Per-player row with expandable match list ─────────────────────
+
+function PlayerRow({ player }: { player: PlayerBreakdown }) {
+  const [open, setOpen] = useState(false)
+  const hasMatches = player.matches.length > 0
+
+  const eventColor =
+    player.event?.type === 'buff'   ? 'text-green-400 border-green-400/20 bg-green-400/10' :
+    player.event?.type === 'debuff' ? 'text-red-400 border-red-400/20 bg-red-400/10' :
+                                      'text-white/30 border-white/10 bg-transparent'
+
+  return (
+    <div>
+      <button
+        className={`w-full flex items-center gap-2 py-1 text-sm ${hasMatches ? 'cursor-pointer' : 'cursor-default'}`}
+        onClick={() => hasMatches && setOpen((o) => !o)}
+        disabled={!hasMatches}
+      >
+        {/* Captain icon or spacer */}
+        {player.is_captain
+          ? <Shield size={11} className="text-orange flex-shrink-0" />
+          : <span className="w-[11px] inline-block flex-shrink-0" />
+        }
+
+        {/* Name */}
+        <span className={`flex-1 text-left truncate ${
+          player.is_captain ? 'text-orange font-bold' : 'text-white/70'
+        }`}>
+          {player.player_nickname}
+          {player.is_captain && (
+            <span className="ml-1 text-[9px] text-orange/50 font-semibold">×2</span>
+          )}
+        </span>
+
+        {/* Event badge */}
+        {player.event && (
+          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border flex-shrink-0 ${eventColor}`}>
+            {player.event.type === 'buff' ? '+' : player.event.type === 'debuff' ? '−' : ''}
+            {player.event.pct}%
+          </span>
+        )}
+
+        {/* Subtotal */}
+        <span className="text-xs tabular-nums text-white/50 flex-shrink-0">
+          {player.subtotal.toFixed(1)}
+        </span>
+
+        {/* Chevron */}
+        {hasMatches && (
+          <ChevronDown
+            size={11}
+            className={`text-white/20 flex-shrink-0 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}
+          />
+        )}
+      </button>
+
+      {/* Event description (shown when expanded or always if no matches yet) */}
+      {player.event && (open || !hasMatches) && (
+        <div className="ml-[19px] mb-1 text-[10px] text-white/25 truncate">
+          {player.event.icon} {player.event.desc}
+        </div>
+      )}
+
+      {/* Match rows */}
+      {open && hasMatches && (
+        <div className="ml-[19px] border-l border-white/[0.06] pl-2 pb-1">
+          {player.matches.map((m) => (
+            <MatchRow key={m.match_id} m={m} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Day card ──────────────────────────────────────────────────────
+
+function RosterDayCard({ day }: { day: RosterBreakdown }) {
   const { t } = useT()
   return (
     <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3">
@@ -49,38 +164,26 @@ function RosterDayCard({ day }: { day: UserRosterDay }) {
           {t('day_n', { n: String(day.day) })}
         </span>
         <span className="text-[10px] font-semibold text-cyan/60 tabular-nums">
-          {day.total_pts.toFixed(1)} pts
+          {day.total.toFixed(1)} pts
         </span>
       </div>
-      <div className="space-y-1.5">
-        {day.players.map((p) => (
-          <div
-            key={p.id}
-            className={`flex items-center gap-2 text-sm ${
-              p.is_captain ? 'text-orange font-bold' : 'text-white/60'
-            }`}
-          >
-            {p.is_captain
-              ? <Shield size={11} className="text-orange flex-shrink-0" />
-              : <span className="w-[11px] inline-block flex-shrink-0" />
-            }
-            <span className="truncate">{p.nickname}</span>
-            {p.is_captain && (
-              <span className="text-[9px] text-orange/60 font-semibold flex-shrink-0">КАП</span>
-            )}
-          </div>
-        ))}
-        {day.players.length === 0 && (
-          <div className="text-xs text-white/20">{t('lb_no_players')}</div>
-        )}
-      </div>
+
+      {day.players.length === 0 ? (
+        <div className="text-xs text-white/20">{t('lb_no_players')}</div>
+      ) : (
+        <div className="space-y-0.5">
+          {day.players.map((p) => (
+            <PlayerRow key={p.player_id} player={p} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-function RosterPanel({ roster }: { roster: UserRosterDay[] }) {
+function RosterPanel({ breakdown }: { breakdown: RosterBreakdown[] }) {
   const { t } = useT()
-  if (roster.length === 0) {
+  if (breakdown.length === 0) {
     return (
       <div className="px-4 pb-4 pt-2 text-xs text-white/30">
         {t('lb_not_submitted')}
@@ -89,7 +192,7 @@ function RosterPanel({ roster }: { roster: UserRosterDay[] }) {
   }
   return (
     <div className="px-4 pb-4 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
-      {roster.map((day) => (
+      {breakdown.map((day) => (
         <RosterDayCard key={day.day} day={day} />
       ))}
     </div>
@@ -104,25 +207,24 @@ interface RowProps {
   activeTab:           string
   isExpanded:          boolean
   onToggle:            () => void
-  rosterData:          UserRosterDay[] | null
-  rosterLoading:       boolean
-  rosterError:         boolean
+  breakdownData:       RosterBreakdown[] | null
+  breakdownLoading:    boolean
+  breakdownError:      boolean
   isMe:                boolean
-  /** Local champion pick for the current user — used as fallback when API returns null (stale cache). */
   localChampionPickId: number | null
 }
 
 function Row({
   entry, position, activeTab,
   isExpanded, onToggle,
-  rosterData, rosterLoading, rosterError,
+  breakdownData, breakdownLoading, breakdownError,
   isMe,
   localChampionPickId,
 }: RowProps) {
   const { t } = useT()
-  const isTop3          = position <= 3
+  const isTop3           = position <= 3
   const isPredictionsTab = activeTab === 'predictions'
-  const canExpand       = !isPredictionsTab
+  const canExpand        = !isPredictionsTab
 
   return (
     <div
@@ -179,7 +281,6 @@ function Row({
             <div className="text-xl font-black text-purple-400">
               {entry.predictionPoints.toFixed(0)}
             </div>
-            {/* Champion pick — prefer API value, fall back to local store for current user */}
             {(() => {
               const pickId = entry.championPickId ?? (isMe ? localChampionPickId : null)
               const team = pickId != null
@@ -229,23 +330,23 @@ function Row({
         )}
       </button>
 
-      {/* ── Expanded roster panel ── */}
+      {/* ── Expanded breakdown panel ── */}
       {isExpanded && (
         <div className="border-t border-white/5">
-          {rosterLoading && (
+          {breakdownLoading && (
             <div className="px-4 pb-4 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[1, 2].map((i) => (
                 <div key={i} className="h-28 rounded-xl bg-white/[0.03] animate-pulse" />
               ))}
             </div>
           )}
-          {!rosterLoading && rosterError && (
+          {!breakdownLoading && breakdownError && (
             <div className="px-4 pb-3 pt-2 text-xs text-red-400">
               {t('lb_roster_error')}
             </div>
           )}
-          {!rosterLoading && !rosterError && rosterData !== null && (
-            <RosterPanel roster={rosterData} />
+          {!breakdownLoading && !breakdownError && breakdownData !== null && (
+            <RosterPanel breakdown={breakdownData} />
           )}
         </div>
       )}
@@ -256,9 +357,7 @@ function Row({
 // ── Table ─────────────────────────────────────────────────────────
 
 interface LeaderboardTableProps {
-  /** Filter entries by login substring (case-insensitive). */
-  search?: string
-  /** When true, only show users who have at least one submitted roster. */
+  search?:    string
   rosterOnly?: boolean
 }
 
@@ -269,16 +368,13 @@ export default function LeaderboardTable({ search = '', rosterOnly = false }: Le
   const currentUser  = useUserStore((s) => s.user)
   const currentLogin = currentUser?.login.toLowerCase() ?? null
 
-  // Local champion pick — used as fallback for the current user's row when the
-  // API returns null (e.g. stale Redis cache right after a new deployment).
-  const myBracketPicks      = usePredictionsStore(selectBracketPicks)
+  const myBracketPicks       = usePredictionsStore(selectBracketPicks)
   const myLocalChampionPickId: number | null = (myBracketPicks['gf1'] as number | undefined) ?? null
 
-  // Expand / roster state — all local
-  const [expandedId,    setExpandedId]    = useState<string | null>(null)
-  const [rosterCache,   setRosterCache]   = useState<Record<string, UserRosterDay[]>>({})
-  const [loadingIds,    setLoadingIds]    = useState<Set<string>>(new Set())
-  // Map userId → timestamp of last fetch error, so we can retry after 30 seconds.
+  // Breakdown state (replaces old rosterCache)
+  const [expandedId,      setExpandedId]      = useState<string | null>(null)
+  const [breakdownCache,  setBreakdownCache]  = useState<Record<string, RosterBreakdown[]>>({})
+  const [loadingIds,      setLoadingIds]      = useState<Set<string>>(new Set())
   const [errorTimestamps, setErrorTimestamps] = useState<Record<string, number>>({})
 
   const sorted = useMemo(() => {
@@ -296,34 +392,37 @@ export default function LeaderboardTable({ search = '', rosterOnly = false }: Le
     })
   }, [entries, activeTab, search, rosterOnly])
 
-  const handleToggle = useCallback(async (userId: string) => {
-    // Collapse if already open
+  const handleToggle = useCallback(async (userId: string, entry: LeaderboardEntry) => {
     if (expandedId === userId) {
       setExpandedId(null)
       return
     }
     setExpandedId(userId)
 
-    // Already successfully loaded — no need to fetch again
-    if (rosterCache[userId] !== undefined) return
+    // Already loaded
+    if (breakdownCache[userId] !== undefined) return
 
-    // Errored: allow retry after 30 seconds
+    // Errored: retry after 30 s
     const lastError = errorTimestamps[userId]
     if (lastError && Date.now() - lastError < 30_000) return
 
-    // Fetch roster for this user
     setLoadingIds((prev) => new Set(prev).add(userId))
     try {
-      const data = await getUserRoster(userId)
-      setRosterCache((prev) => ({ ...prev, [userId]: data }))
-      // Clear error timestamp on success
+      // Fetch breakdown for the days this user has actually submitted
+      const fetches: Promise<RosterBreakdown | null>[] = [
+        entry.hasDay1 ? getRosterBreakdown(userId, 1) : Promise.resolve(null),
+        entry.hasDay2 ? getRosterBreakdown(userId, 2) : Promise.resolve(null),
+      ]
+      const [bd1, bd2] = await Promise.all(fetches)
+      const results = [bd1, bd2].filter((x): x is RosterBreakdown => x !== null && x.players.length > 0)
+      setBreakdownCache((prev) => ({ ...prev, [userId]: results }))
       setErrorTimestamps((prev) => { const s = { ...prev }; delete s[userId]; return s })
     } catch {
       setErrorTimestamps((prev) => ({ ...prev, [userId]: Date.now() }))
     } finally {
       setLoadingIds((prev) => { const s = new Set(prev); s.delete(userId); return s })
     }
-  }, [expandedId, rosterCache, errorTimestamps])
+  }, [expandedId, breakdownCache, errorTimestamps])
 
   if (sorted.length === 0) {
     return (
@@ -346,10 +445,10 @@ export default function LeaderboardTable({ search = '', rosterOnly = false }: Le
             position={idx + 1}
             activeTab={activeTab}
             isExpanded={expandedId === entry.id}
-            onToggle={() => handleToggle(entry.id)}
-            rosterData={rosterCache[entry.id] ?? null}
-            rosterLoading={loadingIds.has(entry.id)}
-            rosterError={entry.id in errorTimestamps}
+            onToggle={() => handleToggle(entry.id, entry)}
+            breakdownData={breakdownCache[entry.id] ?? null}
+            breakdownLoading={loadingIds.has(entry.id)}
+            breakdownError={entry.id in errorTimestamps}
             isMe={isMe}
             localChampionPickId={isMe ? myLocalChampionPickId : null}
           />

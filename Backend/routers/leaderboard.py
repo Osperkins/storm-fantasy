@@ -120,25 +120,22 @@ def _apply_event_multiplier(pts: float, evt_type: str, pct: int, met: bool) -> f
     return pts
 
 
-async def _calc_roster_pts(
+async def _calc_roster_breakdown(
     pool,
     player_ids: list,
     captain_id: int | None,
     day: int,
     user_id: str | None = None,
-) -> float:
+) -> dict:
     """
-    Calculate total fantasy points for a roster using per-match scoring.
+    Full structured breakdown of fantasy points for a roster — same logic as
+    _calc_roster_pts but returns per-player, per-match detail instead of a float.
 
-    For each player, iterate over their individual match rows in player_match_stats.
-    Event condition is evaluated per match:
-      1. Manual day-level override in event_results (source='manual') — covers all matches
-      2. AI result in event_match_results (written by match sync)
-      3. Inline lambda fallback from event_conditions.py
-    Captain bonus (×2) applied to the player's total across all their matches.
+    Used by GET /roster-breakdown/{user_id}/{day}. _calc_roster_pts delegates here
+    so the two are guaranteed to stay in sync.
     """
     if not player_ids:
-        return 0.0
+        return {"total": 0.0, "players": []}
 
     # 1. Roles for all roster players
     role_rows = await pool.fetch(
@@ -164,7 +161,7 @@ async def _calc_roster_pts(
 
     # 3. Event rolls + manual day-level overrides (source='manual' only)
     rolls: dict = {}
-    manual_met: dict[tuple[str, int], bool] = {}   # (role, player_id) → met
+    manual_met: dict[tuple[str, int], bool] = {}
     if user_id:
         roll_row = await pool.fetchrow(
             "SELECT rolls FROM event_rolls WHERE user_id = $1 AND day = $2",
@@ -191,7 +188,7 @@ async def _calc_roster_pts(
             if chosen and chosen.get("event_id"):
                 needed_event_ids.append(int(chosen["event_id"]))
 
-    ai_results: dict[tuple[int, int, int], bool] = {}   # (player_id, match_id, event_id) → met
+    ai_results: dict[tuple[int, int, int], bool] = {}
     if all_match_ids and needed_event_ids:
         ai_rows = await pool.fetch(
             """
@@ -204,51 +201,92 @@ async def _calc_roster_pts(
         for r in ai_rows:
             ai_results[(int(r["player_id"]), int(r["match_id"]), int(r["event_id"]))] = bool(r["met"])
 
-    # 5. Compute per-player total across all their matches
+    # 5. Build per-player breakdown
+    players_out = []
     total = 0.0
+
     for pid in player_ids:
         role    = player_role.get(pid)
         roll_rd = rolls.get(role) if role else None
         chosen  = roll_rd.get("chosen") if isinstance(roll_rd, dict) else None
         matches = matches_by_pid.get(pid, [])
 
-        player_pts = 0.0
+        # Event metadata for this player (constant across matches)
+        pct      = int(chosen.get("pct", 0))          if chosen else 0
+        evt_type = chosen.get("type", "neutral")        if chosen else "neutral"
+        event_id = int(chosen["event_id"]) if chosen and chosen.get("event_id") else None
+
+        matches_out = []
         for m in matches:
-            mpts     = float(m.get("fantasy_pts") or 0)
+            base     = float(m.get("fantasy_pts") or 0)
             match_id = int(m["match_id"])
+            adjusted = base
+            met:    bool | None = None
+            source: str  | None = None
 
             if chosen and role:
-                pct      = int(chosen.get("pct", 0))
-                evt_type = chosen.get("type", "neutral")
-                event_id = int(chosen["event_id"]) if chosen.get("event_id") else None
-
-                # Priority: manual override > AI per-match > inline lambda
                 manual = manual_met.get((role, pid))
                 if manual is None:
-                    manual = manual_met.get((role, 0))   # legacy role-level fallback
+                    manual = manual_met.get((role, 0))  # legacy role-level fallback
 
                 if manual is not None:
-                    # Manual override applies uniformly to all matches
-                    met: bool | None = manual
+                    met    = manual
+                    source = "manual"
                 elif event_id and (pid, match_id, event_id) in ai_results:
-                    met = ai_results[(pid, match_id, event_id)]
+                    met    = ai_results[(pid, match_id, event_id)]
+                    source = "ai"
                 elif event_id:
-                    # Inline lambda fallback (for simple conditions without AI result)
                     stats = {k: int(m.get(k) or 0) for k in _STAT_COLS}
-                    met = check_condition(event_id, stats)
-                else:
-                    met = None
+                    met   = check_condition(event_id, stats)
+                    source = "lambda" if met is not None else None
+                # else: no event_id → met stays None
 
                 if met is not None:
-                    mpts = _apply_event_multiplier(mpts, evt_type, pct, met)
+                    adjusted = _apply_event_multiplier(base, evt_type, pct, met)
 
-            player_pts += mpts
+            matches_out.append({
+                "match_id":     match_id,
+                "base_pts":     round(base, 2),
+                "adjusted_pts": round(adjusted, 2),
+                "event_met":    met,
+                "event_source": source,
+            })
 
-        if captain_id and pid == captain_id:
+        player_pts = sum(mo["adjusted_pts"] for mo in matches_out)
+        is_cap = bool(captain_id and pid == captain_id)
+        if is_cap:
             player_pts *= 2
+
+        players_out.append({
+            "player_id":  pid,
+            "is_captain": is_cap,
+            "event": {
+                "type": evt_type,
+                "pct":  pct,
+                "desc": chosen.get("desc", "") if chosen else "",
+                "icon": chosen.get("icon", "") if chosen else "",
+            } if chosen else None,
+            "matches":  matches_out,
+            "subtotal": round(player_pts, 2),
+        })
         total += player_pts
 
-    return total
+    return {"total": round(total, 2), "players": players_out}
+
+
+async def _calc_roster_pts(
+    pool,
+    player_ids: list,
+    captain_id: int | None,
+    day: int,
+    user_id: str | None = None,
+) -> float:
+    """
+    Calculate total fantasy points for a roster using per-match scoring.
+    Delegates to _calc_roster_breakdown to guarantee the two stay in sync.
+    """
+    bd = await _calc_roster_breakdown(pool, player_ids, captain_id, day, user_id)
+    return bd["total"]
 
 
 @router.post("/roster")
@@ -318,6 +356,47 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
     await cache_del("leaderboard")
 
     return {"ok": True, "total_pts": total_pts}
+
+
+@router.get("/roster-breakdown/{user_id}/{day}")
+@limiter.limit("60/minute")
+async def get_roster_breakdown(request: Request, user_id: str, day: int):
+    """
+    Public: return a per-match, per-player breakdown of fantasy points for a roster.
+
+    Each player entry shows:
+      - base_pts per match (raw fantasy_pts from player_match_stats)
+      - adjusted_pts (after event buff/debuff multiplier, if applicable)
+      - event_met (True/False/None) and event_source ('manual'|'ai'|'lambda')
+      - subtotal (sum of adjusted_pts across all matches, ×2 if captain)
+    """
+    if day not in (1, 2):
+        raise HTTPException(status_code=400, detail="day must be 1 or 2")
+
+    pool = await get_pool()
+
+    roster_row = await pool.fetchrow(
+        "SELECT player_ids, captain_id FROM rosters WHERE user_id = $1 AND day = $2",
+        user_id, day,
+    )
+    if not roster_row:
+        return {"day": day, "total": 0.0, "players": []}
+
+    player_ids = list(roster_row["player_ids"] or [])
+    captain_id = roster_row["captain_id"]
+
+    bd = await _calc_roster_breakdown(pool, player_ids, captain_id, day, user_id)
+
+    # Resolve nicknames (one extra DB round-trip, worth it for clean API)
+    nick_rows = await pool.fetch(
+        "SELECT id, nickname FROM players WHERE id = ANY($1)", player_ids
+    )
+    id_to_nick = {r["id"]: r["nickname"] for r in nick_rows}
+    for p in bd["players"]:
+        p["player_nickname"] = id_to_nick.get(p["player_id"], f"#{p['player_id']}")
+
+    bd["day"] = day
+    return bd
 
 
 @router.post("/admin/recalculate")
