@@ -40,6 +40,7 @@ import { RateLimitDashboard }    from './components/RateLimitDashboard'
 import { ManualScoreEditor }     from './components/ManualScoreEditor'
 import { EventConditionsPanel }  from './components/EventConditionsPanel'
 import { MatchesPanel }           from './components/MatchesPanel'
+import { ChampionPicksPanel }     from './components/ChampionPicksPanel'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings' | 'matches'
@@ -693,6 +694,9 @@ export default function AdminPage() {
               <PredictionStats byUser={backendByUser} registeredUsers={registeredUsers} />
             )}
           </div>
+
+          {/* Champion picks across the 16 teams */}
+          <ChampionPicksPanel entries={entries} />
 
           {/* Charts */}
           <ChartsPanel />
