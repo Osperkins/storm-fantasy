@@ -162,7 +162,6 @@ export default function AdminPage() {
   }
 
   // ── Ops ──────────────────────────────────────────────────────────────────────
-  const [syncDay,       setSyncDay]       = useState<'' | '1' | '2'>('')
   const [backupLoading, setBackupLoading] = useState(false)
   const [health,        setHealth]        = useState<{ api: boolean | null; db: boolean | null }>({ api: null, db: null })
   const [healthLoading, setHealthLoading] = useState(false)
@@ -186,10 +185,9 @@ export default function AdminPage() {
 
   const handleSyncPlayers = async () => {
     try {
-      const url  = syncDay ? `/api/players/sync-from-sheet?day=${syncDay}` : '/api/players/sync-from-sheet'
-      const res  = await fetch(url, { method: 'POST', credentials: 'include' })
+      const res  = await fetch('/api/players/sync-from-sheet', { method: 'POST', credentials: 'include' })
       const data = await res.json()
-      if (res.ok) toast.success(`Синхронизировано: ${data.synced} игроков${syncDay ? ` (Д${syncDay})` : ' (без очков)'}`)
+      if (res.ok) toast.success(`Синхронизировано: ${data.synced} игроков (ростер/MMR)`)
       else        toast.error(data.detail ?? 'Ошибка синхронизации')
     } catch { toast.error('Ошибка сети') }
   }
@@ -425,18 +423,12 @@ export default function AdminPage() {
                   <Database size={20} className="flex-shrink-0" />
                   <div className="text-left">
                     <div>Синхронизировать игроков</div>
-                    <div className="text-xs text-purple-400/60 font-normal">Google Sheets → DB</div>
+                    <div className="text-xs text-purple-400/60 font-normal">Google Sheets → DB (ростер, MMR)</div>
                   </div>
                 </button>
-                <select
-                  value={syncDay}
-                  onChange={(e) => setSyncDay(e.target.value as '' | '1' | '2')}
-                  className="bg-white/5 border border-purple-500/20 rounded-xl px-2 py-1 text-xs text-white focus:outline-none w-full"
-                >
-                  <option value="">Только игроки (без очков)</option>
-                  <option value="1">+ очки День 1 из таблицы</option>
-                  <option value="2">+ очки День 2 из таблицы</option>
-                </select>
+                <div className="text-[11px] text-purple-400/50 leading-snug">
+                  Очки считаются автоматически из матчей (STRATZ), не из таблицы.
+                </div>
               </div>
 
               {/* Recalculate */}

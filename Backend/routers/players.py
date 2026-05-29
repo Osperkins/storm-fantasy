@@ -15,7 +15,6 @@ router = APIRouter()
 SYNC_TOKEN  = os.environ.get("PLAYERS_SYNC_TOKEN", "")
 SHEET_ID    = os.environ.get("VITE_SHEET_ID", "1pp6a3a0Ka6xYgUZQRjAuapbpPTgztExwviMB9U-X4q4")
 PLAYERS_URL = f"https://opensheet.elk.sh/{SHEET_ID}/FantasyPlayers"
-POINTS_URL  = f"https://opensheet.elk.sh/{SHEET_ID}/FantasyPoints"
 
 _VALID_ROLES = {"Carry", "Mid", "Offlane", "Support"}
 
@@ -146,10 +145,18 @@ async def sync_players_from_sheet(
     """
     Admin-only: pull players from Google Sheets and upsert into the DB
     using the SAME stable IDs as the frontend (djb2 hash of 'nickname:team').
-    ?day=1 or ?day=2 also syncs fantasy points for that day from the
-    FantasyPoints sheet tab.
 
-    Run this once to populate the players table so that:
+    This syncs ONLY roster metadata (team, role, country, MMR, avatar).
+    Fantasy points are NOT written here — the single source of truth for
+    fantasy_pts_dayN is the match auto-scoring pipeline (routers/matches.py:
+    player_match_stats → SUM → players.fantasy_pts_dayN). Writing points from
+    the sheet here used to clobber the computed values (and any match recalc
+    would then zero the sheet values back out), so it was removed.
+
+    The `day` query param is accepted for backwards compatibility with the
+    admin UI but no longer affects fantasy points.
+
+    Run this to populate the players table so that:
       • The leaderboard expand panel shows real player names
       • _calc_roster_pts() can find players and compute non-zero totals
     """
@@ -159,21 +166,6 @@ async def sync_players_from_sheet(
             if res.status != 200:
                 raise HTTPException(status_code=502, detail=f"Sheet fetch failed: {res.status}")
             rows: list[dict] = await res.json(content_type=None)
-
-        # Optionally fetch fantasy points for a given day
-        points: dict[str, float] = {}
-        if day is not None:
-            try:
-                async with session.get(POINTS_URL, timeout=aiohttp.ClientTimeout(total=30)) as pres:
-                    if pres.status == 200:
-                        pt_rows: list[dict] = await pres.json(content_type=None)
-                        col = f"Day{day}"
-                        for r in pt_rows:
-                            nick = str(r.get("Nickname") or "").strip()
-                            if nick:
-                                points[nick] = float(r.get(col) or 0) or 0.0
-            except Exception:
-                pass  # pts optional; proceed without them
 
     pool  = await get_pool()
     count = 0
@@ -189,7 +181,6 @@ async def sync_players_from_sheet(
         mmr     = int(float(row.get("MMR") or 0) or 0)
         avatar  = f"https://api.dicebear.com/7.x/bottts/svg?seed={nick}"
         pid     = _stable_id(f"{nick}:{team}")
-        pts     = points.get(nick, 0.0)
 
         # ── Strategy: UPDATE in-place by nickname first ──────────────────────
         # This preserves the existing player ID even when the team name changes,
@@ -224,17 +215,9 @@ async def sync_players_from_sheet(
                 pid, nick, team, role, country, mmr, avatar,
             )
 
-        # Update fantasy points separately (by nickname → works regardless of ID)
-        if day == 1 and pts:
-            await pool.execute(
-                "UPDATE players SET fantasy_pts_day1 = $1 WHERE nickname = $2",
-                pts, nick,
-            )
-        elif day == 2 and pts:
-            await pool.execute(
-                "UPDATE players SET fantasy_pts_day2 = $1 WHERE nickname = $2",
-                pts, nick,
-            )
+        # NOTE: fantasy points are intentionally NOT written here. Match
+        # auto-scoring (routers/matches.py) is the single source of truth for
+        # players.fantasy_pts_dayN.
 
         count += 1
 
@@ -242,7 +225,7 @@ async def sync_players_from_sheet(
     await cache_del("players:day2")
     await cache_del("leaderboard")
 
-    return {"ok": True, "synced": count, "points_day": day}
+    return {"ok": True, "synced": count}
 
 
 @router.patch("/{player_id}")
