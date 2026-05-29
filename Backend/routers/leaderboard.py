@@ -50,12 +50,13 @@ async def get_leaderboard(request: Request):
         WITH roster_agg AS (
             SELECT
                 user_id,
-                MAX(CASE WHEN day = 1 THEN total_pts ELSE 0 END) AS day1_pts,
-                MAX(CASE WHEN day = 2 THEN total_pts ELSE 0 END) AS day2_pts,
-                SUM(total_pts)                                    AS total_pts,
-                MAX(captain_id)                                   AS captain_id,
-                BOOL_OR(day = 1)                                  AS has_day1,
-                BOOL_OR(day = 2)                                  AS has_day2
+                MAX(CASE WHEN day = 1 THEN total_pts ELSE 0 END)    AS day1_pts,
+                MAX(CASE WHEN day = 2 THEN total_pts ELSE 0 END)    AS day2_pts,
+                SUM(total_pts)                                       AS total_pts,
+                MAX(CASE WHEN day = 1 THEN captain_id END)           AS day1_captain_id,
+                MAX(CASE WHEN day = 2 THEN captain_id END)           AS day2_captain_id,
+                BOOL_OR(day = 1)                                     AS has_day1,
+                BOOL_OR(day = 2)                                     AS has_day2
             FROM rosters
             GROUP BY user_id
         ),
@@ -71,12 +72,14 @@ async def get_leaderboard(request: Request):
             COALESCE(r.total_pts, 0)       AS total_pts,
             COALESCE(r.has_day1, false)    AS has_day1,
             COALESCE(r.has_day2, false)    AS has_day2,
-            p.nickname                     AS captain_nickname,
+            p1.nickname                    AS day1_captain_nickname,
+            p2.nickname                    AS day2_captain_nickname,
             COALESCE(ps.prediction_pts, 0) AS prediction_pts,
             pr.bracket_picks->>'gf1'       AS champion_pick_id
         FROM all_participants ap
         LEFT JOIN roster_agg r ON r.user_id = ap.user_id
-        LEFT JOIN players p    ON p.id = r.captain_id
+        LEFT JOIN players p1   ON p1.id = r.day1_captain_id
+        LEFT JOIN players p2   ON p2.id = r.day2_captain_id
         LEFT JOIN prediction_scores ps ON ps.user_id = ap.user_id
         LEFT JOIN predictions pr       ON pr.user_id = ap.user_id
         ORDER BY COALESCE(r.total_pts, 0) DESC, COALESCE(ps.prediction_pts, 0) DESC
@@ -92,7 +95,8 @@ async def get_leaderboard(request: Request):
             "day1Points":       float(row["day1_pts"] or 0),
             "day2Points":       float(row["day2_pts"] or 0),
             "totalPoints":      float(row["total_pts"] or 0),
-            "captainNickname":  row["captain_nickname"],
+            "day1CaptainNickname": row["day1_captain_nickname"],
+            "day2CaptainNickname": row["day2_captain_nickname"],
             "hasDay1":          bool(row["has_day1"]),
             "hasDay2":          bool(row["has_day2"]),
             "predictionPoints": float(row["prediction_pts"] or 0),

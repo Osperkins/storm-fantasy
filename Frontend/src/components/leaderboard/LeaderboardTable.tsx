@@ -269,9 +269,16 @@ function Row({
               </span>
             )}
           </div>
-          {!isPredictionsTab && entry.captainNickname && (
-            <div className="text-xs text-white/30 truncate">⚔ {entry.captainNickname}</div>
-          )}
+          {/* Under the nickname: nothing on Total, that day's captain on day tabs */}
+          {(() => {
+            const dayCaptain =
+              activeTab === 'day1' ? entry.day1CaptainNickname :
+              activeTab === 'day2' ? entry.day2CaptainNickname :
+              null
+            return dayCaptain ? (
+              <div className="text-xs text-white/30 truncate">⚔ {dayCaptain}</div>
+            ) : null
+          })()}
         </div>
 
         {/* Points */}

@@ -18,7 +18,9 @@ export interface LeaderboardEntry {
   day2Points:       number
   totalPoints:      number
   predictionPoints: number
-  captainNickname:  string | null
+  /** Captain nickname for each day (shown under the row on the day tabs). */
+  day1CaptainNickname: string | null
+  day2CaptainNickname: string | null
   submittedAt:      string
   /** True when the backend has a roster row for this day (regardless of local snapshot). */
   hasDay1:          boolean
@@ -74,7 +76,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             day1Points: number
             day2Points: number
             totalPoints: number
-            captainNickname: string | null
+            day1CaptainNickname: string | null
+            day2CaptainNickname: string | null
             hasDay1: boolean
             hasDay2: boolean
             predictionPoints?: number
@@ -108,7 +111,9 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
               totalPoints,
               // Backend value wins; fall back to locally-set value (manual admin override)
               predictionPoints: row.predictionPoints ?? local?.predictionPoints ?? 0,
-              captainNickname:  row.captainNickname,
+              // Backend per-day captain; fall back to locally-saved snapshot captain.
+              day1CaptainNickname: row.day1CaptainNickname ?? local?.day1?.captainNickname ?? null,
+              day2CaptainNickname: row.day2CaptainNickname ?? local?.day2?.captainNickname ?? null,
               submittedAt:      local?.submittedAt ?? new Date().toISOString(),
               hasDay1:          row.hasDay1 ?? false,
               hasDay2:          row.hasDay2 ?? false,
@@ -138,7 +143,12 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
           if (idx >= 0) {
             // Update existing entry — only replace the day snapshot
             const updated = [...state.entries]
-            updated[idx] = { ...updated[idx], [dayKey]: snapshot }
+            const captainKey = day === 1 ? 'day1CaptainNickname' : 'day2CaptainNickname'
+            updated[idx] = {
+              ...updated[idx],
+              [dayKey]: snapshot,
+              [captainKey]: snapshot.captainNickname,
+            }
             return { entries: updated }
           }
           // Entry not yet in store (backend hasn't returned it yet).
@@ -154,7 +164,8 @@ export const useLeaderboardStore = create<LeaderboardStore>()(
             day2Points:       day === 2 ? snapshot.totalPoints : 0,
             totalPoints:      snapshot.totalPoints,
             predictionPoints: 0,
-            captainNickname:  snapshot.captainNickname,
+            day1CaptainNickname: day === 1 ? snapshot.captainNickname : null,
+            day2CaptainNickname: day === 2 ? snapshot.captainNickname : null,
             submittedAt:      new Date().toISOString(),
             hasDay1:          day === 1,
             hasDay2:          day === 2,
