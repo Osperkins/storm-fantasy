@@ -41,6 +41,7 @@ import { ManualScoreEditor }     from './components/ManualScoreEditor'
 import { EventConditionsPanel }  from './components/EventConditionsPanel'
 import { MatchesPanel }           from './components/MatchesPanel'
 import { ChampionPicksPanel }     from './components/ChampionPicksPanel'
+import { MostPickedPanel }        from './components/MostPickedPanel'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings' | 'matches'
@@ -689,6 +690,9 @@ export default function AdminPage() {
 
           {/* Champion picks across the 16 teams */}
           <ChampionPicksPanel entries={entries} />
+
+          {/* Most-picked player cards across all rosters */}
+          <MostPickedPanel />
 
           {/* Charts */}
           <ChartsPanel />
