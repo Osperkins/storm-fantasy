@@ -191,41 +191,23 @@ async def sync_players_from_sheet(
         pid     = _stable_id(f"{nick}:{team}")
         pts     = points.get(nick, 0.0)
 
-        if day == 1:
-            await pool.execute(
-                """
-                INSERT INTO players (id, nickname, team, role, country, mmr, avatar, fantasy_pts_day1)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-                ON CONFLICT (id) DO UPDATE
-                  SET nickname         = EXCLUDED.nickname,
-                      team             = EXCLUDED.team,
-                      role             = EXCLUDED.role,
-                      country          = EXCLUDED.country,
-                      mmr              = EXCLUDED.mmr,
-                      avatar           = EXCLUDED.avatar,
-                      fantasy_pts_day1 = EXCLUDED.fantasy_pts_day1,
-                      updated_at       = NOW()
-                """,
-                pid, nick, team, role, country, mmr, avatar, pts,
-            )
-        elif day == 2:
-            await pool.execute(
-                """
-                INSERT INTO players (id, nickname, team, role, country, mmr, avatar, fantasy_pts_day2)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-                ON CONFLICT (id) DO UPDATE
-                  SET nickname         = EXCLUDED.nickname,
-                      team             = EXCLUDED.team,
-                      role             = EXCLUDED.role,
-                      country          = EXCLUDED.country,
-                      mmr              = EXCLUDED.mmr,
-                      avatar           = EXCLUDED.avatar,
-                      fantasy_pts_day2 = EXCLUDED.fantasy_pts_day2,
-                      updated_at       = NOW()
-                """,
-                pid, nick, team, role, country, mmr, avatar, pts,
-            )
-        else:
+        # ── Strategy: UPDATE in-place by nickname first ──────────────────────
+        # This preserves the existing player ID even when the team name changes,
+        # so roster references (player_ids arrays) stay valid.
+        # Only insert a new row if the player truly doesn't exist yet.
+        result = await pool.execute(
+            """
+            UPDATE players
+            SET team = $1, role = $2, country = $3, mmr = $4, avatar = $5,
+                updated_at = NOW()
+            WHERE nickname = $6
+            """,
+            team, role, country, mmr, avatar, nick,
+        )
+        rows_updated = int(result.split()[-1])  # "UPDATE N"
+
+        if rows_updated == 0:
+            # New player — insert with computed stable ID
             await pool.execute(
                 """
                 INSERT INTO players (id, nickname, team, role, country, mmr, avatar)
@@ -241,6 +223,19 @@ async def sync_players_from_sheet(
                 """,
                 pid, nick, team, role, country, mmr, avatar,
             )
+
+        # Update fantasy points separately (by nickname → works regardless of ID)
+        if day == 1 and pts:
+            await pool.execute(
+                "UPDATE players SET fantasy_pts_day1 = $1 WHERE nickname = $2",
+                pts, nick,
+            )
+        elif day == 2 and pts:
+            await pool.execute(
+                "UPDATE players SET fantasy_pts_day2 = $1 WHERE nickname = $2",
+                pts, nick,
+            )
+
         count += 1
 
     await cache_del("players:day1")
