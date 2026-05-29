@@ -171,6 +171,18 @@ export default function FantasyPage() {
   }, [])
   const currentDay = useFantasyStore((s) => s.currentDay)
 
+  // Reactive lock state for the roster panel: admin toggle (store) OR the
+  // time-based lock crossing its deadline while the page is open. Re-checked
+  // every second so the roster becomes read-only the moment the lock fires.
+  const adminLocked = useTournamentStore((s) => s.fantasyLocked)
+  const [locked, setLocked] = useState(() => isFantasyLockedForDay(currentDay as 1 | 2))
+  useEffect(() => {
+    const update = () => setLocked(isFantasyLockedForDay(currentDay as 1 | 2))
+    update()
+    const id = setInterval(update, 1000)
+    return () => clearInterval(id)
+  }, [currentDay, adminLocked])
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -185,7 +197,7 @@ export default function FantasyPage() {
         <BigCountdown day={currentDay as 1 | 2} />
 
         {/* Roster slots */}
-        <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} />
+        <RosterPanel activeFilterRole={activeRole} onSlotClick={handleSlotClick} locked={locked} />
 
         {/* Event roll — independent of player selection, locked once done */}
         <EventRollSection day={currentDay as 1 | 2} />

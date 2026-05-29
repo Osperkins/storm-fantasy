@@ -286,6 +286,10 @@ export const ru = {
   roster_filter_active: 'фильтр активен',
   roster_set_captain:   'Назначить капитаном (×2)',
   roster_remove:        'Убрать',
+  roster_clear_confirm: 'Очистить весь состав?',
+  roster_clear_yes:     'Да, очистить',
+  roster_clear_cancel:  'Отмена',
+  roster_locked_banner: 'Состав закрыт — изменения больше не принимаются',
 
   // ── Leaderboard table ──────────────────────────────────────────
   lb_me:           'ты',

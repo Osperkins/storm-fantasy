@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { useShallow } from 'zustand/react/shallow'
-import { Crown, Trash2, Star, RotateCcw, Check, AlertTriangle, RefreshCw } from 'lucide-react'
+import { Crown, Trash2, Star, RotateCcw, Check, AlertTriangle, RefreshCw, Lock } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useT } from '../../i18n'
 import {
@@ -31,9 +31,10 @@ const ROLE_SLOTS = [
   { role: 'Support', limit: 2 },
 ]
 
-function PlayerSlot({ player, isCaptain, onRemove, onCaptain }: {
+function PlayerSlot({ player, isCaptain, locked, onRemove, onCaptain }: {
   player: Player
   isCaptain: boolean
+  locked: boolean
   onRemove: () => void
   onCaptain: () => void
 }) {
@@ -46,27 +47,35 @@ function PlayerSlot({ player, isCaptain, onRemove, onCaptain }: {
         ? 'border-yellow-400/30 bg-yellow-400/5'
         : 'border-white/10 bg-white/[0.03] hover:border-white/20'
     }`}>
-      {/* Action buttons */}
-      <div className="absolute top-2 left-2 right-2 flex justify-between z-10">
-        <button
-          onClick={onCaptain}
-          title="Set as captain (×2)"
-          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
-            isCaptain
-              ? 'bg-yellow-400/20 text-yellow-400'
-              : 'bg-black/40 text-white/30 hover:text-yellow-400 hover:bg-black/60'
-          }`}
-        >
+      {/* Action buttons — hidden once the roster is locked (read-only) */}
+      {!locked && (
+        <div className="absolute top-2 left-2 right-2 flex justify-between z-10">
+          <button
+            onClick={onCaptain}
+            title="Set as captain (×2)"
+            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all ${
+              isCaptain
+                ? 'bg-yellow-400/20 text-yellow-400'
+                : 'bg-black/40 text-white/30 hover:text-yellow-400 hover:bg-black/60'
+            }`}
+          >
+            <Crown size={13} />
+          </button>
+          <button
+            onClick={onRemove}
+            title="Remove"
+            className="w-7 h-7 rounded-lg bg-black/40 text-white/30 hover:text-red-400 hover:bg-black/60 flex items-center justify-center transition-all"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      )}
+      {/* Locked: keep the captain crown visible (read-only) so users still see who their captain is */}
+      {locked && isCaptain && (
+        <div className="absolute top-2 left-2 z-10 w-7 h-7 rounded-lg bg-yellow-400/20 text-yellow-400 flex items-center justify-center">
           <Crown size={13} />
-        </button>
-        <button
-          onClick={onRemove}
-          title="Remove"
-          className="w-7 h-7 rounded-lg bg-black/40 text-white/30 hover:text-red-400 hover:bg-black/60 flex items-center justify-center transition-all"
-        >
-          <Trash2 size={13} />
-        </button>
-      </div>
+        </div>
+      )}
 
       {/* Avatar */}
       <div className="pt-10 px-3 pb-3 flex flex-col items-center gap-1.5">
@@ -113,13 +122,25 @@ const ROLE_ACTIVE_BG: Record<string, string> = {
 }
 
 function EmptyPlayerSlot({
-  role, isActive, onClick,
+  role, isActive, locked, onClick,
 }: {
   role: string
   isActive: boolean
+  locked: boolean
   onClick: () => void
 }) {
   const { t } = useT()
+
+  // Locked: render a static, non-interactive placeholder (no shimmer/hover/click)
+  if (locked) {
+    return (
+      <div className="flex-1 min-w-0 rounded-2xl border border-dashed border-white/5 bg-white/[0.01] flex flex-col items-center justify-center gap-1.5 py-8 opacity-50">
+        <div className="text-2xl text-white/10">—</div>
+        <div className="text-xs font-semibold text-white/20">{role}</div>
+      </div>
+    )
+  }
+
   const activeCls = isActive
     ? (ROLE_ACTIVE_BG[role] ?? 'border-white/30 bg-white/10')
     : 'border-white/10 bg-white/[0.01] hover:border-white/20'
@@ -146,9 +167,11 @@ interface RosterPanelProps {
   activeFilterRole?: string | null
   /** Вызывается при клике на пустой слот — передаёт роль слота */
   onSlotClick?: (role: string) => void
+  /** Ростер закрыт (лок наступил или админ-стоп) — панель только для чтения. */
+  locked?: boolean
 }
 
-export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPanelProps) {
+export default function RosterPanel({ activeFilterRole, onSlotClick, locked = false }: RosterPanelProps) {
   const { t } = useT()
   const { roster, captainId, totalMMR, totalPoints, currentDay, removePlayer, setCaptain, clearRoster } =
     useFantasyStore(
@@ -171,6 +194,11 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
   // Auto-save state for UI feedback
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
+  // Two-step confirm for "Clear roster" — one stray click before lock would
+  // wipe the whole roster, so require an explicit confirmation.
+  const [confirmClear, setConfirmClear] = useState(false)
+  useEffect(() => { setConfirmClear(false) }, [currentDay, locked])
+
   // Reset save banner when the user switches days — otherwise "Saved ✓" from
   // Day 1 stays visible after switching to Day 2.
   useEffect(() => {
@@ -181,6 +209,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
   // We track a hash of (day + player ids + captain) so we only send once per change.
   const lastSavedRef = useRef('')
   useEffect(() => {
+    if (locked) return            // roster closed — never attempt a save (would 400)
     if (!full || !captainId || !user) return
 
     const hash = `${currentDay}:${[...roster.map(p => p.id)].sort().join(',')}:${captainId}`
@@ -209,7 +238,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
         toast.error(`${t('roster_save_error')}: ${msg}`)
         console.warn('[RosterPanel] auto-save failed:', err)
       })
-  }, [full, captainId, roster, currentDay, user, totalPoints])
+  }, [full, captainId, roster, currentDay, user, totalPoints, locked])
 
   // Build ordered slots: Carry, Mid, Offlane, Support, Support
   const slots: { role: string; player: Player | null }[] = []
@@ -232,16 +261,44 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
           <h2 className="text-xl font-black">{t('roster_title')}</h2>
           <p className="text-sm text-white/40 mt-0.5">{t('roster_count', { n: String(roster.length), max: String(TOURNAMENT.rosterSize) })}</p>
         </div>
-        {roster.length > 0 && (
-          <button
-            onClick={clearRoster}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 text-sm font-semibold hover:bg-red-500/20 transition-all"
-          >
-            <RotateCcw size={13} />
-            {t('roster_clear')}
-          </button>
+        {/* Clear button — hidden when locked; two-step confirm to avoid an accidental wipe */}
+        {roster.length > 0 && !locked && (
+          confirmClear ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => { clearRoster(); setConfirmClear(false) }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/40 bg-red-500/20 text-red-300 text-sm font-bold hover:bg-red-500/30 transition-all"
+              >
+                <Trash2 size={13} />
+                {t('roster_clear_yes')}
+              </button>
+              <button
+                onClick={() => setConfirmClear(false)}
+                className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 text-white/60 text-sm font-semibold hover:bg-white/10 transition-all"
+              >
+                {t('roster_clear_cancel')}
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmClear(true)}
+              title={t('roster_clear_confirm')}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-red-500/20 bg-red-500/10 text-red-400 text-sm font-semibold hover:bg-red-500/20 transition-all"
+            >
+              <RotateCcw size={13} />
+              {t('roster_clear')}
+            </button>
+          )
         )}
       </div>
+
+      {/* ── Locked banner (read-only) ── */}
+      {locked && (
+        <div className="flex items-center gap-2 rounded-2xl border border-red-400/20 bg-red-400/10 px-4 py-2.5 text-sm text-red-300 font-semibold">
+          <Lock size={14} />
+          {t('roster_locked_banner')}
+        </div>
+      )}
 
       {/* ── Stats ── */}
       <div className="grid grid-cols-2 gap-3">
@@ -330,6 +387,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
               key={player.id}
               player={player}
               isCaptain={player.id === captainId}
+              locked={locked}
               onRemove={() => removePlayer(player.id)}
               onCaptain={() => setCaptain(player.id)}
             />
@@ -338,6 +396,7 @@ export default function RosterPanel({ activeFilterRole, onSlotClick }: RosterPan
               key={`empty-${role}-${idx}`}
               role={role}
               isActive={activeFilterRole === role}
+              locked={locked}
               onClick={() => onSlotClick?.(role)}
             />
           )
