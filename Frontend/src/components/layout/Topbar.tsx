@@ -6,6 +6,7 @@ import { useThemeStore } from '../../store/themeStore'
 import { useT } from '../../i18n'
 import type { TranslationKey } from '../../i18n'
 import SocialLinks from './SocialLinks'
+import { useOnlineStats } from '../../hooks/useOnlineStats'
 
 const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/':            'page_home',
@@ -31,6 +32,7 @@ export default function Topbar() {
   const isLight     = theme === 'light'
   const titleKey = PAGE_TITLE_KEYS[location.pathname]
   const title = titleKey ? t(titleKey) : ''
+  const liveStats = useOnlineStats()
 
   const userRank = user
     ? entries.find((e) => e.login.toLowerCase() === user.login.toLowerCase())?.rank ?? null
@@ -45,6 +47,26 @@ export default function Topbar() {
     <header className="h-16 border-b border-white/5 bg-white/5 backdrop-blur-xl px-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
         <span className="text-sm font-bold text-white/60 tracking-wide shrink-0">{title}</span>
+
+        {liveStats && (
+          <>
+            <span className="hidden sm:block text-white/15 select-none shrink-0">·</span>
+
+            {/* Online indicator */}
+            <span className="hidden sm:flex items-center gap-1.5 text-xs text-white/40 shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-400/80 animate-pulse shrink-0" />
+              <span className="tabular-nums text-green-400/70 font-semibold">{liveStats.online}</span>
+              <span>онлайн</span>
+            </span>
+
+            <span className="hidden sm:block text-white/15 select-none shrink-0">·</span>
+
+            {/* Total participants */}
+            <span className="hidden sm:block text-xs text-white/40 shrink-0 tabular-nums">
+              {liveStats.total} участников
+            </span>
+          </>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
