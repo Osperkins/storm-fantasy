@@ -591,6 +591,15 @@ async def _bg_eval_and_recalc(
             logger.info("AI conditions evaluated for match %s: %d result(s)", match_id, n)
         except Exception as exc:
             logger.warning("AI condition evaluation skipped for match %s: %s", match_id, exc)
+            try:
+                async with pool.acquire() as conn:
+                    await conn.execute(
+                        "INSERT INTO sync_log (source, match_id, day, status, detail) "
+                        "VALUES ($1,$2,$3,'error',$4)",
+                        "ai_eval", match_id, day, f"AI eval failed: {exc}",
+                    )
+            except Exception:
+                pass
 
     # 2. Roster recalculation (O(n_rosters) DB queries — runs in background to avoid timeout)
     try:

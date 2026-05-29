@@ -328,6 +328,17 @@ async def submit_roster(request: Request, body: RosterSubmitBody, session: dict 
     if invalid:
         raise HTTPException(status_code=400, detail=f"Unknown player id(s): {sorted(invalid)}")
 
+    # Enforce 30k MMR cap server-side (client validation alone is bypassable)
+    mmr_rows  = await pool.fetch(
+        "SELECT id, mmr FROM players WHERE id = ANY($1)", body.player_ids
+    )
+    total_mmr = sum(r["mmr"] for r in mmr_rows if r["mmr"] is not None)
+    if total_mmr > 30_000:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Суммарный MMR {total_mmr} превышает лимит 30 000",
+        )
+
     # Calculate points server-side (captain × 2, others × 1).
     # Always uses server data; pre-tournament rosters are saved with 0 pts
     # and recalculated via /admin/recalculate once STRATZ sync runs.
