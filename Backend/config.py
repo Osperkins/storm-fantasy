@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 # Picks for a day are blocked once this moment passes. Keep in sync with
 # Frontend/src/config/tournament.ts.
 LOCK_DATES: dict[int, str] = {
-    1: "2026-05-30T09:00:00+03:00",  # Day 1: locks 09:00 MSK (matches start 10:00 MSK)
+    1: "2026-05-30T08:30:00+03:00",  # Day 1: locks 08:30 MSK (matches start 09:00 MSK)
     2: "2026-05-31T10:00:00+03:00",  # Day 2: locks 10:00 MSK (matches start 11:00 MSK)
 }
 
