@@ -1,15 +1,19 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ChevronRight, Loader2, CheckCircle, XCircle, Zap, Clock, RefreshCw, History } from 'lucide-react'
+import {
+  ChevronRight, Loader2, CheckCircle, XCircle, Zap, Clock,
+  RefreshCw, History, Users, Save, AlertTriangle,
+} from 'lucide-react'
 import toast from 'react-hot-toast'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface ProcessedMatch {
-  match_id:        number
-  players_updated: number
-  duration:        number
-  radiant_win:     boolean
-  day:             1 | 2
+  match_id:          number
+  players_updated:   number
+  duration:          number
+  radiant_win:       boolean
+  day:               1 | 2
+  players_not_found: string[]
 }
 
 interface SyncLogEntry {
@@ -22,6 +26,13 @@ interface SyncLogEntry {
   created_at: string | null
 }
 
+interface DbPlayer {
+  id:       number
+  nickname: string
+  team:     string
+  role:     string
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function fmtDuration(sec: number): string {
@@ -31,8 +42,9 @@ function fmtDuration(sec: number): string {
 function fmtTime(iso: string | null): string {
   if (!iso) return '—'
   try {
-    const d = new Date(iso)
-    return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    return new Date(iso).toLocaleTimeString('ru-RU', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    })
   } catch {
     return iso
   }
@@ -48,14 +60,21 @@ function sourceLabel(src: string): string {
 // ── Main Component ─────────────────────────────────────────────────────────────
 
 export function MatchesPanel() {
-  const [matchId,      setMatchId]      = useState('')
-  const [day,          setDay]          = useState<1 | 2>(1)
-  const [loading,      setLoading]      = useState(false)
-  const [autoLoading,  setAutoLoading]  = useState(false)
-  const [logLoading,   setLogLoading]   = useState(false)
-  const [processed,    setProcessed]    = useState<ProcessedMatch[]>([])
-  const [syncLog,      setSyncLog]      = useState<SyncLogEntry[]>([])
-  const [showLog,      setShowLog]      = useState(false)
+  const [matchId,       setMatchId]       = useState('')
+  const [day,           setDay]           = useState<1 | 2>(1)
+  const [loading,       setLoading]       = useState(false)
+  const [autoLoading,   setAutoLoading]   = useState(false)
+  const [logLoading,    setLogLoading]    = useState(false)
+  const [processed,     setProcessed]     = useState<ProcessedMatch[]>([])
+  const [syncLog,       setSyncLog]       = useState<SyncLogEntry[]>([])
+  const [showLog,       setShowLog]       = useState(false)
+
+  // ── Nickname editor state ─────────────────────────────────────────
+  const [players,        setPlayers]        = useState<DbPlayer[]>([])
+  const [editNicks,      setEditNicks]      = useState<Record<number, string>>({})
+  const [savingId,       setSavingId]       = useState<number | null>(null)
+  const [showNickEditor, setShowNickEditor] = useState(false)
+  const [notFound,       setNotFound]       = useState<string[]>([])   // from last sync
 
   // ── Fetch sync log ────────────────────────────────────────────────
 
@@ -63,20 +82,28 @@ export function MatchesPanel() {
     setLogLoading(true)
     try {
       const res = await fetch('/api/match/sync-log', { credentials: 'include' })
+      if (res.ok) setSyncLog(await res.json() as SyncLogEntry[])
+    } catch { /* silent */ }
+    finally { setLogLoading(false) }
+  }, [])
+
+  // ── Fetch all DB players ──────────────────────────────────────────
+
+  const fetchPlayers = useCallback(async () => {
+    try {
+      const res = await fetch('/api/players?day=1', { credentials: 'include' })
       if (res.ok) {
-        const data = await res.json() as SyncLogEntry[]
-        setSyncLog(data)
+        const data = await res.json() as DbPlayer[]
+        setPlayers(data)
+        setEditNicks(Object.fromEntries(data.map(p => [p.id, p.nickname])))
       }
-    } catch {
-      /* silent */
-    } finally {
-      setLogLoading(false)
-    }
+    } catch { /* silent */ }
   }, [])
 
   useEffect(() => {
     fetchLog()
-  }, [fetchLog])
+    fetchPlayers()
+  }, [fetchLog, fetchPlayers])
 
   // ── Manual sync ───────────────────────────────────────────────────
 
@@ -88,6 +115,7 @@ export function MatchesPanel() {
     }
 
     setLoading(true)
+    setNotFound([])
     try {
       const res  = await fetch('/api/match/sync', {
         method:      'POST',
@@ -98,15 +126,27 @@ export function MatchesPanel() {
       const data = await res.json()
 
       if (res.ok) {
+        const nf: string[] = data.players_not_found ?? []
         toast.success(
-          `Матч ${id} загружен! ${data.players_updated} игроков · условия оценены AI`,
+          `Матч ${id} загружен! ${data.players_updated} игроков · AI оценены`,
           { duration: 5000 },
         )
         setProcessed((prev) => [
-          { match_id: id, players_updated: data.players_updated,
-            duration: data.duration, radiant_win: data.radiant_win, day },
+          {
+            match_id: id,
+            players_updated: data.players_updated,
+            duration: data.duration,
+            radiant_win: data.radiant_win,
+            day,
+            players_not_found: nf,
+          },
           ...prev,
         ])
+        if (nf.length > 0) {
+          setNotFound(nf)
+          setShowNickEditor(true)   // auto-open editor so admin can fix nicks
+          toast(`Не найдено в базе: ${nf.join(', ')}`, { icon: '⚠️', duration: 7000 })
+        }
         setMatchId('')
         fetchLog()
       } else {
@@ -136,7 +176,7 @@ export function MatchesPanel() {
           toast(`Новых матчей нет (проверено ${data.checked})`, { icon: 'ℹ️' })
         } else {
           toast.success(
-            `Засинкано ${data.synced.length} новых матчей из ${data.checked} в лиге`,
+            `Засинкано ${data.synced.length} новых матчей из ${data.checked}`,
             { duration: 5000 },
           )
         }
@@ -154,10 +194,42 @@ export function MatchesPanel() {
     }
   }
 
+  // ── Save nickname ─────────────────────────────────────────────────
+
+  const handleSaveNick = async (playerId: number) => {
+    const nick = (editNicks[playerId] ?? '').trim()
+    const orig = players.find(p => p.id === playerId)?.nickname ?? ''
+    if (!nick || nick === orig) return
+
+    setSavingId(playerId)
+    try {
+      const res = await fetch(`/api/players/${playerId}`, {
+        method:      'PATCH',
+        credentials: 'include',
+        headers:     { 'Content-Type': 'application/json' },
+        body:        JSON.stringify({ nickname: nick }),
+      })
+      if (res.ok) {
+        setPlayers(prev => prev.map(p => p.id === playerId ? { ...p, nickname: nick } : p))
+        // Remove from not-found list if the new name matches one of the unmatched
+        setNotFound(prev => prev.filter(n => n !== nick))
+        toast.success(`Никнейм обновлён → «${nick}»`)
+      } else {
+        const d = await res.json()
+        toast.error(d.detail ?? 'Ошибка сохранения')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setSavingId(null)
+    }
+  }
+
   // ── Render ────────────────────────────────────────────────────────
 
   return (
     <div className="rounded-3xl border border-white/5 bg-black/20 p-5 space-y-4">
+
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
@@ -166,7 +238,7 @@ export function MatchesPanel() {
             Загрузка матчей
           </h2>
           <p className="mt-1 text-xs text-white/40 leading-relaxed">
-            Введи Match ID вручную или нажми «Авто-синк» чтобы подтянуть все новые матчи лиги из STRATZ.
+            Введи Match ID вручную или нажми «Авто-синк» чтобы подтянуть новые матчи из STRATZ.
           </p>
         </div>
 
@@ -181,7 +253,7 @@ export function MatchesPanel() {
           {autoLoading
             ? <Loader2 size={14} className="animate-spin" />
             : <RefreshCw size={14} />}
-          {autoLoading ? 'Проверяем лигу…' : 'Авто-синк лиги'}
+          {autoLoading ? 'Проверяем…' : 'Авто-синк'}
         </button>
       </div>
 
@@ -234,8 +306,8 @@ export function MatchesPanel() {
         <Zap size={13} className="text-blue-400 mt-0.5 flex-shrink-0" />
         <p className="text-[11px] text-blue-300/70 leading-relaxed">
           После загрузки матча Claude AI читает статы всех 10 игроков и сопоставляет каждого с описанием
-          его события (напр. «Kills &gt; 5 при Deaths &lt; 2»). Авто-синк опрашивает STRATZ по истории
-          матчей каждого турнирного игрока — лига в STRATZ не нужна.
+          его события. Никнейм в базе должен точно совпадать с именем игрока в STRATZ — исправь в разделе
+          «Никнеймы» ниже, если кто-то не найден.
         </p>
       </div>
 
@@ -247,40 +319,174 @@ export function MatchesPanel() {
           </p>
           <div className="space-y-1.5">
             {processed.map((m) => (
-              <div
-                key={`${m.match_id}-${m.day}`}
-                className="flex flex-wrap items-center gap-3 px-3 py-2.5
-                           rounded-xl border border-white/[0.04] bg-white/[0.02]"
-              >
-                <CheckCircle size={14} className="text-green-400 flex-shrink-0" />
-                <span className="font-mono text-sm text-white/70">#{m.match_id}</span>
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${
-                  m.day === 1
-                    ? 'border-yellow-400/20 bg-yellow-400/10 text-yellow-300'
-                    : 'border-cyan/20 bg-cyan/10 text-cyan'
-                }`}>
-                  День {m.day}
-                </span>
-                <span className="flex items-center gap-1 text-xs text-white/40">
-                  <Clock size={11} />
-                  {fmtDuration(m.duration)}
-                </span>
-                <span className={`text-xs font-semibold ${m.radiant_win ? 'text-green-400' : 'text-red-400'}`}>
-                  {m.radiant_win ? 'Radiant побеждает' : 'Dire побеждает'}
-                </span>
-                <span className="ml-auto text-xs text-white/30">
-                  {m.players_updated} игроков обновлено
-                </span>
+              <div key={`${m.match_id}-${m.day}`} className="space-y-1">
+                <div
+                  className="flex flex-wrap items-center gap-3 px-3 py-2.5
+                             rounded-xl border border-white/[0.04] bg-white/[0.02]"
+                >
+                  <CheckCircle size={14} className="text-green-400 flex-shrink-0" />
+                  <span className="font-mono text-sm text-white/70">#{m.match_id}</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${
+                    m.day === 1
+                      ? 'border-yellow-400/20 bg-yellow-400/10 text-yellow-300'
+                      : 'border-cyan-400/20 bg-cyan-400/10 text-cyan-300'
+                  }`}>
+                    День {m.day}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs text-white/40">
+                    <Clock size={11} />
+                    {fmtDuration(m.duration)}
+                  </span>
+                  <span className={`text-xs font-semibold ${m.radiant_win ? 'text-green-400' : 'text-red-400'}`}>
+                    {m.radiant_win ? 'Radiant побеждает' : 'Dire побеждает'}
+                  </span>
+                  <span className="ml-auto text-xs text-white/30">
+                    {m.players_updated} игроков обновлено
+                  </span>
+                </div>
+
+                {/* Unmatched names warning inside the processed card */}
+                {m.players_not_found.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl
+                                  border border-yellow-400/20 bg-yellow-400/5 text-xs">
+                    <AlertTriangle size={12} className="text-yellow-400 flex-shrink-0" />
+                    <span className="text-yellow-300/80">Не найдено в базе:</span>
+                    {m.players_not_found.map(name => (
+                      <span key={name}
+                        className="font-mono px-1.5 py-0.5 rounded bg-yellow-400/10 text-yellow-300 border border-yellow-400/20">
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* Sync log */}
+      {/* ── Nickname editor ────────────────────────────────────────── */}
       <div>
         <button
-          onClick={() => { setShowLog((v) => !v); if (!showLog) fetchLog() }}
+          onClick={() => setShowNickEditor(v => !v)}
+          className="flex items-center gap-2 text-xs text-white/40 hover:text-white/70 transition-colors"
+        >
+          <Users size={13} />
+          Никнеймы игроков
+          <ChevronRight
+            size={12}
+            className={`transition-transform duration-150 ${showNickEditor ? 'rotate-90' : ''}`}
+          />
+          {notFound.length > 0 && (
+            <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md
+                             bg-yellow-400/15 border border-yellow-400/25 text-yellow-300 text-[10px] font-bold">
+              <AlertTriangle size={10} />
+              {notFound.length} не найдено
+            </span>
+          )}
+        </button>
+
+        {showNickEditor && (
+          <div className="mt-2 space-y-1 max-h-72 overflow-y-auto pr-1">
+            {players.length === 0 && (
+              <p className="text-xs text-white/25 px-2">Игроки не загружены</p>
+            )}
+
+            {/* Unmatched names hint strip */}
+            {notFound.length > 0 && (
+              <div className="flex flex-wrap items-start gap-2 px-3 py-2.5 rounded-xl
+                              border border-yellow-400/20 bg-yellow-400/5 text-[11px] mb-2">
+                <AlertTriangle size={13} className="text-yellow-400 mt-0.5 flex-shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="text-yellow-300 font-semibold">STRATZ вернул имена, которых нет в базе:</p>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {notFound.map(n => (
+                      <span key={n}
+                        className="font-mono px-1.5 py-0.5 rounded bg-yellow-400/10
+                                   text-yellow-200 border border-yellow-400/25">
+                        {n}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="text-white/30 mt-1">
+                    Найди нужного игрока ниже и введи точное имя из STRATZ в поле «Никнейм».
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Player rows */}
+            {players.map(player => {
+              const current  = editNicks[player.id] ?? player.nickname
+              const changed  = current.trim() !== player.nickname
+              const isSaving = savingId === player.id
+              // Highlight if player's old nickname is in notFound list
+              const unmatched = notFound.some(
+                n => n.toLowerCase() === player.nickname.toLowerCase()
+              )
+
+              return (
+                <div
+                  key={player.id}
+                  className={`flex items-center gap-2 px-2.5 py-2 rounded-lg
+                              border text-xs transition-colors ${
+                    unmatched
+                      ? 'border-yellow-400/25 bg-yellow-400/5'
+                      : 'border-white/[0.04] bg-white/[0.02]'
+                  }`}
+                >
+                  {/* Team + role badge */}
+                  <div className="flex-shrink-0 w-20 truncate text-white/30 text-[10px]">
+                    {player.team}
+                  </div>
+
+                  {/* Role tag */}
+                  <span className="flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded border
+                                   border-white/10 bg-white/5 text-white/40">
+                    {player.role}
+                  </span>
+
+                  {/* Editable nickname */}
+                  <input
+                    value={current}
+                    onChange={e => setEditNicks(prev => ({ ...prev, [player.id]: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && changed && handleSaveNick(player.id)}
+                    placeholder="Никнейм в STRATZ"
+                    className={`flex-1 min-w-0 px-2 py-1 rounded-lg bg-white/5 border text-white text-xs
+                                placeholder-white/20 focus:outline-none transition-colors ${
+                      changed
+                        ? 'border-blue-400/40 focus:border-blue-400/60'
+                        : 'border-white/10 focus:border-white/20'
+                    }`}
+                  />
+
+                  {/* Save button */}
+                  <button
+                    onClick={() => handleSaveNick(player.id)}
+                    disabled={!changed || isSaving}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold
+                                transition-all flex-shrink-0 ${
+                      changed && !isSaving
+                        ? 'bg-blue-500/20 border border-blue-400/30 text-blue-300 hover:bg-blue-500/30'
+                        : 'border border-white/5 text-white/20 cursor-not-allowed'
+                    }`}
+                  >
+                    {isSaving
+                      ? <Loader2 size={10} className="animate-spin" />
+                      : <Save size={10} />}
+                    {isSaving ? '…' : 'Сохранить'}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ── Sync log ──────────────────────────────────────────────── */}
+      <div>
+        <button
+          onClick={() => { setShowLog(v => !v); if (!showLog) fetchLog() }}
           className="flex items-center gap-2 text-xs text-white/40 hover:text-white/70 transition-colors"
         >
           <History size={13} />
@@ -312,7 +518,7 @@ export function MatchesPanel() {
 
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
                   entry.source === 'cron'          ? 'border-purple-400/20 bg-purple-400/10 text-purple-300' :
-                  entry.source === 'admin_trigger' ? 'border-cyan/20 bg-cyan/10 text-cyan' :
+                  entry.source === 'admin_trigger' ? 'border-cyan-400/20 bg-cyan-400/10 text-cyan-300' :
                                                     'border-white/10 bg-white/5 text-white/40'
                 }`}>
                   {sourceLabel(entry.source)}
@@ -326,7 +532,7 @@ export function MatchesPanel() {
                   <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
                     entry.day === 1
                       ? 'border-yellow-400/20 text-yellow-300'
-                      : 'border-cyan/20 text-cyan'
+                      : 'border-cyan-400/20 text-cyan-300'
                   }`}>
                     День {entry.day}
                   </span>
@@ -340,6 +546,7 @@ export function MatchesPanel() {
           </div>
         )}
       </div>
+
     </div>
   )
 }

@@ -23,6 +23,10 @@ class MatchSyncResponse(BaseModel):
     players_updated: int
     duration: int
     radiant_win: bool
+    players_not_found: list[str] = []   # STRATZ names with no DB match
+
+class PlayerUpdateRequest(BaseModel):
+    nickname: Optional[str] = None
 
 # Used by POST /api/leaderboard/roster (user submitting their roster).
 # total_pts is always computed server-side from players.fantasy_pts_day*.

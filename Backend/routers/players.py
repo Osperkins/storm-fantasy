@@ -8,6 +8,7 @@ from database import get_pool
 from services.redis_cache import cache_get, cache_set, cache_del
 from routers.auth import require_admin
 from rate_limit import limiter
+from Schemas import PlayerUpdateRequest
 
 router = APIRouter()
 
@@ -247,6 +248,41 @@ async def sync_players_from_sheet(
     await cache_del("leaderboard")
 
     return {"ok": True, "synced": count, "points_day": day}
+
+
+@router.patch("/{player_id}")
+@limiter.limit("30/minute")
+async def update_player(
+    request: Request,
+    player_id: int,
+    body: PlayerUpdateRequest,
+    _: dict = Depends(require_admin),
+):
+    """
+    Admin-only: update player fields.
+    Currently supports: nickname (so it matches the STRATZ display name for match sync).
+    """
+    if body.nickname is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+
+    nick = body.nickname.strip()
+    if not nick:
+        raise HTTPException(status_code=400, detail="Nickname cannot be empty")
+
+    pool = await get_pool()
+    row  = await pool.fetchrow("SELECT id FROM players WHERE id = $1", player_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Player not found")
+
+    await pool.execute(
+        "UPDATE players SET nickname = $1, updated_at = NOW() WHERE id = $2",
+        nick, player_id,
+    )
+
+    await cache_del("players:day1")
+    await cache_del("players:day2")
+
+    return {"ok": True, "player_id": player_id, "nickname": nick}
 
 
 @router.get("/{player_id}/stats")

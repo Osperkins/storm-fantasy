@@ -42,11 +42,12 @@ async def _fetch_and_store_match(
     match_id: int,
     day: int,
     source: str = "manual",
-) -> tuple[dict, dict[str, int], list[int], int]:
+) -> tuple[dict, dict[str, int], list[int], int, list[str]]:
     """
     Fetch one match from STRATZ and persist stats to the DB in a transaction.
 
-    Returns (scored, name_to_id, matched_ids, players_updated).
+    Returns (scored, name_to_id, matched_ids, players_updated, players_not_found).
+    players_not_found: STRATZ display names that had no matching row in players table.
     Raises ValueError on STRATZ errors; writes a sync_log row on success/error.
     """
     col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
@@ -153,7 +154,8 @@ async def _fetch_and_store_match(
     except Exception:
         pass
 
-    return scored, name_to_id, matched_ids, len(stats_rows)
+    players_not_found = [p["name"] for p in scored["players"] if p["name"] not in name_to_id]
+    return scored, name_to_id, matched_ids, len(stats_rows), players_not_found
 
 
 @router.post("/sync", response_model=MatchSyncResponse)
@@ -170,7 +172,7 @@ async def sync_match(
     """
     pool = await get_pool()
     try:
-        scored, name_to_id, matched_ids, players_updated = await _fetch_and_store_match(
+        scored, name_to_id, matched_ids, players_updated, players_not_found = await _fetch_and_store_match(
             pool, body.match_id, body.day, source="manual"
         )
     except ValueError as e:
@@ -195,6 +197,7 @@ async def sync_match(
         players_updated=players_updated,
         duration=scored["duration"],
         radiant_win=scored["radiant_win"],
+        players_not_found=players_not_found,
     )
 
 
@@ -251,7 +254,7 @@ async def _run_auto_sync(pool, bg: BackgroundTasks, source: str) -> dict:
         match_id = match_info["id"]
         day      = _day_for_timestamp(match_info["end"]) if match_info.get("end") else 1
         try:
-            scored, name_to_id, matched_ids, _ = await _fetch_and_store_match(
+            scored, name_to_id, matched_ids, _, _nf = await _fetch_and_store_match(
                 pool, match_id, day, source=source
             )
             bg.add_task(
