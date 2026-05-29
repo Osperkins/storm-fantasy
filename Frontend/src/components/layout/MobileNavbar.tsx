@@ -1,4 +1,4 @@
-import { Home, Trophy, Shield, Target, User, BookOpen, Settings, Star, Zap } from 'lucide-react'
+import { Home, Trophy, Shield, Target, User, BookOpen, Settings, Star, Zap, Swords } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useConfigStore } from '../../store/configStore'
@@ -10,6 +10,7 @@ const ALL_LINKS: Array<{ nameKey: TranslationKey; icon: React.ComponentType<{ si
   { nameKey: 'nav_fantasy',     icon: Shield,   path: '/fantasy'     },
   { nameKey: 'nav_predictions', icon: Target,   path: '/predictions' },
   { nameKey: 'mob_leaderboard', icon: Trophy,   path: '/leaderboard' },
+  { nameKey: 'mob_matches',     icon: Swords,   path: '/matches'     },
   { nameKey: 'nav_rules',       icon: BookOpen, path: '/rules'       },
   { nameKey: 'nav_events',      icon: Zap,      path: '/events'      },
   { nameKey: 'nav_votes',       icon: Star,     path: '/votes'       },

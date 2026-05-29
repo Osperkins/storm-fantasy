@@ -1,4 +1,4 @@
-import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen, Star, Zap } from 'lucide-react'
+import { Home, Trophy, Shield, Target, Settings, TrendingUp, BookOpen, Star, Zap, Swords } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useUserStore } from '../../store/userStore'
 import { useLeaderboardStore } from '../../store/leaderboardStore'
@@ -63,6 +63,7 @@ const ALL_LINKS: Array<{ nameKey: TranslationKey; icon: React.ComponentType<{ si
   { nameKey: 'nav_fantasy',     icon: Shield,   path: '/fantasy',     style: 'default' },
   { nameKey: 'nav_predictions', icon: Target,   path: '/predictions', style: 'default' },
   { nameKey: 'nav_leaderboard', icon: Trophy,   path: '/leaderboard', style: 'default' },
+  { nameKey: 'nav_matches',     icon: Swords,   path: '/matches',     style: 'default' },
   { nameKey: 'nav_rules',       icon: BookOpen, path: '/rules',       style: 'default' },
   { nameKey: 'nav_events',      icon: Zap,      path: '/events',      style: 'cyan'    },
   { nameKey: 'nav_votes',       icon: Star,     path: '/votes',       style: 'yellow'  },

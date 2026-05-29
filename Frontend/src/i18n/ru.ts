@@ -4,6 +4,7 @@ export const ru = {
   nav_fantasy:     'Фэнтези',
   nav_predictions: 'Предсказания',
   nav_leaderboard: 'Лидерборд',
+  nav_matches:     'Матчи',
   nav_rules:       'Правила',
   nav_admin:       'Админ-панель',
   nav_profile:     'Профиль',
@@ -15,6 +16,7 @@ export const ru = {
   page_fantasy:     'Фэнтези',
   page_predictions: 'Предсказания',
   page_leaderboard: 'Лидерборд',
+  page_matches:     'Матчи',
   page_profile:     'Профиль',
   page_admin:       'Админ-панель',
   page_rules:       'Правила',
@@ -399,6 +401,7 @@ export const ru = {
 
   // ── Mobile navbar ──────────────────────────────────────────────
   mob_leaderboard: 'Топ',
+  mob_matches:     'Матчи',
   mob_login:       'Войти',
 
   // ── Events page ────────────────────────────────────────────────

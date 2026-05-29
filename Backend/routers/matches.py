@@ -513,6 +513,45 @@ async def delete_one_match(request: Request, match_id: int, _: dict = Depends(re
     return {"ok": True, "deleted": 1, "match_id": match_id, "days": affected_days, **recomputed}
 
 
+@router.get("")
+@limiter.limit("60/minute")
+async def list_matches(request: Request):
+    """
+    Public: return all synced matches ordered newest-first.
+    Includes per-match day (from player_match_stats) and the list of
+    tournament players found in each match.
+    """
+    pool = await get_pool()
+    rows = await pool.fetch("""
+        SELECT
+            m.id,
+            m.duration,
+            m.radiant_win,
+            m.synced_at,
+            MIN(pms.day)::int            AS day,
+            ARRAY_REMOVE(
+                ARRAY_AGG(p.nickname ORDER BY p.nickname),
+                NULL
+            )                            AS players
+        FROM matches m
+        LEFT JOIN player_match_stats pms ON pms.match_id = m.id
+        LEFT JOIN players p              ON p.id = pms.player_id
+        GROUP BY m.id, m.duration, m.radiant_win, m.synced_at
+        ORDER BY m.synced_at DESC
+    """)
+    return [
+        {
+            "match_id":   int(r["id"]),
+            "duration":   r["duration"],
+            "radiant_win": r["radiant_win"],
+            "synced_at":  r["synced_at"].isoformat() if r["synced_at"] else None,
+            "day":        r["day"],
+            "players":    list(r["players"] or []),
+        }
+        for r in rows
+    ]
+
+
 @router.get("/{match_id}")
 @limiter.limit("30/minute")
 async def get_match(request: Request, match_id: int):

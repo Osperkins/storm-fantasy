@@ -10,6 +10,7 @@ import PredictionsPage from '../pages/predictions/PredictionsPage'
 import ProfilePage     from '../pages/Profile/ProfilePage'
 import AdminPage       from '../pages/Admin/AdminPage'
 import ViewUserPage    from '../pages/Admin/ViewUserPage'
+import MatchesPage     from '../pages/Matches/MatchesPage'
 import RulesPage       from '../pages/Rules/RulesPage'
 import VotesPage       from '../pages/Votes/VotesPage'
 import SharePage       from '../pages/Share/SharePage'
@@ -120,6 +121,7 @@ export const router = createBrowserRouter([
       { index: true,         element: <HomePage /> },
       { path: 'rules',       element: <RulesPage /> },
       { path: 'leaderboard', element: <LeaderboardPage /> },
+      { path: 'matches',     element: <MatchesPage /> },
       {
         path: 'predictions',
         element: <ProtectedRoute><PredictionsPage /></ProtectedRoute>,
