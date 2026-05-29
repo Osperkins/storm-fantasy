@@ -30,7 +30,7 @@ from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
 from rate_limit import limiter
-from config import CRON_SECRET, _day_for_timestamp
+from config import CRON_SECRET, AUTO_SYNC_ENABLED, _day_for_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +238,19 @@ async def _discover_recent_matches(pool) -> list[dict]:
 
 async def _run_auto_sync(pool, bg: BackgroundTasks, source: str) -> dict:
     """Shared auto-sync logic used by both the cron and admin-trigger endpoints."""
+    # Discovery only works when players.id holds real Steam32 account IDs.
+    # Here players.id is a djb2 hash, so discovery would silently find nothing.
+    # Return an explicit "disabled" response instead of misleading zeros.
+    if not AUTO_SYNC_ENABLED:
+        return {
+            "ok": True,
+            "disabled": True,
+            "reason": "auto-sync discovery disabled: players.id is not a Steam32 "
+                      "account id. Sync matches manually by match_id, or set "
+                      "AUTO_SYNC_ENABLED=true after populating real Steam32 ids.",
+            "checked": 0, "synced": [], "skipped_existing": 0, "errors": [],
+        }
+
     recent = await _discover_recent_matches(pool)
 
     if not recent:

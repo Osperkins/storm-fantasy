@@ -8,9 +8,12 @@ import os
 from datetime import datetime, timezone
 
 # Roster and event-roll lock deadlines per day (ISO 8601 with UTC offset).
+# Locks fire ONE HOUR BEFORE match start (+03:00 == Moscow time).
+# Picks for a day are blocked once this moment passes. Keep in sync with
+# Frontend/src/config/tournament.ts.
 LOCK_DATES: dict[int, str] = {
-    1: "2026-05-30T09:00:00+03:00",  # Day 1: 30 May, 10:00 MSK
-    2: "2026-05-31T10:00:00+03:00",  # Day 2: 31 May, 11:00 MSK
+    1: "2026-05-30T09:00:00+03:00",  # Day 1: locks 09:00 MSK (matches start 10:00 MSK)
+    2: "2026-05-31T10:00:00+03:00",  # Day 2: locks 10:00 MSK (matches start 11:00 MSK)
 }
 
 
@@ -29,6 +32,15 @@ def is_day_time_locked(day: int) -> bool:
 # If set: GitHub Actions sends Authorization: Bearer <CRON_SECRET>.
 # If not set: endpoint is open (rate-limited to 10/min, idempotent).
 CRON_SECRET: str = os.environ.get("CRON_SECRET", "")
+
+# Auto-sync match DISCOVERY queries STRATZ by players.id, treating it as a
+# Steam32 account ID. That only works if players.id actually holds Steam32 IDs.
+# In this project players.id is a djb2 hash of "nickname:team" (see players.py),
+# so discovery returns nothing — match sync must be done manually by match_id.
+# Set AUTO_SYNC_ENABLED=true ONLY after populating players.id with real Steam32
+# account IDs; until then the /auto-sync endpoints report "disabled" instead of
+# silently syncing zero matches.
+AUTO_SYNC_ENABLED: bool = os.environ.get("AUTO_SYNC_ENABLED", "false").lower() == "true"
 
 
 def _day_for_timestamp(unix_ts: int) -> int:

@@ -40,6 +40,10 @@ COOKIE_NAME        = "session_id"
 _admin_env         = os.environ.get("ADMIN_NICKNAMES", "")
 ADMIN_NICKS        = {n.lower().strip() for n in _admin_env.split(",") if n.strip()}
 REGISTRATION_CODE  = os.environ.get("REGISTRATION_CODE", "")   # empty = code check disabled
+# Separate secret for resetting ADMIN accounts. MUST NOT equal REGISTRATION_CODE
+# (which is shared with all participants). If unset, admin password reset via the
+# public /reset endpoint is disabled entirely.
+ADMIN_RESET_TOKEN  = os.environ.get("ADMIN_RESET_TOKEN", "")
 
 # Pre-computed dummy hash used in login to guarantee constant-time
 # response regardless of whether the user account exists (timing attack guard).
@@ -359,12 +363,14 @@ async def admin_set_role(request: Request, body: AdminSetRoleRequest, _: dict = 
 @limiter.limit("5/minute")
 async def reset_password(request: Request, body: PasswordResetRequest, response: Response):
     """
-    Reset any user's password using the REGISTRATION_CODE as a master token.
-    No active session required — used when the admin is locked out.
-    """
-    if not REGISTRATION_CODE or body.token != REGISTRATION_CODE:
-        raise HTTPException(status_code=403, detail="invalid_token")
+    Reset a user's password using a master token. No active session required —
+    used when a user is locked out.
 
+    Security: REGISTRATION_CODE is shared with all participants, so it MUST NOT
+    be able to reset ADMIN accounts (that would be a trivial privilege escalation
+    — any participant could hijack the admin account). Admin resets require the
+    separate ADMIN_RESET_TOKEN secret, which is never distributed to participants.
+    """
     pool = await get_pool()
     nick_lower = body.nickname.lower()
 
@@ -374,6 +380,18 @@ async def reset_password(request: Request, body: PasswordResetRequest, response:
     )
     if not row:
         raise HTTPException(status_code=404, detail="user_not_found")
+
+    # Pick the required token based on the TARGET account's role.
+    provided = (body.token or "").strip()
+    if row["role"] == "admin":
+        # Admin reset: only the dedicated admin token works. If it isn't
+        # configured, public admin reset is disabled outright.
+        if not ADMIN_RESET_TOKEN or not hmac.compare_digest(provided, ADMIN_RESET_TOKEN.strip()):
+            raise HTTPException(status_code=403, detail="invalid_token")
+    else:
+        # Regular user reset: the registration code acts as the master token.
+        if not REGISTRATION_CODE or not hmac.compare_digest(provided, REGISTRATION_CODE.strip()):
+            raise HTTPException(status_code=403, detail="invalid_token")
 
     pw_hash = _hash_password(body.new_password)
     await pool.execute(

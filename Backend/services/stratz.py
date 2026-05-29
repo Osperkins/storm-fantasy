@@ -79,7 +79,9 @@ async def fetch_player_recent_match_ids(steam_account_id: int, take: int = 15) -
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type":  "application/json",
-        "User-Agent":    "StormFantasy/1.0",
+        # STRATZ gates the GraphQL API on this exact User-Agent. A non-matching
+        # UA makes their gateway return HTTP 500 "An unexpected error occurred".
+        "User-Agent":    "STRATZ_API",
     }
     async with aiohttp.ClientSession() as session:
         async with session.post(
@@ -125,7 +127,8 @@ async def fetch_and_score_match(match_id: int) -> dict:
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
-        "User-Agent": "StormFantasy/1.0",
+        # See note above: STRATZ requires this exact UA or returns HTTP 500.
+        "User-Agent": "STRATZ_API",
     }
     async with aiohttp.ClientSession() as session:
         async with session.post(

@@ -1,7 +1,7 @@
 """
 leaderboard.py
 
-GET  /api/leaderboard              — public ranking (cached 60 s)
+GET  /api/leaderboard              — public ranking (cached 300 s)
 POST /api/leaderboard/roster       — save roster (requires active session)
 POST /api/leaderboard/admin/scores — update fantasy points (admin only)
 """
