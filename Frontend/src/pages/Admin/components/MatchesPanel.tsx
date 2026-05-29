@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   ChevronRight, Loader2, CheckCircle, XCircle, Zap, Clock,
-  RefreshCw, History, Users, Save, AlertTriangle,
+  RefreshCw, History, Users, Save, AlertTriangle, Trash2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -75,6 +75,11 @@ export function MatchesPanel() {
   const [savingId,       setSavingId]       = useState<number | null>(null)
   const [showNickEditor, setShowNickEditor] = useState(false)
   const [notFound,       setNotFound]       = useState<string[]>([])   // from last sync
+
+  // ── Delete (danger zone) state ────────────────────────────────────
+  const [delMatchId,   setDelMatchId]   = useState('')
+  const [delLoading,   setDelLoading]   = useState(false)
+  const [delAllLoading, setDelAllLoading] = useState(false)
 
   // ── Fetch sync log ────────────────────────────────────────────────
 
@@ -222,6 +227,74 @@ export function MatchesPanel() {
       toast.error('Ошибка сети')
     } finally {
       setSavingId(null)
+    }
+  }
+
+  // ── Delete a specific match ───────────────────────────────────────
+
+  const handleDeleteOne = async () => {
+    const id = parseInt(delMatchId.trim(), 10)
+    if (isNaN(id) || id <= 0) {
+      toast.error('Введи корректный Match ID')
+      return
+    }
+    if (!window.confirm(`Удалить матч #${id} и откатить все его очки? Это действие необратимо.`)) return
+
+    setDelLoading(true)
+    try {
+      const res  = await fetch(`/api/match/admin/matches/${id}`, {
+        method: 'DELETE', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(
+          `Матч #${id} удалён · пересчитано ${data.rosters_recomputed} ростеров`,
+          { duration: 5000 },
+        )
+        setDelMatchId('')
+        setProcessed(prev => prev.filter(m => m.match_id !== id))
+        fetchLog()
+        fetchPlayers()
+      } else {
+        toast.error(data.detail ?? 'Ошибка удаления матча')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setDelLoading(false)
+    }
+  }
+
+  // ── Delete ALL matches ────────────────────────────────────────────
+
+  const handleDeleteAll = async () => {
+    if (!window.confirm(
+      'Удалить ВСЕ матчи из базы и обнулить очки игроков и ростеров?\n' +
+      'Это полностью откатит турнир. Действие необратимо!'
+    )) return
+    if (!window.confirm('Точно? Это удалит АБСОЛЮТНО все загруженные матчи.')) return
+
+    setDelAllLoading(true)
+    try {
+      const res  = await fetch('/api/match/admin/matches', {
+        method: 'DELETE', credentials: 'include',
+      })
+      const data = await res.json()
+      if (res.ok) {
+        toast.success(
+          `Удалено ${data.deleted} матчей · пересчитано ${data.rosters_recomputed} ростеров`,
+          { duration: 6000 },
+        )
+        setProcessed([])
+        fetchLog()
+        fetchPlayers()
+      } else {
+        toast.error(data.detail ?? 'Ошибка удаления')
+      }
+    } catch {
+      toast.error('Ошибка сети')
+    } finally {
+      setDelAllLoading(false)
     }
   }
 
@@ -545,6 +618,61 @@ export function MatchesPanel() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* ── Danger zone: delete matches ───────────────────────────── */}
+      <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.03] p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <AlertTriangle size={15} className="text-red-400" />
+          <h3 className="text-sm font-black text-red-300">Удаление матчей</h3>
+        </div>
+        <p className="text-[11px] text-red-300/50 leading-relaxed">
+          Удаление откатывает все очки матча: статы игроков, totals по дням и пересчёт ростеров.
+          Действие необратимо.
+        </p>
+
+        {/* Delete one match */}
+        <div className="flex flex-wrap gap-2 items-center">
+          <input
+            type="number"
+            placeholder="Match ID для удаления"
+            value={delMatchId}
+            onChange={(e) => setDelMatchId(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && !delLoading && handleDeleteOne()}
+            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-white/5 border border-white/10
+                       text-sm text-white placeholder-white/25
+                       focus:outline-none focus:border-red-400/40 transition-colors"
+          />
+          <button
+            onClick={handleDeleteOne}
+            disabled={delLoading || !delMatchId.trim()}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl
+                       bg-red-500/15 border border-red-400/25 text-red-300 text-sm font-bold
+                       hover:bg-red-500/25 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {delLoading
+              ? <Loader2 size={14} className="animate-spin" />
+              : <Trash2 size={14} />}
+            {delLoading ? 'Удаление…' : 'Удалить матч'}
+          </button>
+        </div>
+
+        {/* Delete all matches */}
+        <div className="flex items-center justify-between gap-2 pt-1 border-t border-red-500/10">
+          <span className="text-[11px] text-red-300/50">Полный сброс турнира</span>
+          <button
+            onClick={handleDeleteAll}
+            disabled={delAllLoading}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl
+                       bg-red-600/20 border border-red-500/40 text-red-200 text-sm font-bold
+                       hover:bg-red-600/30 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {delAllLoading
+              ? <Loader2 size={14} className="animate-spin" />
+              : <Trash2 size={14} />}
+            {delAllLoading ? 'Удаление…' : 'Удалить ВСЕ матчи'}
+          </button>
+        </div>
       </div>
 
     </div>

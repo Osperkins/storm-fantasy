@@ -357,6 +357,136 @@ async def get_sync_log(request: Request, _: dict = Depends(require_admin)):
     ]
 
 
+# ── Match deletion + rollback (admin) ────────────────────────────────────────
+
+async def _recompute_after_delete(pool, affected_players: list[int], affected_days: list[int]) -> dict:
+    """
+    After match rows are removed, recompute the running totals the delete does
+    NOT auto-revert: players.fantasy_pts_dayN and rosters.total_pts. Then bust
+    the leaderboard/players caches. Mirrors cleanup_match.py so the DB looks
+    like the match was never synced.
+    """
+    from routers.leaderboard import _calc_roster_pts  # local import — avoid circular dep
+
+    # 1. Recompute players.fantasy_pts_dayN from the REMAINING stats.
+    for day in affected_days:
+        col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
+        if affected_players:
+            await pool.execute(
+                f"""
+                UPDATE players p
+                SET {col} = COALESCE((
+                    SELECT SUM(fantasy_pts) FROM player_match_stats
+                    WHERE player_id = p.id AND day = $2
+                ), 0)
+                WHERE p.id = ANY($1)
+                """,
+                affected_players, day,
+            )
+
+    # 2. Recompute roster totals for affected days using the site's own scorer.
+    rosters_recomputed = 0
+    for day in affected_days:
+        roster_rows = await pool.fetch(
+            "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", day
+        )
+        async with pool.acquire() as conn:
+            for roster in roster_rows:
+                total = await _calc_roster_pts(
+                    pool,
+                    list(roster["player_ids"] or []),
+                    roster["captain_id"],
+                    day,
+                    roster["user_id"],
+                )
+                await conn.execute(
+                    "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                    total, roster["user_id"], day,
+                )
+        rosters_recomputed += len(roster_rows)
+
+    # 3. Bust caches so the site reflects the rollback immediately.
+    for day in affected_days:
+        await cache_del(f"players:day{day}")
+    await cache_del("players:day1")
+    await cache_del("players:day2")
+    await cache_del("leaderboard")
+
+    return {"players_recomputed": len(affected_players), "rosters_recomputed": rosters_recomputed}
+
+
+@router.delete("/admin/matches")
+@limiter.limit("5/minute")
+async def delete_all_matches(request: Request, _: dict = Depends(require_admin)):
+    """
+    Admin-only: delete EVERY match and roll back ALL of its effects.
+    Removes event_match_results + matches (cascades player_match_stats), then
+    zeroes player day totals and recomputes every roster's total_pts.
+    """
+    pool = await get_pool()
+
+    match_count = await pool.fetchval("SELECT COUNT(*) FROM matches")
+    if not match_count:
+        return {"ok": True, "deleted": 0, "players_recomputed": 0, "rosters_recomputed": 0}
+
+    # Delete derived rows first (no FK cascade on event_match_results), then matches.
+    await pool.execute("DELETE FROM event_match_results")
+    await pool.execute("DELETE FROM matches")  # cascades player_match_stats
+
+    # No stats remain, so every player's day totals are zero.
+    await pool.execute("UPDATE players SET fantasy_pts_day1 = 0, fantasy_pts_day2 = 0")
+
+    all_players = [int(r["id"]) for r in await pool.fetch("SELECT id FROM players")]
+    recomputed = await _recompute_after_delete(pool, all_players, [1, 2])
+
+    try:
+        await pool.execute(
+            "INSERT INTO sync_log (source, match_id, day, status, detail) VALUES ($1,$2,$3,$4,$5)",
+            "manual", None, None, "ok", f"deleted ALL matches ({match_count})",
+        )
+    except Exception:
+        pass
+
+    return {"ok": True, "deleted": int(match_count), **recomputed}
+
+
+@router.delete("/admin/matches/{match_id}")
+@limiter.limit("10/minute")
+async def delete_one_match(request: Request, match_id: int, _: dict = Depends(require_admin)):
+    """
+    Admin-only: delete one match by id and roll back its effects (mirrors
+    cleanup_match.py). Recomputes only the affected players/days.
+    """
+    pool = await get_pool()
+
+    # Figure out who/what is affected BEFORE deleting anything.
+    rows = await pool.fetch(
+        "SELECT DISTINCT player_id, day FROM player_match_stats WHERE match_id = $1",
+        match_id,
+    )
+    affected_players = sorted({int(r["player_id"]) for r in rows})
+    affected_days    = sorted({int(r["day"]) for r in rows})
+
+    match_exists = await pool.fetchval("SELECT 1 FROM matches WHERE id = $1", match_id)
+    if not match_exists and not rows:
+        raise HTTPException(status_code=404, detail=f"Match {match_id} not found")
+
+    await pool.execute("DELETE FROM event_match_results WHERE match_id = $1", match_id)
+    await pool.execute("DELETE FROM matches WHERE id = $1", match_id)  # cascades stats
+
+    recomputed = await _recompute_after_delete(pool, affected_players, affected_days)
+
+    try:
+        await pool.execute(
+            "INSERT INTO sync_log (source, match_id, day, status, detail) VALUES ($1,$2,$3,$4,$5)",
+            "manual", match_id, (affected_days[0] if affected_days else None), "ok", "match deleted (rollback)",
+        )
+    except Exception:
+        pass
+
+    return {"ok": True, "deleted": 1, "match_id": match_id, "days": affected_days, **recomputed}
+
+
 @router.get("/{match_id}")
 @limiter.limit("30/minute")
 async def get_match(request: Request, match_id: int):
