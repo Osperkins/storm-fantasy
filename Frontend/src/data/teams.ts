@@ -27,7 +27,7 @@ export const teams: Team[] = [
   {
     id: 7,
     name: 'ButterflyEffect',
-    logo: '/logos/butterflyeffect.png',
+    logo: '/logos/butterfly.png',
   },
   {
     id: 12,
