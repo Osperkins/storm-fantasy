@@ -78,6 +78,20 @@ async def save_predictions(
     session: dict = Depends(require_session),
 ):
     """Upsert predictions for the authenticated user."""
+    # Block writes once the tournament is locked (mirrors submit_roster in
+    # leaderboard.py). Predictions — group stage + playoff bracket + the
+    # grand-final/champion pick (gf1) — all lock together with Day 1, exactly
+    # like the frontend (PredictionsPage gates on isFantasyLockedForDay(1)).
+    # Client validation alone is bypassable via a direct API call.
+    from services.redis_cache import get_redis
+    from config import is_day_time_locked
+    r = get_redis()
+    manual_lock = await r.get("tournament:manual_lock")
+    if manual_lock in (b"1", "1"):
+        raise HTTPException(status_code=423, detail="predictions_locked_admin")
+    if is_day_time_locked(1):
+        raise HTTPException(status_code=423, detail="predictions_locked")
+
     pool = await get_pool()
     user_id = session["nickname"]
 
