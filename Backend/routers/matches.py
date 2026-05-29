@@ -392,18 +392,26 @@ async def _recompute_after_delete(pool, affected_players: list[int], affected_da
         )
         async with pool.acquire() as conn:
             for roster in roster_rows:
-                total = await _calc_roster_pts(
-                    pool,
-                    list(roster["player_ids"] or []),
-                    roster["captain_id"],
-                    day,
-                    roster["user_id"],
-                )
-                await conn.execute(
-                    "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
-                    total, roster["user_id"], day,
-                )
-        rosters_recomputed += len(roster_rows)
+                # Per-roster guard: one bad roster must not abort the rest and
+                # leave the remaining rosters with stale (pre-delete) totals.
+                try:
+                    total = await _calc_roster_pts(
+                        pool,
+                        list(roster["player_ids"] or []),
+                        roster["captain_id"],
+                        day,
+                        roster["user_id"],
+                    )
+                    await conn.execute(
+                        "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                        total, roster["user_id"], day,
+                    )
+                    rosters_recomputed += 1
+                except Exception as exc:
+                    logger.error(
+                        "recompute failed for roster user=%s day=%s: %s",
+                        roster["user_id"], day, exc,
+                    )
 
     # 3. Bust caches so the site reflects the rollback immediately.
     for day in affected_days:
@@ -433,11 +441,24 @@ async def delete_all_matches(request: Request, _: dict = Depends(require_admin))
     await pool.execute("DELETE FROM event_match_results")
     await pool.execute("DELETE FROM matches")  # cascades player_match_stats
 
-    # No stats remain, so every player's day totals are zero.
-    await pool.execute("UPDATE players SET fantasy_pts_day1 = 0, fantasy_pts_day2 = 0")
+    # With every match gone, all derived scores are zero by definition. Set them
+    # DIRECTLY rather than looping the per-roster scorer: a direct UPDATE can't
+    # leave a straggler row with stale points if the scorer throws mid-loop, and
+    # it's far faster. Mirrors the "tournament fully rolled back" state.
+    players_zeroed  = await pool.execute("UPDATE players SET fantasy_pts_day1 = 0, fantasy_pts_day2 = 0")
+    rosters_zeroed  = await pool.execute("UPDATE rosters SET total_pts = 0")
 
-    all_players = [int(r["id"]) for r in await pool.fetch("SELECT id FROM players")]
-    recomputed = await _recompute_after_delete(pool, all_players, [1, 2])
+    # Bust caches so the leaderboard reflects the wipe immediately.
+    await cache_del("players:day1")
+    await cache_del("players:day2")
+    await cache_del("leaderboard")
+
+    def _count(tag: str) -> int:
+        # asyncpg returns e.g. "UPDATE 42"; pull the trailing integer.
+        try:
+            return int(tag.rsplit(" ", 1)[-1])
+        except (ValueError, AttributeError):
+            return 0
 
     try:
         await pool.execute(
@@ -447,7 +468,12 @@ async def delete_all_matches(request: Request, _: dict = Depends(require_admin))
     except Exception:
         pass
 
-    return {"ok": True, "deleted": int(match_count), **recomputed}
+    return {
+        "ok": True,
+        "deleted": int(match_count),
+        "players_recomputed": _count(players_zeroed),
+        "rosters_recomputed": _count(rosters_zeroed),
+    }
 
 
 @router.delete("/admin/matches/{match_id}")
