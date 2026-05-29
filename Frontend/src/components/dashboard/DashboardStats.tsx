@@ -21,12 +21,12 @@ export default function DashboardStats({ totalPlayers }: Props) {
         </div>
       </div>
 
-      {/* PRIZE POOL — FIX: updated to $1,300+ */}
+      {/* PRIZE POOL — FIX: updated to $1,500+ */}
       <div className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-xl p-5">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-sm text-white/40">Призовой фонд</div>
-            <div className="mt-2 text-3xl font-black text-orange">$1,300+</div>
+            <div className="mt-2 text-3xl font-black text-orange">$1,500+</div>
           </div>
           <div className="w-14 h-14 rounded-2xl bg-orange/10 flex items-center justify-center">
             <Trophy className="text-orange" />
