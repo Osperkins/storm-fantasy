@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS event_results (
     user_id   TEXT     NOT NULL,
     day       SMALLINT NOT NULL,
     role      TEXT     NOT NULL,
-    player_id INTEGER  NOT NULL DEFAULT 0,
+    player_id BIGINT   NOT NULL DEFAULT 0,
     met       BOOLEAN  DEFAULT NULL,
     source    TEXT     NOT NULL DEFAULT 'pending',
     marked_by TEXT,
@@ -161,9 +161,23 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_name = 'event_results' AND column_name = 'player_id'
     ) THEN
-        ALTER TABLE event_results ADD COLUMN player_id INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE event_results ADD COLUMN player_id BIGINT NOT NULL DEFAULT 0;
         ALTER TABLE event_results DROP CONSTRAINT event_results_pkey;
         ALTER TABLE event_results ADD PRIMARY KEY (user_id, day, role, player_id);
+    END IF;
+END$$;
+
+-- Migration: widen event_results.player_id INTEGER → BIGINT. players.id is a
+-- djb2 hash (& 0xFFFFFFFF, up to ~4.29e9) which overflows INT4 (max ~2.15e9),
+-- causing a 500 when an admin set a manual condition result for a high-id player.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'event_results' AND column_name = 'player_id'
+          AND data_type = 'integer'
+    ) THEN
+        ALTER TABLE event_results ALTER COLUMN player_id TYPE BIGINT;
     END IF;
 END$$;
 
