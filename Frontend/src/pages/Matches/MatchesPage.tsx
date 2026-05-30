@@ -143,7 +143,8 @@ export default function MatchesPage() {
     try {
       const res = await fetch(`/api/match/${id}/stats`, { credentials: 'include' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setDetails(prev => ({ ...prev, [id]: await res.json() as MatchDetail }))
+      const data = await res.json() as MatchDetail
+      setDetails(prev => ({ ...prev, [id]: data }))
     } catch {
       setDetails(prev => { const next = { ...prev }; delete next[id]; return next })
     }
