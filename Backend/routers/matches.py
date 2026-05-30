@@ -1,7 +1,7 @@
 """
 matches.py
 
-POST /api/match/sync   — fetch from STRATZ, persist, update fantasy pts (admin only)
+POST /api/match/sync   — fetch from OpenDota, persist, update fantasy pts (admin only)
 GET  /api/match/{id}   — inspect raw match data
 
 FIX #5:  replaced N+1 (3 DB calls per player × 10 players = 30 round-trips)
@@ -25,7 +25,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 from database import get_pool
 import asyncio
 
-from services.stratz import fetch_and_score_match, fetch_player_recent_match_ids
+from services.opendota import fetch_and_score_match, fetch_player_recent_match_ids
 from services.redis_cache import cache_del
 from Schemas import MatchSyncRequest, MatchSyncResponse
 from routers.auth import require_admin
@@ -44,11 +44,11 @@ async def _fetch_and_store_match(
     source: str = "manual",
 ) -> tuple[dict, dict[str, int], list[int], int, list[str]]:
     """
-    Fetch one match from STRATZ and persist stats to the DB in a transaction.
+    Fetch one match from OpenDota and persist stats to the DB in a transaction.
 
     Returns (scored, name_to_id, matched_ids, players_updated, players_not_found).
-    players_not_found: STRATZ display names that had no matching row in players table.
-    Raises ValueError on STRATZ errors; writes a sync_log row on success/error.
+    players_not_found: OpenDota display names that had no matching row in players table.
+    Raises ValueError on fetch errors; writes a sync_log row on success/error.
     """
     col = "fantasy_pts_day1" if day == 1 else "fantasy_pts_day2"
 
