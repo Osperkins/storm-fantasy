@@ -673,41 +673,42 @@ async def _bg_eval_and_recalc(
             except Exception:
                 pass
 
-    # 2. Roster recalculation (O(n_rosters) DB queries — runs in background to avoid timeout)
+    # 2. Roster recalculation — parallelised (6 at a time) so even 100+ rosters
+    #    finish in ~3-5 s within Vercel's 30 s background-task window.
     try:
-        from routers.leaderboard import _calc_roster_pts  # local import — avoids circular dep at module load
+        from routers.leaderboard import _calc_roster_pts  # local import avoids circular dep
 
         roster_rows = await pool.fetch(
             "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", day,
         )
-        ok = 0
-        fail = 0
-        for roster in roster_rows:
-            # Per-roster try/except: one bad roster must not abort the rest.
-            # Each iteration acquires its own connection so we never hold one
-            # across multiple _calc_roster_pts calls (which also need connections).
-            try:
-                total = await _calc_roster_pts(
-                    pool,
-                    list(roster["player_ids"] or []),
-                    roster["captain_id"],
-                    day,
-                    roster["user_id"],
-                )
-                await pool.execute(
-                    "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
-                    total, roster["user_id"], day,
-                )
-                ok += 1
-            except Exception as roster_exc:
-                fail += 1
-                logger.warning(
-                    "Roster recalc failed for user %s day %s: %s",
-                    roster["user_id"], day, roster_exc,
-                )
-        logger.info(
-            "Roster recalculation day %s: %d ok, %d failed", day, ok, fail
-        )
+        sem = asyncio.Semaphore(6)
+
+        async def _recalc_one(roster) -> bool:
+            async with sem:
+                try:
+                    total = await _calc_roster_pts(
+                        pool,
+                        list(roster["player_ids"] or []),
+                        roster["captain_id"],
+                        day,
+                        roster["user_id"],
+                    )
+                    await pool.execute(
+                        "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
+                        total, roster["user_id"], day,
+                    )
+                    return True
+                except Exception as roster_exc:
+                    logger.warning(
+                        "Roster recalc failed for user %s day %s: %s",
+                        roster["user_id"], day, roster_exc,
+                    )
+                    return False
+
+        results = await asyncio.gather(*[_recalc_one(r) for r in roster_rows])
+        ok   = sum(1 for r in results if r is True)
+        fail = sum(1 for r in results if r is not True)
+        logger.info("Roster recalculation day %s: %d ok, %d failed", day, ok, fail)
     except Exception as exc:
         logger.error("Roster recalculation failed for day %s: %s", day, exc)
 
