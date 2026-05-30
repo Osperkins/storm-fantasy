@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   ChevronRight, Loader2, CheckCircle, XCircle, Zap, Clock,
   RefreshCw, History, Users, Save, AlertTriangle, Trash2,
@@ -35,6 +35,9 @@ interface DbPlayer {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+// Role display order within a team (lane order).
+const ROLE_ORDER: Record<string, number> = { Carry: 0, Mid: 1, Offlane: 2, Support: 3 }
 
 function fmtDuration(sec: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
@@ -77,6 +80,17 @@ export function MatchesPanel() {
   const [savingId,       setSavingId]       = useState<number | null>(null)
   const [showNickEditor, setShowNickEditor] = useState(false)
   const [notFound,       setNotFound]       = useState<string[]>([])   // from last sync
+
+  // Players grouped by team (then lane order, then nickname) so the editor is
+  // easy to scan — finding a specific player by their team instead of a flat list.
+  const sortedPlayers = useMemo(
+    () => [...players].sort((a, b) =>
+      a.team.localeCompare(b.team, 'ru')
+      || (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9)
+      || a.nickname.localeCompare(b.nickname, 'ru')
+    ),
+    [players],
+  )
 
   // ── Delete (danger zone) state ────────────────────────────────────
   const [delMatchId,   setDelMatchId]   = useState('')
@@ -507,8 +521,8 @@ export function MatchesPanel() {
               </div>
             )}
 
-            {/* Player rows */}
-            {players.map(player => {
+            {/* Player rows — grouped by team */}
+            {sortedPlayers.map((player, idx) => {
               const curNick  = editNicks[player.id] ?? player.nickname
               const curSteam = editSteam[player.id] ?? (player.steamName ?? '')
               const nickChanged  = !!curNick.trim() && curNick.trim() !== player.nickname
@@ -522,10 +536,21 @@ export function MatchesPanel() {
                 return nn === player.nickname.toLowerCase()
                     || nn === (player.steamName ?? '').toLowerCase()
               })
+              // Team header before the first player of each team.
+              const showTeamHeader = idx === 0 || sortedPlayers[idx - 1].team !== player.team
 
               return (
+                <div key={player.id}>
+                {showTeamHeader && (
+                  <div className="flex items-center gap-2 px-1 pt-3 pb-1 first:pt-0">
+                    <Users size={11} className="text-cyan/50 flex-shrink-0" />
+                    <span className="text-[11px] font-bold text-cyan/70 uppercase tracking-wide truncate">
+                      {player.team}
+                    </span>
+                    <span className="flex-1 h-px bg-white/5" />
+                  </div>
+                )}
                 <div
-                  key={player.id}
                   className={`flex items-center gap-2 px-2.5 py-2 rounded-lg
                               border text-xs transition-colors ${
                     unmatched
@@ -533,13 +558,8 @@ export function MatchesPanel() {
                       : 'border-white/[0.04] bg-white/[0.02]'
                   }`}
                 >
-                  {/* Team */}
-                  <div className="flex-shrink-0 w-16 truncate text-white/30 text-[10px]">
-                    {player.team}
-                  </div>
-
                   {/* Role tag */}
-                  <span className="flex-shrink-0 text-[10px] px-1.5 py-0.5 rounded border
+                  <span className="flex-shrink-0 w-16 text-center text-[10px] px-1.5 py-0.5 rounded border
                                    border-white/10 bg-white/5 text-white/40">
                     {player.role}
                   </span>
@@ -590,6 +610,7 @@ export function MatchesPanel() {
                       : <Save size={10} />}
                     {isSaving ? '…' : 'Сохранить'}
                   </button>
+                </div>
                 </div>
               )
             })}
