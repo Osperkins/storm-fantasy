@@ -83,11 +83,20 @@ async def _fetch_and_store_match(
             )
 
             player_names = [p["name"] for p in scored["players"]]
+            # Match by the official tournament nickname OR the steam_name alias,
+            # so a player whose Steam display name differs from their tournament
+            # nickname still gets their stats. Every alias maps to the same
+            # player_id; the official nickname is what's shown on the site.
             id_rows = await conn.fetch(
-                "SELECT id, nickname FROM players WHERE nickname = ANY($1)",
+                "SELECT id, nickname, steam_name FROM players "
+                "WHERE nickname = ANY($1) OR steam_name = ANY($1)",
                 player_names,
             )
-            name_to_id = {r["nickname"]: r["id"] for r in id_rows}
+            name_to_id: dict[str, int] = {}
+            for r in id_rows:
+                name_to_id[r["nickname"]] = r["id"]
+                if r["steam_name"]:
+                    name_to_id[r["steam_name"]] = r["id"]
 
             stats_rows = [
                 (
@@ -125,7 +134,7 @@ async def _fetch_and_store_match(
                 stats_rows,
             )
 
-            matched_ids = list(name_to_id.values())
+            matched_ids = list(set(name_to_id.values()))
             if matched_ids:
                 await conn.execute(
                     f"""
@@ -650,18 +659,21 @@ async def _evaluate_and_store_conditions(
     from services.ai_eval import evaluate_conditions_for_match
 
     # 1. Get roles for tournament players present in this match
-    pid_list = list(name_to_id.values())
+    pid_list = list(set(name_to_id.values()))
     role_rows = await pool.fetch(
         "SELECT id, nickname, role FROM players WHERE id = ANY($1)", pid_list
     )
-    pid_to_role:  dict[int, str] = {r["id"]: r["role"]     for r in role_rows}
-    name_to_role: dict[str, str] = {r["nickname"]: r["role"] for r in role_rows}
+    pid_to_role: dict[int, str] = {r["id"]: r["role"]     for r in role_rows}
+    pid_to_nick: dict[int, str] = {r["id"]: r["nickname"] for r in role_rows}
 
-    # 2. Build full match player list for AI context (all 10, with role where known)
+    # 2. Build full match player list for AI context (all 10, with role where known).
+    # name_to_id maps either alias (tournament nickname OR steam_name) → player_id,
+    # so resolve role/nickname through the player_id rather than the raw match name
+    # (which may be the player's Steam display name, not their tournament nickname).
     match_players_for_ai: list[dict] = [
         {
-            "nickname":     p["name"],
-            "role":         name_to_role.get(p["name"], "?"),
+            "nickname":     pid_to_nick.get(name_to_id.get(p["name"]), p["name"]),
+            "role":         pid_to_role.get(name_to_id.get(p["name"]), "?"),
             "kills":        p.get("kills", 0),
             "deaths":       p.get("deaths", 0),
             "assists":      p.get("assists", 0),

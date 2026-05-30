@@ -27,10 +27,11 @@ interface SyncLogEntry {
 }
 
 interface DbPlayer {
-  id:       number
-  nickname: string
-  team:     string
-  role:     string
+  id:        number
+  nickname:  string
+  team:      string
+  role:      string
+  steamName: string | null   // Steam display-name alias for match matching
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -72,6 +73,7 @@ export function MatchesPanel() {
   // ── Nickname editor state ─────────────────────────────────────────
   const [players,        setPlayers]        = useState<DbPlayer[]>([])
   const [editNicks,      setEditNicks]      = useState<Record<number, string>>({})
+  const [editSteam,      setEditSteam]      = useState<Record<number, string>>({})
   const [savingId,       setSavingId]       = useState<number | null>(null)
   const [showNickEditor, setShowNickEditor] = useState(false)
   const [notFound,       setNotFound]       = useState<string[]>([])   // from last sync
@@ -101,6 +103,7 @@ export function MatchesPanel() {
         const data = await res.json() as DbPlayer[]
         setPlayers(data)
         setEditNicks(Object.fromEntries(data.map(p => [p.id, p.nickname])))
+        setEditSteam(Object.fromEntries(data.map(p => [p.id, p.steamName ?? ''])))
       }
     } catch { /* silent */ }
   }, [])
@@ -199,12 +202,21 @@ export function MatchesPanel() {
     }
   }
 
-  // ── Save nickname ─────────────────────────────────────────────────
+  // ── Save player (official nickname + Steam alias) ─────────────────
 
-  const handleSaveNick = async (playerId: number) => {
-    const nick = (editNicks[playerId] ?? '').trim()
-    const orig = players.find(p => p.id === playerId)?.nickname ?? ''
-    if (!nick || nick === orig) return
+  const handleSaveRow = async (playerId: number) => {
+    const player = players.find(p => p.id === playerId)
+    if (!player) return
+
+    const nick  = (editNicks[playerId] ?? '').trim()
+    const steam = (editSteam[playerId] ?? '').trim()
+    const nickChanged  = !!nick && nick !== player.nickname
+    const steamChanged = steam !== (player.steamName ?? '')
+    if (!nickChanged && !steamChanged) return
+
+    const payload: Record<string, string> = {}
+    if (nickChanged)  payload.nickname   = nick
+    if (steamChanged) payload.steam_name = steam   // empty string clears the alias
 
     setSavingId(playerId)
     try {
@@ -212,13 +224,19 @@ export function MatchesPanel() {
         method:      'PATCH',
         credentials: 'include',
         headers:     { 'Content-Type': 'application/json' },
-        body:        JSON.stringify({ nickname: nick }),
+        body:        JSON.stringify(payload),
       })
       if (res.ok) {
-        setPlayers(prev => prev.map(p => p.id === playerId ? { ...p, nickname: nick } : p))
-        // Remove from not-found list if the new name matches one of the unmatched
-        setNotFound(prev => prev.filter(n => n !== nick))
-        toast.success(`Никнейм обновлён → «${nick}»`)
+        setPlayers(prev => prev.map(p => p.id === playerId
+          ? {
+              ...p,
+              nickname:  nickChanged  ? nick : p.nickname,
+              steamName: steamChanged ? (steam || null) : p.steamName,
+            }
+          : p))
+        // Clear matched names from the last sync's not-found list
+        setNotFound(prev => prev.filter(n => n !== nick && n !== steam))
+        toast.success('Сохранено')
       } else {
         const d = await res.json()
         toast.error(d.detail ?? 'Ошибка сохранения')
@@ -482,7 +500,8 @@ export function MatchesPanel() {
                     ))}
                   </div>
                   <p className="text-white/30 mt-1">
-                    Найди нужного игрока ниже и введи точное имя из STRATZ в поле «Никнейм».
+                    Найди нужного игрока ниже и впиши это имя из матча в поле «Ник в Steam» —
+                    турнирный ник при этом останется прежним.
                   </p>
                 </div>
               </div>
@@ -490,13 +509,19 @@ export function MatchesPanel() {
 
             {/* Player rows */}
             {players.map(player => {
-              const current  = editNicks[player.id] ?? player.nickname
-              const changed  = current.trim() !== player.nickname
+              const curNick  = editNicks[player.id] ?? player.nickname
+              const curSteam = editSteam[player.id] ?? (player.steamName ?? '')
+              const nickChanged  = !!curNick.trim() && curNick.trim() !== player.nickname
+              const steamChanged = curSteam.trim() !== (player.steamName ?? '')
+              const changed  = nickChanged || steamChanged
               const isSaving = savingId === player.id
-              // Highlight if player's old nickname is in notFound list
-              const unmatched = notFound.some(
-                n => n.toLowerCase() === player.nickname.toLowerCase()
-              )
+              // Highlight if this player's nickname or steam alias is in the
+              // last sync's not-found list.
+              const unmatched = notFound.some(n => {
+                const nn = n.toLowerCase()
+                return nn === player.nickname.toLowerCase()
+                    || nn === (player.steamName ?? '').toLowerCase()
+              })
 
               return (
                 <div
@@ -508,8 +533,8 @@ export function MatchesPanel() {
                       : 'border-white/[0.04] bg-white/[0.02]'
                   }`}
                 >
-                  {/* Team + role badge */}
-                  <div className="flex-shrink-0 w-20 truncate text-white/30 text-[10px]">
+                  {/* Team */}
+                  <div className="flex-shrink-0 w-16 truncate text-white/30 text-[10px]">
                     {player.team}
                   </div>
 
@@ -519,23 +544,39 @@ export function MatchesPanel() {
                     {player.role}
                   </span>
 
-                  {/* Editable nickname */}
+                  {/* Official tournament nickname (shown across the site) */}
                   <input
-                    value={current}
+                    value={curNick}
                     onChange={e => setEditNicks(prev => ({ ...prev, [player.id]: e.target.value }))}
-                    onKeyDown={e => e.key === 'Enter' && changed && handleSaveNick(player.id)}
-                    placeholder="Никнейм в STRATZ"
+                    onKeyDown={e => e.key === 'Enter' && changed && handleSaveRow(player.id)}
+                    placeholder="Турнирный ник"
+                    title="Официальный турнирный ник — показывается на сайте"
                     className={`flex-1 min-w-0 px-2 py-1 rounded-lg bg-white/5 border text-white text-xs
                                 placeholder-white/20 focus:outline-none transition-colors ${
-                      changed
+                      nickChanged
                         ? 'border-blue-400/40 focus:border-blue-400/60'
+                        : 'border-white/10 focus:border-white/20'
+                    }`}
+                  />
+
+                  {/* Steam display-name alias (used only to match game stats) */}
+                  <input
+                    value={curSteam}
+                    onChange={e => setEditSteam(prev => ({ ...prev, [player.id]: e.target.value }))}
+                    onKeyDown={e => e.key === 'Enter' && changed && handleSaveRow(player.id)}
+                    placeholder="Ник в Steam"
+                    title="Ник в Steam (из матча) — только для привязки статы, на сайте не виден"
+                    className={`flex-1 min-w-0 px-2 py-1 rounded-lg bg-white/5 border text-white/70 text-xs
+                                placeholder-white/20 focus:outline-none transition-colors ${
+                      steamChanged
+                        ? 'border-amber-400/40 focus:border-amber-400/60'
                         : 'border-white/10 focus:border-white/20'
                     }`}
                   />
 
                   {/* Save button */}
                   <button
-                    onClick={() => handleSaveNick(player.id)}
+                    onClick={() => handleSaveRow(player.id)}
                     disabled={!changed || isSaving}
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold
                                 transition-all flex-shrink-0 ${

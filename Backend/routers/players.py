@@ -69,7 +69,7 @@ async def get_players(request: Request, day: int = Query(default=1, ge=1, le=2))
 
     rows = await pool.fetch(f"""
         SELECT id, nickname, team, role, country, mmr,
-               {col} AS fantasy_pts, avatar, twitch
+               {col} AS fantasy_pts, avatar, twitch, steam_name
         FROM players
         ORDER BY {col} DESC
     """)
@@ -85,6 +85,7 @@ async def get_players(request: Request, day: int = Query(default=1, ge=1, le=2))
             "fantasyPoints": r["fantasy_pts"],
             "avatar":        r["avatar"],
             "twitch":        r["twitch"],
+            "steamName":     r["steam_name"],
         }
         for r in rows
     ]
@@ -238,29 +239,47 @@ async def update_player(
 ):
     """
     Admin-only: update player fields.
-    Currently supports: nickname (so it matches the STRATZ display name for match sync).
+    Supports:
+      - nickname:   official tournament nickname (shown across the site)
+      - steam_name: Steam display-name alias used only to match game stats
+                    (lets the official nickname stay correct while still
+                    attributing points from games where the Steam name differs)
+    At least one of the two must be provided.
     """
-    if body.nickname is None:
-        raise HTTPException(status_code=400, detail="Nothing to update")
+    sets:   list[str] = []
+    values: list = []
 
-    nick = body.nickname.strip()
-    if not nick:
-        raise HTTPException(status_code=400, detail="Nickname cannot be empty")
+    if body.nickname is not None:
+        nick = body.nickname.strip()
+        if not nick:
+            raise HTTPException(status_code=400, detail="Nickname cannot be empty")
+        values.append(nick)
+        sets.append(f"nickname = ${len(values)}")
+
+    if body.steam_name is not None:
+        # Empty string clears the alias (store NULL).
+        steam = body.steam_name.strip() or None
+        values.append(steam)
+        sets.append(f"steam_name = ${len(values)}")
+
+    if not sets:
+        raise HTTPException(status_code=400, detail="Nothing to update")
 
     pool = await get_pool()
     row  = await pool.fetchrow("SELECT id FROM players WHERE id = $1", player_id)
     if not row:
         raise HTTPException(status_code=404, detail="Player not found")
 
+    values.append(player_id)
     await pool.execute(
-        "UPDATE players SET nickname = $1, updated_at = NOW() WHERE id = $2",
-        nick, player_id,
+        f"UPDATE players SET {', '.join(sets)}, updated_at = NOW() WHERE id = ${len(values)}",
+        *values,
     )
 
     await cache_del("players:day1")
     await cache_del("players:day2")
 
-    return {"ok": True, "player_id": player_id, "nickname": nick}
+    return {"ok": True, "player_id": player_id}
 
 
 @router.get("/{player_id}/stats")

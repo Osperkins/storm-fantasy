@@ -113,6 +113,13 @@ CREATE TABLE IF NOT EXISTS player_events (
 """
 
 MIGRATIONS = """
+-- Match-sync alias: the player's Steam display name (personaname from OpenDota).
+-- Match stats are attributed when the OpenDota name equals EITHER the official
+-- tournament nickname OR this steam_name. This lets the official nickname stay
+-- correct everywhere on the site while still matching games where the player's
+-- Steam name differs.
+ALTER TABLE players ADD COLUMN IF NOT EXISTS steam_name TEXT;
+
 -- Event rolls: one row per (user, day).
 CREATE TABLE IF NOT EXISTS event_rolls (
     id        SERIAL PRIMARY KEY,
