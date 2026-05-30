@@ -680,8 +680,13 @@ async def _bg_eval_and_recalc(
         roster_rows = await pool.fetch(
             "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1", day,
         )
-        async with pool.acquire() as conn:
-            for roster in roster_rows:
+        ok = 0
+        fail = 0
+        for roster in roster_rows:
+            # Per-roster try/except: one bad roster must not abort the rest.
+            # Each iteration acquires its own connection so we never hold one
+            # across multiple _calc_roster_pts calls (which also need connections).
+            try:
                 total = await _calc_roster_pts(
                     pool,
                     list(roster["player_ids"] or []),
@@ -689,12 +694,19 @@ async def _bg_eval_and_recalc(
                     day,
                     roster["user_id"],
                 )
-                await conn.execute(
+                await pool.execute(
                     "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
                     total, roster["user_id"], day,
                 )
+                ok += 1
+            except Exception as roster_exc:
+                fail += 1
+                logger.warning(
+                    "Roster recalc failed for user %s day %s: %s",
+                    roster["user_id"], day, roster_exc,
+                )
         logger.info(
-            "Roster recalculation complete for day %s: %d roster(s)", day, len(roster_rows)
+            "Roster recalculation day %s: %d ok, %d failed", day, ok, fail
         )
     except Exception as exc:
         logger.error("Roster recalculation failed for day %s: %s", day, exc)

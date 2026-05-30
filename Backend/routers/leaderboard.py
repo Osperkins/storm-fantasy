@@ -446,8 +446,10 @@ async def recalculate_all_rosters(request: Request, _: dict = Depends(require_ad
             "SELECT user_id, player_ids, captain_id FROM rosters WHERE day = $1",
             day,
         )
-        async with pool.acquire() as conn:
-            for roster in roster_rows:
+        ok = 0
+        for roster in roster_rows:
+            # Per-roster try/except so one bad entry never aborts the rest.
+            try:
                 total = await _calc_roster_pts(
                     pool,
                     list(roster["player_ids"] or []),
@@ -455,9 +457,15 @@ async def recalculate_all_rosters(request: Request, _: dict = Depends(require_ad
                     day,
                     roster["user_id"],
                 )
-                await conn.execute(
+                await pool.execute(
                     "UPDATE rosters SET total_pts = $1 WHERE user_id = $2 AND day = $3",
                     total, roster["user_id"], day,
+                )
+                ok += 1
+            except Exception as exc:
+                logger.warning(
+                    "Roster recalc failed for user %s day %s: %s",
+                    roster["user_id"], day, exc,
                 )
         updated.append(day)
 
