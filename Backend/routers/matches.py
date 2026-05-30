@@ -561,6 +561,69 @@ async def list_matches(request: Request):
     ]
 
 
+@router.get("/{match_id}/stats")
+@limiter.limit("30/minute")
+async def get_match_stats(request: Request, match_id: int):
+    """
+    Public: per-player basic stats for one match (from stored raw_data).
+    Tournament players are resolved to their official nickname; everyone else
+    keeps their Steam display name. Used by the public Matches page expand view.
+    """
+    pool = await get_pool()
+    row = await pool.fetchrow(
+        "SELECT id, duration, radiant_win, raw_data FROM matches WHERE id = $1",
+        match_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Match not found")
+
+    raw = row["raw_data"]
+    players_raw = json.loads(raw) if isinstance(raw, str) else (raw or [])
+
+    # Resolve tournament nicknames by the same alias rule used at sync time
+    # (official nickname OR steam_name).
+    names = [p.get("name") for p in players_raw if p.get("name")]
+    alias_to_nick: dict[str, str] = {}
+    if names:
+        prows = await pool.fetch(
+            "SELECT nickname, steam_name FROM players "
+            "WHERE nickname = ANY($1) OR steam_name = ANY($1)",
+            names,
+        )
+        for r in prows:
+            alias_to_nick[r["nickname"]] = r["nickname"]
+            if r["steam_name"]:
+                alias_to_nick[r["steam_name"]] = r["nickname"]
+
+    players = [
+        {
+            "name":         p.get("name"),
+            "tournament":   alias_to_nick.get(p.get("name")),  # None if not a tournament player
+            "hero_id":      p.get("hero_id"),
+            "is_radiant":   p.get("is_radiant"),
+            "kills":        p.get("kills", 0),
+            "deaths":       p.get("deaths", 0),
+            "assists":      p.get("assists", 0),
+            "last_hits":    p.get("last_hits", 0),
+            "denies":       p.get("denies", 0),
+            "gpm":          p.get("gpm", 0),
+            "xpm":          p.get("xpm", 0),
+            "hero_damage":  p.get("hero_damage", 0),
+            "tower_damage": p.get("tower_damage", 0),
+            "healing":      p.get("healing", 0),
+            "fantasy_pts":  p.get("fantasy_pts", 0),
+        }
+        for p in players_raw
+    ]
+
+    return {
+        "match_id":    int(row["id"]),
+        "duration":    row["duration"],
+        "radiant_win": row["radiant_win"],
+        "players":     players,
+    }
+
+
 @router.get("/{match_id}")
 @limiter.limit("30/minute")
 async def get_match(request: Request, match_id: int):
