@@ -33,7 +33,10 @@ export default function PredictionsPage() {
   const { t } = useT()
   // Subscribe to tournamentStore so lock toggles re-render
   useTournamentStore()
-  const locked = isFantasyLockedForDay(1)
+  // Staged lock: group + quarterfinals freeze on Day 1; semifinals + final on Day 2.
+  const qfLocked  = isFantasyLockedForDay(1)   // group stage + QF
+  const lateLocked = isFantasyLockedForDay(2)  // SF + GF (champion pick)
+  const locked = qfLocked && lateLocked        // everything closed
 
   const { groupPlacements, bracketPicks, resetPredictions, currentUserId, saveToBackend, loadFromBackend, lastSavedAt, savePending } =
     usePredictionsStore(
@@ -68,7 +71,7 @@ export default function PredictionsPage() {
   const champTeam = champId ? teams.find((t) => t.id === champId) ?? null : null
 
   const handleReset = () => {
-    if (locked) return
+    if (qfLocked) return
     if (window.confirm(t('pred_reset_confirm'))) resetPredictions()
   }
 
@@ -126,8 +129,8 @@ export default function PredictionsPage() {
             {t('pred_save_btn')}
           </button>
 
-          {/* Reset — hidden when locked */}
-          {!locked && (
+          {/* Reset — hidden once stage 1 locks */}
+          {!qfLocked && (
             <button
               onClick={handleReset}
               className="flex items-center gap-2 px-4 py-2.5 rounded-2xl border border-red-500/20 bg-red-500/10 text-red-400 text-sm font-semibold hover:bg-red-500/20 transition-all"
@@ -216,12 +219,12 @@ export default function PredictionsPage() {
             {t('pred_group_note')}
           </span>
         </div>
-        <GroupStage disabled={locked} />
+        <GroupStage disabled={qfLocked} />
       </section>
 
       {/* ── PLAYOFF BRACKET ── */}
       <section>
-        <PlayoffBracket disabled={locked} />
+        <PlayoffBracket qfDisabled={qfLocked} lateDisabled={lateLocked} />
       </section>
     </motion.div>
   )

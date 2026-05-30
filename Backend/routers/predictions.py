@@ -28,6 +28,21 @@ _SCORE_SF    = 5    # correct SF winner
 _SCORE_FINAL = 10   # correct Grand Final winner
 _QF_KEYS = ("qf1", "qf2", "qf3", "qf4")
 _SF_KEYS = ("sf1", "sf2")
+_GF_KEY  = "gf1"
+
+
+def _as_dict(v) -> dict:
+    """Coerce a JSONB column value (asyncpg returns it as a str) into a dict."""
+    if v is None:
+        return {}
+    if isinstance(v, dict):
+        return v
+    if isinstance(v, str):
+        try:
+            return json.loads(v) or {}
+        except Exception:
+            return {}
+    return {}
 
 
 def _calc_score(
@@ -77,23 +92,55 @@ async def save_predictions(
     body: PredictionsBody,
     session: dict = Depends(require_session),
 ):
-    """Upsert predictions for the authenticated user."""
-    # Block writes once the tournament is locked (mirrors submit_roster in
-    # leaderboard.py). Predictions — group stage + playoff bracket + the
-    # grand-final/champion pick (gf1) — all lock together with Day 1, exactly
-    # like the frontend (PredictionsPage gates on isFantasyLockedForDay(1)).
-    # Client validation alone is bypassable via a direct API call.
+    """
+    Upsert predictions for the authenticated user, with a STAGED lock:
+
+      • Group stage + quarterfinals (qf1-qf4) freeze at the Day 1 deadline.
+      • Semifinals (sf1, sf2) + Grand Final (gf1) stay editable until Day 2.
+
+    So after Day 1 a save is still accepted, but only the SF/GF picks are taken
+    from the body — the already-locked group + QF are preserved from the DB, so
+    a late (or crafted) request can't rewrite picks after their stage closed.
+    Manual admin lock freezes everything. Mirrors the frontend, which gates the
+    group/QF on Day 1 and the SF/GF on Day 2.
+    """
     from services.redis_cache import get_redis
     from config import is_day_time_locked
     r = get_redis()
     manual_lock = await r.get("tournament:manual_lock")
     if manual_lock in (b"1", "1"):
         raise HTTPException(status_code=423, detail="predictions_locked_admin")
-    if is_day_time_locked(1):
+
+    day1_locked = is_day_time_locked(1)
+    day2_locked = is_day_time_locked(2)
+
+    # Once the Day 2 (SF/GF) deadline passes, all predictions are frozen.
+    if day1_locked and day2_locked:
         raise HTTPException(status_code=423, detail="predictions_locked")
 
     pool = await get_pool()
     user_id = session["nickname"]
+
+    group_to_save:   dict = body.group_placements
+    bracket_to_save: dict = body.bracket_picks
+
+    if day1_locked:
+        # Stage 1 frozen — keep stored group + QF, accept only SF/GF from body.
+        existing = await pool.fetchrow(
+            "SELECT group_placements, bracket_picks FROM predictions WHERE user_id = $1",
+            user_id,
+        )
+        stored_group   = _as_dict(existing["group_placements"]) if existing else {}
+        stored_bracket = _as_dict(existing["bracket_picks"])    if existing else {}
+
+        incoming = body.bracket_picks or {}
+        bracket_to_save = {
+            k: v for k, v in incoming.items() if k in _SF_KEYS or k == _GF_KEY
+        }
+        for k in _QF_KEYS:               # QF stays exactly as locked on Day 1
+            if k in stored_bracket:
+                bracket_to_save[k] = stored_bracket[k]
+        group_to_save = stored_group     # group stage fully frozen
 
     await pool.execute(
         """
@@ -105,8 +152,8 @@ async def save_predictions(
               updated_at       = NOW()
         """,
         user_id,
-        json.dumps(body.group_placements),
-        json.dumps(body.bracket_picks),
+        json.dumps(group_to_save),
+        json.dumps(bracket_to_save),
     )
     # Bust the leaderboard cache so champion_pick_id updates are visible immediately.
     from services.redis_cache import cache_del

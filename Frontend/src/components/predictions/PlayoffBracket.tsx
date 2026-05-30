@@ -38,10 +38,11 @@ interface MatchCardProps {
   winnerId: number | null
   onPick:   (matchId: BracketKey, teamId: number) => void
   label?:   string
+  locked?:  boolean
 }
 
-function MatchCard({ matchId, teamA, teamB, winnerId, onPick, label }: MatchCardProps) {
-  const bothKnown    = !!(teamA && teamB)
+function MatchCard({ matchId, teamA, teamB, winnerId, onPick, label, locked = false }: MatchCardProps) {
+  const bothKnown    = !!(teamA && teamB) && !locked
   const neitherKnown = !teamA && !teamB
 
   return (
@@ -120,7 +121,10 @@ function TeamSlot({ team, isWinner, canPick, onPick }: TeamSlotProps) {
 
 // ── PlayoffBracket ────────────────────────────────────────────────────────────
 
-export default function PlayoffBracket({ disabled = false }: { disabled?: boolean }) {
+export default function PlayoffBracket(
+  { qfDisabled = false, lateDisabled = false }:
+  { qfDisabled?: boolean; lateDisabled?: boolean }
+) {
   const { groupPlacements, bracketPicks, setBracketPick } = usePredictionsStore(
     useShallow((s) => ({
       groupPlacements: selectGroupPlacements(s),
@@ -129,9 +133,7 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
     }))
   )
 
-  const pick = disabled
-    ? (_matchId: BracketKey, _teamId: number) => {}
-    : setBracketPick
+  const fullyDisabled = qfDisabled && lateDisabled
 
   // ── Вычисляем участников матчей из bracketConfig ──────────────────────────
 
@@ -175,30 +177,38 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
   const totalPicks = [...QF_KEYS, ...SF_KEYS, 'gf1'].filter((id) => bracketPicks[id]).length
 
   return (
-    <div className={`rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 max-w-5xl mx-auto ${disabled ? 'pointer-events-none' : ''}`}>
+    <div className={`rounded-3xl border border-white/5 bg-black/20 backdrop-blur-xl p-5 max-w-5xl mx-auto ${fullyDisabled ? 'pointer-events-none' : ''}`}>
 
       {/* ── Шапка ── */}
       <div className="flex items-center justify-between mb-5">
         <div>
           <h2 className="text-2xl font-black">Плей-офф</h2>
           <p className="mt-1 text-sm text-white/40">
-            {disabled
-              ? 'Прогнозирование закрыто — турнир начался'
-              : groupsDone
-                ? 'Нажми на команду — выбери победителя матча'
-                : 'Сначала заполни групповую стадию'}
+            {fullyDisabled
+              ? 'Прогнозирование закрыто'
+              : qfDisabled
+                ? 'ЧФ зафиксированы — выбери победителей полуфиналов и финала'
+                : groupsDone
+                  ? 'Нажми на команду — выбери победителя матча'
+                  : 'Сначала заполни групповую стадию'}
           </p>
         </div>
         <span className="text-xs text-white/40 font-medium tabular-nums">{totalPicks}/7 пиков</span>
       </div>
 
-      {disabled && (
+      {fullyDisabled && (
         <div className="mb-5 rounded-2xl border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300/80 text-center font-semibold">
-          🔒 Приём прогнозов закрыт — турнир начался
+          🔒 Приём прогнозов закрыт
         </div>
       )}
 
-      {!disabled && !groupsDone && (
+      {qfDisabled && !fullyDisabled && (
+        <div className="mb-5 rounded-2xl border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-200/80 text-center font-semibold">
+          🔒 Группа и четвертьфиналы зафиксированы. Полуфиналы и финал можно ставить до начала Дня 2.
+        </div>
+      )}
+
+      {!qfDisabled && !groupsDone && (
         <div className="mb-5 rounded-2xl border border-orange/20 bg-orange/5 px-4 py-3 text-sm text-orange/80">
           Заполни места в группах — матчи ЧФ появятся автоматически.
         </div>
@@ -213,7 +223,7 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
           <div className="text-[10px] font-black text-cyan/70 uppercase tracking-wider mb-2">Четвертьфинал</div>
           <div className="flex flex-col gap-2">
             {qfMatches.map((m) => (
-              <MatchCard key={m.matchId} {...m} onPick={pick} />
+              <MatchCard key={m.matchId} {...m} onPick={setBracketPick} locked={qfDisabled} />
             ))}
           </div>
         </div>
@@ -222,14 +232,14 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
           <div className="text-[10px] font-black text-cyan/70 uppercase tracking-wider mb-2">Полуфинал</div>
           <div className="flex flex-col gap-2">
             {sfMatches.map((m) => (
-              <MatchCard key={m.matchId} {...m} onPick={pick} />
+              <MatchCard key={m.matchId} {...m} onPick={setBracketPick} locked={lateDisabled} />
             ))}
           </div>
         </div>
 
         <div>
           <div className="text-[10px] font-black text-orange/70 uppercase tracking-wider mb-2">Гранд Финал</div>
-          <MatchCard {...gfMatch} onPick={pick} />
+          <MatchCard {...gfMatch} onPick={setBracketPick} locked={lateDisabled} />
         </div>
 
       </div>
@@ -256,13 +266,13 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
           <div className="w-[36%] flex flex-col justify-between">
             {/* Верхняя пара → SF1 */}
             <div className="flex flex-col gap-2">
-              <MatchCard {...qfMatches[0]} onPick={pick} />
-              <MatchCard {...qfMatches[1]} onPick={pick} />
+              <MatchCard {...qfMatches[0]} onPick={setBracketPick} locked={qfDisabled} />
+              <MatchCard {...qfMatches[1]} onPick={setBracketPick} locked={qfDisabled} />
             </div>
             {/* Нижняя пара → SF2 */}
             <div className="flex flex-col gap-2">
-              <MatchCard {...qfMatches[2]} onPick={pick} />
-              <MatchCard {...qfMatches[3]} onPick={pick} />
+              <MatchCard {...qfMatches[2]} onPick={setBracketPick} locked={qfDisabled} />
+              <MatchCard {...qfMatches[3]} onPick={setBracketPick} locked={qfDisabled} />
             </div>
           </div>
 
@@ -282,12 +292,12 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
           <div className="w-[25%] flex flex-col">
             <div className="flex-1 flex items-center py-3">
               <div className="w-full">
-                <MatchCard {...sfMatches[0]} onPick={pick} />
+                <MatchCard {...sfMatches[0]} onPick={setBracketPick} locked={lateDisabled} />
               </div>
             </div>
             <div className="flex-1 flex items-center py-3">
               <div className="w-full">
-                <MatchCard {...sfMatches[1]} onPick={pick} />
+                <MatchCard {...sfMatches[1]} onPick={setBracketPick} locked={lateDisabled} />
               </div>
             </div>
           </div>
@@ -301,7 +311,7 @@ export default function PlayoffBracket({ disabled = false }: { disabled?: boolea
           {/* ── Гранд Финал ── */}
           <div className="w-[29%] flex items-center">
             <div className="w-full">
-              <MatchCard {...gfMatch} onPick={pick} />
+              <MatchCard {...gfMatch} onPick={setBracketPick} locked={lateDisabled} />
             </div>
           </div>
 
