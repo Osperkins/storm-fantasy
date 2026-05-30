@@ -42,6 +42,7 @@ import { EventConditionsPanel }  from './components/EventConditionsPanel'
 import { MatchesPanel }           from './components/MatchesPanel'
 import { ChampionPicksPanel }     from './components/ChampionPicksPanel'
 import { MostPickedPanel }        from './components/MostPickedPanel'
+import { TopPlayersPanel }        from './components/TopPlayersPanel'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type AdminTab = 'ops' | 'users' | 'buffs' | 'analytics' | 'settings' | 'matches'
@@ -693,6 +694,9 @@ export default function AdminPage() {
 
           {/* Most-picked player cards across all rosters */}
           <MostPickedPanel />
+
+          {/* Top fantasy players by points per day */}
+          <TopPlayersPanel />
 
           {/* Charts */}
           <ChartsPanel />
