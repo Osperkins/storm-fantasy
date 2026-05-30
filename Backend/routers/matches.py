@@ -83,10 +83,7 @@ async def _fetch_and_store_match(
             )
 
             player_names = [p["name"] for p in scored["players"]]
-            # Match by the official tournament nickname OR the steam_name alias,
-            # so a player whose Steam display name differs from their tournament
-            # nickname still gets their stats. Every alias maps to the same
-            # player_id; the official nickname is what's shown on the site.
+            # Pass 1 — match by official nickname OR steam_name alias.
             id_rows = await conn.fetch(
                 "SELECT id, nickname, steam_name FROM players "
                 "WHERE nickname = ANY($1) OR steam_name = ANY($1)",
@@ -97,6 +94,23 @@ async def _fetch_and_store_match(
                 name_to_id[r["nickname"]] = r["id"]
                 if r["steam_name"]:
                     name_to_id[r["steam_name"]] = r["id"]
+
+            # Pass 2 — for players still unmatched, fall back to steam_id
+            # (permanent Steam32 account ID, immune to display-name changes).
+            # Only runs when at least one player wasn't matched above.
+            unmatched_players = [p for p in scored["players"] if p["name"] not in name_to_id]
+            if unmatched_players:
+                account_ids = [int(p["steam_id"]) for p in unmatched_players if p.get("steam_id")]
+                if account_ids:
+                    sid_rows = await conn.fetch(
+                        "SELECT id, steam_id FROM players WHERE steam_id = ANY($1)",
+                        account_ids,
+                    )
+                    sid_to_pid = {int(r["steam_id"]): r["id"] for r in sid_rows}
+                    for p in unmatched_players:
+                        sid = p.get("steam_id")
+                        if sid and int(sid) in sid_to_pid:
+                            name_to_id[p["name"]] = sid_to_pid[int(sid)]
 
             stats_rows = [
                 (

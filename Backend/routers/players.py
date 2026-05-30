@@ -69,7 +69,7 @@ async def get_players(request: Request, day: int = Query(default=1, ge=1, le=2))
 
     rows = await pool.fetch(f"""
         SELECT id, nickname, team, role, country, mmr,
-               {col} AS fantasy_pts, avatar, twitch, steam_name
+               {col} AS fantasy_pts, avatar, twitch, steam_name, steam_id
         FROM players
         ORDER BY {col} DESC
     """)
@@ -86,6 +86,7 @@ async def get_players(request: Request, day: int = Query(default=1, ge=1, le=2))
             "avatar":        r["avatar"],
             "twitch":        r["twitch"],
             "steamName":     r["steam_name"],
+            "steamId":       r["steam_id"],
         }
         for r in rows
     ]
@@ -261,6 +262,10 @@ async def update_player(
         steam = body.steam_name.strip() or None
         values.append(steam)
         sets.append(f"steam_name = ${len(values)}")
+
+    if body.steam_id is not None:
+        values.append(body.steam_id)
+        sets.append(f"steam_id = ${len(values)}")
 
     if not sets:
         raise HTTPException(status_code=400, detail="Nothing to update")

@@ -120,6 +120,13 @@ MIGRATIONS = """
 -- Steam name differs.
 ALTER TABLE players ADD COLUMN IF NOT EXISTS steam_name TEXT;
 
+-- Steam32 account ID (Dota 2 player ID shown on OpenDota/Dotabuff).
+-- Used as a last-resort fallback when neither the official nickname nor the
+-- steam_name alias matched — so players who frequently change their Steam nick
+-- are always correctly attributed by their permanent ID.
+ALTER TABLE players ADD COLUMN IF NOT EXISTS steam_id BIGINT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_players_steam_id ON players(steam_id) WHERE steam_id IS NOT NULL;
+
 -- Event rolls: one row per (user, day).
 CREATE TABLE IF NOT EXISTS event_rolls (
     id        SERIAL PRIMARY KEY,

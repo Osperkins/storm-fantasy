@@ -27,7 +27,8 @@ class MatchSyncResponse(BaseModel):
 
 class PlayerUpdateRequest(BaseModel):
     nickname:   Optional[str] = None
-    steam_name: Optional[str] = None   # Steam display-name alias for match matching
+    steam_name: Optional[str] = None        # Steam display-name alias for match matching
+    steam_id:   Optional[int] = Field(default=None, ge=1)  # Steam32 account ID (permanent fallback)
 
 # Used by POST /api/leaderboard/roster (user submitting their roster).
 # total_pts is always computed server-side from players.fantasy_pts_day*.

@@ -32,6 +32,7 @@ interface DbPlayer {
   team:      string
   role:      string
   steamName: string | null   // Steam display-name alias for match matching
+  steamId:   number | null   // Steam32 account ID — permanent fallback
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -77,6 +78,7 @@ export function MatchesPanel() {
   const [players,        setPlayers]        = useState<DbPlayer[]>([])
   const [editNicks,      setEditNicks]      = useState<Record<number, string>>({})
   const [editSteam,      setEditSteam]      = useState<Record<number, string>>({})
+  const [editSteamId,    setEditSteamId]    = useState<Record<number, string>>({})
   const [savingId,       setSavingId]       = useState<number | null>(null)
   const [showNickEditor, setShowNickEditor] = useState(false)
   const [notFound,       setNotFound]       = useState<string[]>([])   // from last sync
@@ -118,6 +120,7 @@ export function MatchesPanel() {
         setPlayers(data)
         setEditNicks(Object.fromEntries(data.map(p => [p.id, p.nickname])))
         setEditSteam(Object.fromEntries(data.map(p => [p.id, p.steamName ?? ''])))
+        setEditSteamId(Object.fromEntries(data.map(p => [p.id, p.steamId != null ? String(p.steamId) : ''])))
       }
     } catch { /* silent */ }
   }, [])
@@ -216,21 +219,25 @@ export function MatchesPanel() {
     }
   }
 
-  // ── Save player (official nickname + Steam alias) ─────────────────
+  // ── Save player (official nickname + Steam alias + Steam ID) ────────
 
   const handleSaveRow = async (playerId: number) => {
     const player = players.find(p => p.id === playerId)
     if (!player) return
 
-    const nick  = (editNicks[playerId] ?? '').trim()
-    const steam = (editSteam[playerId] ?? '').trim()
-    const nickChanged  = !!nick && nick !== player.nickname
-    const steamChanged = steam !== (player.steamName ?? '')
-    if (!nickChanged && !steamChanged) return
+    const nick    = (editNicks[playerId]   ?? '').trim()
+    const steam   = (editSteam[playerId]   ?? '').trim()
+    const steamId = (editSteamId[playerId] ?? '').trim()
 
-    const payload: Record<string, string> = {}
-    if (nickChanged)  payload.nickname   = nick
-    if (steamChanged) payload.steam_name = steam   // empty string clears the alias
+    const nickChanged    = !!nick && nick !== player.nickname
+    const steamChanged   = steam   !== (player.steamName ?? '')
+    const steamIdChanged = steamId !== (player.steamId != null ? String(player.steamId) : '')
+    if (!nickChanged && !steamChanged && !steamIdChanged) return
+
+    const payload: Record<string, string | number | null> = {}
+    if (nickChanged)    payload.nickname   = nick
+    if (steamChanged)   payload.steam_name = steam          // empty string clears alias
+    if (steamIdChanged) payload.steam_id   = steamId ? parseInt(steamId, 10) : null
 
     setSavingId(playerId)
     try {
@@ -241,14 +248,17 @@ export function MatchesPanel() {
         body:        JSON.stringify(payload),
       })
       if (res.ok) {
+        const newSteamId = steamIdChanged
+          ? (steamId ? parseInt(steamId, 10) : null)
+          : player.steamId
         setPlayers(prev => prev.map(p => p.id === playerId
           ? {
               ...p,
-              nickname:  nickChanged  ? nick : p.nickname,
-              steamName: steamChanged ? (steam || null) : p.steamName,
+              nickname:  nickChanged  ? nick                : p.nickname,
+              steamName: steamChanged ? (steam   || null)   : p.steamName,
+              steamId:   steamIdChanged ? newSteamId        : p.steamId,
             }
           : p))
-        // Clear matched names from the last sync's not-found list
         setNotFound(prev => prev.filter(n => n !== nick && n !== steam))
         toast.success('Сохранено')
       } else {
@@ -514,7 +524,8 @@ export function MatchesPanel() {
                     ))}
                   </div>
                   <p className="text-white/30 mt-1">
-                    Найди нужного игрока ниже и впиши это имя из матча в поле «Ник в Steam» —
+                    Найди нужного игрока ниже. Впиши имя из матча в «Ник в Steam» или
+                    его Dota ID (число, видно на OpenDota в URL профиля) в «Dota ID» —
                     турнирный ник при этом останется прежним.
                   </p>
                 </div>
@@ -523,11 +534,13 @@ export function MatchesPanel() {
 
             {/* Player rows — grouped by team */}
             {sortedPlayers.map((player, idx) => {
-              const curNick  = editNicks[player.id] ?? player.nickname
-              const curSteam = editSteam[player.id] ?? (player.steamName ?? '')
-              const nickChanged  = !!curNick.trim() && curNick.trim() !== player.nickname
-              const steamChanged = curSteam.trim() !== (player.steamName ?? '')
-              const changed  = nickChanged || steamChanged
+              const curNick    = editNicks[player.id]   ?? player.nickname
+              const curSteam   = editSteam[player.id]   ?? (player.steamName ?? '')
+              const curSteamId = editSteamId[player.id] ?? (player.steamId != null ? String(player.steamId) : '')
+              const nickChanged    = !!curNick.trim() && curNick.trim() !== player.nickname
+              const steamChanged   = curSteam.trim() !== (player.steamName ?? '')
+              const steamIdChanged = curSteamId.trim() !== (player.steamId != null ? String(player.steamId) : '')
+              const changed  = nickChanged || steamChanged || steamIdChanged
               const isSaving = savingId === player.id
               // Highlight if this player's nickname or steam alias is in the
               // last sync's not-found list.
@@ -590,6 +603,24 @@ export function MatchesPanel() {
                                 placeholder-white/20 focus:outline-none transition-colors ${
                       steamChanged
                         ? 'border-amber-400/40 focus:border-amber-400/60'
+                        : 'border-white/10 focus:border-white/20'
+                    }`}
+                  />
+
+                  {/* Steam32 ID — permanent fallback when nickname/steam_name don't match */}
+                  <input
+                    value={curSteamId}
+                    onChange={e => {
+                      const v = e.target.value.replace(/\D/g, '')   // digits only
+                      setEditSteamId(prev => ({ ...prev, [player.id]: v }))
+                    }}
+                    onKeyDown={e => e.key === 'Enter' && changed && handleSaveRow(player.id)}
+                    placeholder="Dota ID"
+                    title="Steam32 / Dota ID (число с OpenDota) — используется если ник не совпадает"
+                    className={`w-28 flex-shrink-0 px-2 py-1 rounded-lg bg-white/5 border text-white/70 text-xs
+                                placeholder-white/20 focus:outline-none transition-colors tabular-nums ${
+                      steamIdChanged
+                        ? 'border-orange-400/40 focus:border-orange-400/60'
                         : 'border-white/10 focus:border-white/20'
                     }`}
                   />
