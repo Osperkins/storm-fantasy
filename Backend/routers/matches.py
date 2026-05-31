@@ -112,18 +112,28 @@ async def _fetch_and_store_match(
                         if sid and int(sid) in sid_to_pid:
                             name_to_id[p["name"]] = sid_to_pid[int(sid)]
 
-            stats_rows = [
-                (
-                    name_to_id[p["name"]],
+            # Dedupe by player_id: if two match slots resolve to the SAME
+            # tournament player (e.g. one slot matches the nickname, another the
+            # steam_name alias, or a steam_id collision), a batch with two rows
+            # sharing (player_id, match_id) makes ON CONFLICT raise
+            # "cannot affect row a second time" → 500. Keep the first slot.
+            stats_rows = []
+            _seen_pids: set[int] = set()
+            for p in scored["players"]:
+                if p["name"] not in name_to_id:
+                    continue
+                pid = name_to_id[p["name"]]
+                if pid in _seen_pids:
+                    continue
+                _seen_pids.add(pid)
+                stats_rows.append((
+                    pid,
                     scored["match_id"], day,
                     p["kills"], p["deaths"], p["assists"],
                     p["last_hits"], p["denies"], p["gpm"], p["xpm"],
                     p["hero_damage"], p["tower_damage"], p["healing"],
                     p["fantasy_pts"],
-                )
-                for p in scored["players"]
-                if p["name"] in name_to_id
-            ]
+                ))
 
             await conn.executemany(
                 """
@@ -200,6 +210,17 @@ async def sync_match(
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        # Surface the real cause instead of a blind 500 (admin-only endpoint).
+        logger.exception("sync_match failed for match %s day %s", body.match_id, body.day)
+        try:
+            await pool.execute(
+                "INSERT INTO sync_log (source, match_id, day, status, detail) VALUES ('manual',$1,$2,'error',$3)",
+                body.match_id, body.day, f"{type(e).__name__}: {e}",
+            )
+        except Exception:
+            pass
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
 
     # ── AI eval + roster recalculation run in the background ────────────────
     # This keeps the sync endpoint fast (~3-4 s) regardless of roster count.
