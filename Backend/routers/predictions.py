@@ -176,8 +176,8 @@ async def get_my_predictions(request: Request, session: dict = Depends(require_s
         return {"group_placements": {}, "bracket_picks": {}}
 
     return {
-        "group_placements": row["group_placements"] or {},
-        "bracket_picks":    row["bracket_picks"] or {},
+        "group_placements": _as_dict(row["group_placements"]),
+        "bracket_picks":    _as_dict(row["bracket_picks"]),
     }
 
 
@@ -204,8 +204,8 @@ async def get_all_predictions(request: Request, _: dict = Depends(require_admin)
     )
     return {
         row["user_id"]: {
-            "groupPlacements": row["group_placements"] or {},
-            "bracketPicks":    row["bracket_picks"] or {},
+            "groupPlacements": _as_dict(row["group_placements"]),
+            "bracketPicks":    _as_dict(row["bracket_picks"]),
         }
         for row in rows
     }
@@ -253,8 +253,8 @@ async def get_actual_results(request: Request):
     if not row:
         return {"group_placements": {}, "bracket_results": {}}
     return {
-        "group_placements": row["group_placements"] or {},
-        "bracket_results":  row["bracket_results"] or {},
+        "group_placements": _as_dict(row["group_placements"]),
+        "bracket_results":  _as_dict(row["bracket_results"]),
     }
 
 
@@ -279,8 +279,9 @@ async def calculate_prediction_scores(request: Request, _: dict = Depends(requir
             detail="actual_results_not_set"
         )
 
-    actual_group   = result_row["group_placements"] or {}
-    actual_bracket = result_row["bracket_results"]  or {}
+    # asyncpg returns JSONB as a str — coerce to dict before scoring.
+    actual_group   = _as_dict(result_row["group_placements"])
+    actual_bracket = _as_dict(result_row["bracket_results"])
 
     if not actual_group and not actual_bracket:
         raise HTTPException(
@@ -294,8 +295,8 @@ async def calculate_prediction_scores(request: Request, _: dict = Depends(requir
 
     scores: dict[str, float] = {
         row["user_id"]: _calc_score(
-            row["group_placements"] or {},
-            row["bracket_picks"]   or {},
+            _as_dict(row["group_placements"]),
+            _as_dict(row["bracket_picks"]),
             actual_group,
             actual_bracket,
         )
