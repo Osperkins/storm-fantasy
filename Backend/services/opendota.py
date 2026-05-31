@@ -93,30 +93,29 @@ async def fetch_and_score_match(match_id: int) -> dict:
     }
     """
     url = f"{OPENDOTA_API}/matches/{match_id}"
-    # Two attempts: OpenDota can be slow to serve a freshly-played match.
-    # 12 s × 2 + 1 s gap stays within Vercel's 30 s function budget.
+    # Single long attempt: OpenDota can be slow (~15-25 s) to serve a freshly
+    # played match. Splitting the budget into short retries is counter-productive
+    # — a match that needs 18 s would time out on every 12 s try. One 45 s wait
+    # fits inside Vercel's 60 s function budget (maxDuration) and leaves room for
+    # the DB write + background recalc.
     data = None
-    async with aiohttp.ClientSession() as session:
-        for attempt in range(2):
-            try:
-                async with session.get(
-                    url,
-                    timeout=aiohttp.ClientTimeout(total=12),
-                ) as resp:
-                    if resp.status == 429:
-                        raise ValueError("OpenDota: превышен лимит запросов — подожди минуту и попробуй снова.")
-                    if resp.status != 200:
-                        raise ValueError(f"OpenDota HTTP {resp.status}: {await resp.text()}")
-                    data = await resp.json()
-                break
-            except asyncio.TimeoutError:
-                if attempt == 0:
-                    await asyncio.sleep(1)
-                    continue
-                raise ValueError(
-                    "OpenDota не ответил вовремя (timeout). Матч мог ещё не "
-                    "прогрузиться в OpenDota — подожди минуту и синкни снова."
-                )
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                url,
+                timeout=aiohttp.ClientTimeout(total=45),
+            ) as resp:
+                if resp.status == 429:
+                    raise ValueError("OpenDota: превышен лимит запросов — подожди минуту и попробуй снова.")
+                if resp.status != 200:
+                    raise ValueError(f"OpenDota HTTP {resp.status}: {await resp.text()}")
+                data = await resp.json()
+    except asyncio.TimeoutError:
+        raise ValueError(
+            "OpenDota не ответил за 45 сек — матч ещё не прогрузился на их "
+            "стороне. Открой opendota.com/matches/<id>, дождись полной "
+            "загрузки страницы, затем синкни снова."
+        )
 
     if not data or "match_id" not in data:
         raise ValueError(f"Match {match_id} not found in OpenDota")
