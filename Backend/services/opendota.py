@@ -14,6 +14,7 @@ available in OpenDota without replay parsing, so we don't need to wait
 for parse completion before syncing a match.
 """
 
+import asyncio
 import aiohttp
 import logging
 
@@ -92,14 +93,30 @@ async def fetch_and_score_match(match_id: int) -> dict:
     }
     """
     url = f"{OPENDOTA_API}/matches/{match_id}"
+    # Two attempts: OpenDota can be slow to serve a freshly-played match.
+    # 12 s × 2 + 1 s gap stays within Vercel's 30 s function budget.
+    data = None
     async with aiohttp.ClientSession() as session:
-        async with session.get(
-            url,
-            timeout=aiohttp.ClientTimeout(total=20),
-        ) as resp:
-            if resp.status != 200:
-                raise ValueError(f"OpenDota HTTP {resp.status}: {await resp.text()}")
-            data = await resp.json()
+        for attempt in range(2):
+            try:
+                async with session.get(
+                    url,
+                    timeout=aiohttp.ClientTimeout(total=12),
+                ) as resp:
+                    if resp.status == 429:
+                        raise ValueError("OpenDota: превышен лимит запросов — подожди минуту и попробуй снова.")
+                    if resp.status != 200:
+                        raise ValueError(f"OpenDota HTTP {resp.status}: {await resp.text()}")
+                    data = await resp.json()
+                break
+            except asyncio.TimeoutError:
+                if attempt == 0:
+                    await asyncio.sleep(1)
+                    continue
+                raise ValueError(
+                    "OpenDota не ответил вовремя (timeout). Матч мог ещё не "
+                    "прогрузиться в OpenDota — подожди минуту и синкни снова."
+                )
 
     if not data or "match_id" not in data:
         raise ValueError(f"Match {match_id} not found in OpenDota")
