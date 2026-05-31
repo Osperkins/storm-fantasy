@@ -215,13 +215,14 @@ export default function MatchesPage() {
       {!loading && !error && matches.length > 0 && (
         <div className="space-y-2">
           {/* Desktop header */}
-          <div className="hidden md:grid grid-cols-[auto_80px_130px_90px_1fr_auto] gap-4
+          <div className="hidden md:grid grid-cols-[auto_72px_120px_80px_1fr_115px_auto] gap-4
                           px-4 py-1.5 text-[11px] font-semibold text-white/25 uppercase tracking-wider">
             <span>Match ID</span>
             <span>День</span>
             <span>Результат</span>
             <span>Длит.</span>
             <span>Игроки турнира</span>
+            <span>Загружен</span>
             <span></span>
           </div>
 
@@ -241,7 +242,7 @@ export default function MatchesPage() {
                 {/* Desktop row */}
                 <div
                   onClick={() => toggle(m.match_id)}
-                  className="hidden md:grid grid-cols-[auto_80px_130px_90px_1fr_auto] gap-4
+                  className="hidden md:grid grid-cols-[auto_72px_120px_80px_1fr_115px_auto] gap-4
                              items-center px-4 py-3 cursor-pointer"
                 >
                   {/* Match ID + external link */}
@@ -305,6 +306,11 @@ export default function MatchesPage() {
                         </span>
                       ))
                     )}
+                  </div>
+
+                  {/* Synced-at date */}
+                  <div className="text-[11px] text-white/35 tabular-nums whitespace-nowrap">
+                    {fmtTime(m.synced_at)}
                   </div>
 
                   {/* Expand chevron */}
@@ -371,7 +377,7 @@ export default function MatchesPage() {
                   )}
 
                   <div className="text-[10px] text-white/20">
-                    {fmtTime(m.synced_at)}
+                    Загружен: {fmtTime(m.synced_at)}
                   </div>
                 </div>
 
